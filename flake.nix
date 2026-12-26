@@ -1,10 +1,16 @@
 {
   description = "kifu-hozon development environment";
 
-  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    git-hooks = {
+      url = "github:cachix/git-hooks.nix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+  };
 
   outputs =
-    { nixpkgs, ... }:
+    { nixpkgs, git-hooks, ... }:
     let
       systems = [
         "x86_64-linux"
@@ -15,23 +21,52 @@
       forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
     in
     {
-      devShells = forAllSystems (pkgs: {
-        default = pkgs.mkShell {
-          packages = [
-            pkgs.bun
-            pkgs.nodejs_24
-          ];
+      devShells = forAllSystems (
+        pkgs:
+        let
+          generated = "worker-configuration\\.d\\.ts$";
+          pre-commit = git-hooks.lib.${pkgs.stdenv.hostPlatform.system}.run {
+            src = ./.;
+            hooks = {
+              oxfmt-bun = {
+                enable = true;
+                name = "oxfmt";
+                entry = "bun oxfmt --no-error-on-unmatched-pattern";
+                files = "\\.(ts|js|mjs|cjs|json|jsonc|ya?ml|md|toml)$";
+                excludes = [ generated ];
+              };
+              oxlint-bun = {
+                enable = true;
+                name = "oxlint";
+                entry = "bun oxlint --type-aware";
+                files = "\\.(ts|js|mjs|cjs)$";
+                excludes = [ generated ];
+              };
+              actionlint.enable = true;
+              nixfmt.enable = true;
+            };
+          };
+        in
+        {
+          default = pkgs.mkShell {
+            packages = [
+              pkgs.bun
+              pkgs.nodejs_24
+            ]
+            ++ pre-commit.enabledPackages;
 
-          shellHook =
-            nixpkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
-              export SSL_CERT_FILE="${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt"
-            ''
-            + ''
-              if [ -f package.json ] && { [ ! -d node_modules ] || [ bun.lock -nt node_modules ]; }; then
-                bun install --frozen-lockfile
-              fi
-            '';
-        };
-      });
+            shellHook =
+              nixpkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
+                export SSL_CERT_FILE="${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt"
+              ''
+              + ''
+                if [ -f package.json ] && { [ ! -d node_modules ] || [ bun.lock -nt node_modules ]; }; then
+                  bun install --frozen-lockfile
+                fi
+              ''
+              + pre-commit.shellHook;
+          };
+        }
+      );
     };
 }
