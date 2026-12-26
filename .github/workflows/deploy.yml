@@ -1,5 +1,9 @@
 name: Deploy
 
+# Void 1.14.0 only supports `void deploy --preview` for static sites and SPAs.
+# This app is a Worker app (server routes), so pull requests are deployed
+# to a separate Worker instead; see preview.yml.
+
 on:
   push:
     branches: [main]
@@ -26,6 +30,7 @@ jobs:
           url=$(grep -oE "https://${WORKER_NAME}\.[a-z0-9-]+\.workers\.dev" deploy.log | head -n 1 || true)
           echo "url=${url:-https://${WORKER_NAME}.${CLOUDFLARE_WORKERS_SUBDOMAIN}.workers.dev}" >> "$GITHUB_OUTPUT"
         env:
+          KIFU_DEPLOY_TARGET: production
           WORKER_NAME: kifu-hozon
           # Lets Void build the readiness URL without looking up the account subdomain.
           CLOUDFLARE_WORKERS_SUBDOMAIN: 4681kaito
