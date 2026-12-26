@@ -22,7 +22,11 @@ export default defineConfig({
   // pinned here.
   cloudflare: {
     name: preview ? "kifu-hozon-preview" : "kifu-hozon",
+    // Declare the Worker's current visibility so Void can republish it safely
+    // (it refuses to deploy over dashboard-managed routes or visibility).
     workers_dev: true,
+    preview_urls: true,
+    routes: [],
     observability: {
       enabled: true,
     },
