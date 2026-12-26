@@ -32,14 +32,14 @@
                 enable = true;
                 name = "oxfmt";
                 entry = "${pkgs.lib.getExe pkgs.bun} oxfmt --no-error-on-unmatched-pattern";
-                files = "\\.(ts|js|mjs|cjs|json|jsonc|ya?ml|md|toml)$";
+                files = "\\.(ts|tsx|mts|cts|js|jsx|mjs|cjs|json|jsonc|ya?ml|md|toml)$";
                 excludes = [ generated ];
               };
               oxlint-bun = {
                 enable = true;
                 name = "oxlint";
                 entry = "${pkgs.lib.getExe pkgs.bun} oxlint --type-aware";
-                files = "\\.(ts|js|mjs|cjs)$";
+                files = "\\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$";
                 excludes = [ generated ];
               };
               actionlint.enable = true;
