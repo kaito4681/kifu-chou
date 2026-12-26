@@ -1,5 +1,5 @@
 {
-  description = "shogi-wars-kifu development environment";
+  description = "kifu-hozon development environment";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
