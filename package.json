@@ -1,0 +1,14 @@
+{
+  "name": "shogi-wars-kifu",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "hono": "^5.0.2"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.11.3",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.173.1"
+  }
+}
