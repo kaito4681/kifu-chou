@@ -1,12 +1,18 @@
 {
-  "name": "shogi-wars-kifu",
+  "name": "kifu-hozon",
   "private": true,
   "type": "module",
   "scripts": {
     "lint": "oxlint --type-aware",
     "lint:fix": "oxlint --type-aware --fix",
     "format": "oxfmt",
-    "format:check": "oxfmt --check"
+    "format:check": "oxfmt --check",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "vitest run",
+    "typecheck": "tsc",
+    "cf-typegen": "wrangler types",
+    "test:watch": "vitest"
   },
   "dependencies": {
     "hono": "^5.0.2"

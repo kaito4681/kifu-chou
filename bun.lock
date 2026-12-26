@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "shogi-wars-kifu",
+      "name": "kifu-hozon",
       "dependencies": {
         "hono": "^5.0.2",
       },

@@ -1,5 +1,5 @@
 {
-  description = "shogi-wars-kifu development environment";
+  description = "kifu-hozon development environment";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
@@ -23,7 +23,7 @@
           ];
 
           shellHook =
-            nixpkgs.lib.optionalString pkgs.stdenv.isLinux ''
+            nixpkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
               export SSL_CERT_FILE="${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt"
             ''
             + ''
