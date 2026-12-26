@@ -2,7 +2,7 @@ import { exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 
 describe("GET /health", () => {
-  it("200 と status: ok を返す", async () => {
+  it("returns 200 with status ok", async () => {
     const res = await exports.default.fetch("http://example.com/health");
 
     expect(res.status).toBe(200);
