@@ -1,5 +1,5 @@
 name: Setup
-description: bun と Node.js を用意して依存をインストールする
+description: Set up Bun and Node.js and install dependencies
 
 runs:
   using: composite
