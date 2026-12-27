@@ -6,10 +6,9 @@ const noClientInfo = { ipAddress: null, userAgent: null };
 
 // Better Auth はセッションに IP アドレスと User-Agent を必ず書き込む。User-Agent には止める設定がなく、
 // IP の記録を止める設定（disableIpTracking）はレート制限まで止めてしまうので、DB に書く直前で消す。
-// 更新時にも消すのは、この変更より前に作られたセッションに残っている値を次の更新で消すため
+// この変更より前に作られた行の値は、マイグレーション（clear_session_client_info）で消している
 export function withoutSessionClientInfo(hooks: DatabaseHooks = {}): DatabaseHooks {
   const create = hooks.session?.create;
-  const update = hooks.session?.update;
   return {
     ...hooks,
     session: {
@@ -18,14 +17,6 @@ export function withoutSessionClientInfo(hooks: DatabaseHooks = {}): DatabaseHoo
         ...create,
         before: async (session, context) => {
           const result = await create?.before?.(session, context);
-          if (result === false) return false;
-          return { data: { ...(typeof result === "object" ? result.data : {}), ...noClientInfo } };
-        },
-      },
-      update: {
-        ...update,
-        before: async (session, context) => {
-          const result = await update?.before?.(session, context);
           if (result === false) return false;
           return { data: { ...(typeof result === "object" ? result.data : {}), ...noClientInfo } };
         },

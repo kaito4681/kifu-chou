@@ -20,13 +20,6 @@ describe("withoutSessionClientInfo", () => {
     });
   });
 
-  it("clears the IP address and user agent before a session is updated", async () => {
-    const hooks = withoutSessionClientInfo();
-    await expect(
-      hooks.session?.update?.before?.({ expiresAt: new Date(0) }, null),
-    ).resolves.toEqual({ data: { ipAddress: null, userAgent: null } });
-  });
-
   it("keeps existing hooks and their changes", async () => {
     const after = vi.fn();
     const hooks = withoutSessionClientInfo({
@@ -49,8 +42,8 @@ describe("withoutSessionClientInfo", () => {
 
   it("lets an existing hook cancel the write", async () => {
     const hooks = withoutSessionClientInfo({
-      session: { update: { before: async () => false } },
+      session: { create: { before: async () => false } },
     });
-    await expect(hooks.session?.update?.before?.({}, null)).resolves.toBe(false);
+    await expect(hooks.session?.create?.before?.(session, null)).resolves.toBe(false);
   });
 });

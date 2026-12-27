@@ -8,6 +8,13 @@
       "when": 1798320551084,
       "tag": "20261226212911_tan_cannonball",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1798374373859,
+      "tag": "20261227122613_clear_session_client_info",
+      "breakpoints": true
     }
   ]
 }
