@@ -51,14 +51,14 @@ export function listHref(filter: GameFilter, cursor: string | null = null): Href
 
 /**
  * 一覧の上の行（件数と勝敗・「検索」ボタン）と、絞り込みの欄。
- * 欄はふだん閉じておき、「検索」で開く。条件が付いているあいだは、閉じていても何で絞っているかを札で見せる
- * （共有された URL を開いたときや、欄を閉じたあとでも、一覧が絞られていることに気づけるように）。
+ * 欄はふだん閉じておき、「検索」で開く。条件が付いた URL を開いたときは、条件をすぐ変えられるよう開いておく。
+ * 閉じたあとも条件が付いているあいだは、一覧が絞られていることに気づけるよう、何で絞っているかを札で見せる。
  */
 export function GameSearch({ filter, summary }: { filter: GameFilter; summary: ReactNode }) {
-  const [open, setOpen] = useState(false);
+  const count = activeFilterCount(filter);
+  const [open, setOpen] = useState(count > 0);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const panelId = useId();
-  const count = activeFilterCount(filter);
 
   const close = () => {
     setOpen(false);

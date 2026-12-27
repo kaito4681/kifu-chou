@@ -7,8 +7,9 @@
   --color-line: light-dark(#f0dfc8, #3b2f26);
   --color-line-strong: light-dark(#e3cbab, #4d3e32);
 
-  --color-primary: light-dark(#e4572e, #ff7a50);
-  --color-primary-hover: light-dark(#cc4521, #ff9370);
+  /* ライトは白い文字を載せても 4.5:1 になるよう濃いめにする */
+  --color-primary: light-dark(#c4441f, #ff7a50);
+  --color-primary-hover: light-dark(#a8391a, #ff9370);
   --color-primary-soft: light-dark(#ffe2d4, #4a271b);
   --color-on-primary: light-dark(#ffffff, #1c1511);
   /* 朱色の文字。ライトでは --color-primary のままだと白や淡い地の上で 4.5:1 に届かないので濃くする */
