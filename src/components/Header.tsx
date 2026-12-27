@@ -1,6 +1,7 @@
 import { Link } from "@void/react";
 import { useEffect, useId, useRef, useState } from "react";
 import type { AppUser } from "../shared";
+import { ThemeToggle } from "./ThemeToggle";
 
 export type HeaderProps = {
   user: AppUser | null;
@@ -20,6 +21,7 @@ export function Header({ user, onLogin, onLogout }: HeaderProps) {
           棋譜帳
         </Link>
         <div className="ml-auto flex items-center gap-2">
+          <ThemeToggle />
           {user ? (
             <UserMenu user={user} onLogout={onLogout} />
           ) : (

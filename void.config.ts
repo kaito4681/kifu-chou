@@ -1,4 +1,5 @@
 import { defineConfig } from "void/config";
+import { themeInitScript } from "./src/theme";
 
 /**
  * デプロイ先の Worker
@@ -49,6 +50,7 @@ export default defineConfig({
         href: "https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;500;700;800&family=Zen+Maru+Gothic:wght@500;700;900&display=swap",
       },
     ],
+    script: [{ innerHTML: themeInitScript }],
   },
   worker: {
     compatibility_date: "2026-12-01",

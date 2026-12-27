@@ -1,10 +1,24 @@
 @import "tailwindcss";
 @import "./colors.css";
 
+@custom-variant dark {
+  &:where([data-theme="dark"], [data-theme="dark"] *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-theme]), :root:not([data-theme]) *) {
+      @slot;
+    }
+  }
+}
+
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --gutter: 16px;
 
+  @variant dark {
+    color-scheme: dark;
+  }
   @variant md {
     --gutter: 24px;
   }
