@@ -9,7 +9,10 @@ export const loader = defineHandler((c) => {
   const user = c.get("shared").auth.user;
   const next = sanitizeNextPath(c.req.query("next"));
   if (user && next) {
-    throw new HTTPException(302, { res: c.redirect(new URL(next, c.req.url), 302) });
+    const target = new URL(next, c.req.url);
+    if (target.origin === new URL(c.req.url).origin) {
+      throw new HTTPException(302, { res: c.redirect(target, 302) });
+    }
   }
   return { user, loginError: user ? null : loginErrorMessage(c.req.query("error")) };
 });

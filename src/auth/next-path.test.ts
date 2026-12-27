@@ -24,6 +24,12 @@ describe("sanitizeNextPath", () => {
     expect(sanitizeNextPath("javascript:alert(1)")).toBeNull();
   });
 
+  it("rejects paths that become protocol-relative after dot segments are resolved", () => {
+    for (const next of ["/.//evil.example", "/a/..//evil.example", "/%2e//evil.example"]) {
+      expect(sanitizeNextPath(next)).toBeNull();
+    }
+  });
+
   it("rejects backslashes and control characters that browsers may reinterpret", () => {
     expect(sanitizeNextPath("/\\evil.example")).toBeNull();
     expect(sanitizeNextPath("/games\\..\\x")).toBeNull();

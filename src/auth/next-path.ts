@@ -17,6 +17,8 @@ export function sanitizeNextPath(next: string | null | undefined): string | null
     return null;
   }
   if (url.origin !== BASE) return null;
+  // `/.//evil.example` などはパースすると `//evil.example` になり、プロトコル相対 URL として扱われる
+  if (url.pathname.startsWith("//")) return null;
   if (url.pathname === "/" || url.pathname === "/api" || url.pathname.startsWith("/api/")) {
     return null;
   }
