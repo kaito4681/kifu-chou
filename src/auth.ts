@@ -1,4 +1,5 @@
 import { defineAuth } from "void/auth";
+import { withoutSessionClientInfo } from "./auth/session-privacy";
 
 export default defineAuth(({ defaults, env }) => {
   return {
@@ -21,6 +22,7 @@ export default defineAuth(({ defaults, env }) => {
         prompt: "select_account",
       },
     },
+    databaseHooks: withoutSessionClientInfo(defaults.databaseHooks),
     // ログインに失敗したら Better Auth の既定のエラーページではなく、トップページに戻す
     onAPIError: {
       ...defaults.onAPIError,
