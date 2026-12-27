@@ -8,8 +8,8 @@ const PUBLIC_PATHS: ReadonlySet<string> = new Set([
   "/favicon.ico",
   "/apple-touch-icon.png",
   "/app-icon.png",
-  "/app-icon@2x.png",
-  "/app-icon@4x.png",
+  "/app-icon-256.png",
+  "/app-icon-512.png",
 ]);
 
 const PUBLIC_PREFIXES = [
