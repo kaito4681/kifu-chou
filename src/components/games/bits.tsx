@@ -56,11 +56,11 @@ export const iconButton =
   "grid size-11 shrink-0 cursor-pointer place-items-center rounded-xl text-ink-soft transition hover:bg-tint hover:text-ink";
 
 /** 閉じる（×）の印 */
-export function CloseIcon() {
+export function CloseIcon({ size = 20 }: { size?: number }) {
   return (
     <svg
-      width="20"
-      height="20"
+      width={size}
+      height={size}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"

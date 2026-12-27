@@ -1,5 +1,5 @@
-import { useRouter } from "@void/react";
-import { useId, useState, type FormEvent, type ReactNode } from "react";
+import { Link, useRouter } from "@void/react";
+import { useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import type { Href } from "void/routes";
 import { activeFilterCount, filterToQuery } from "../../games/filters";
 import {
@@ -10,6 +10,8 @@ import {
   TIME_CONTROL_LABEL,
 } from "../../games/labels";
 import type { GameFilter } from "../../games/types";
+import { SearchIcon } from "../icons";
+import { CloseIcon, linkButton } from "./bits";
 
 type Option<K extends keyof GameFilter> = { value: NonNullable<GameFilter[K]>; label: string };
 
@@ -41,31 +43,161 @@ const SOURCE_OPTIONS = options<"source">(SOURCE_LABEL);
 const fieldClass =
   "min-h-10 rounded-full border-[1.5px] border-line-strong bg-surface px-3.5 text-ink transition focus-visible:border-primary";
 
+/** 一覧の URL。条件はクエリ文字列に入れるので、URL を送れば同じ一覧になる */
+export function listHref(filter: GameFilter, cursor: string | null = null): Href {
+  const query = new URLSearchParams(filterToQuery(filter));
+  if (cursor) query.set("cursor", cursor);
+  const search = query.toString();
+  return (search ? `/?${search}` : "/") as Href;
+}
+
 /**
- * 一覧の絞り込み。条件はクエリ文字列に入れ、ローダーが絞り込む（URL を送れば同じ一覧になる）。
- * 選んだらすぐ反映する。相手の名前だけは入力の途中で一覧が変わらないよう、Enter か「探す」で反映する。
- * JavaScript が動かなくても、普通の GET のフォームとして送れる。
+ * 一覧の上の行（件数と勝敗・「検索」ボタン）と、絞り込みの欄。
+ * 欄はふだん閉じておき、「検索」で開く。条件が付いているあいだは、閉じていても何で絞っているかを札で見せる
+ * （共有された URL を開いたときや、欄を閉じたあとでも、一覧が絞られていることに気づけるように）。
  */
-export function GameFilters({ filter }: { filter: GameFilter }) {
-  const router = useRouter();
+export function GameSearch({ filter, summary }: { filter: GameFilter; summary: ReactNode }) {
   const [open, setOpen] = useState(false);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const panelId = useId();
+  const count = activeFilterCount(filter);
+
+  const close = () => {
+    setOpen(false);
+    toggleRef.current?.focus();
+  };
+
+  return (
+    <div className="mt-6 grid gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        {summary}
+        <button
+          ref={toggleRef}
+          type="button"
+          className="ml-auto inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full border-[1.5px] border-line-strong bg-surface px-4 font-heading text-[0.9rem] font-black text-ink transition hover:border-primary hover:text-primary aria-expanded:border-primary aria-expanded:text-primary"
+          aria-expanded={open}
+          aria-controls={panelId}
+          onClick={() => (open ? close() : setOpen(true))}
+        >
+          <SearchIcon size={18} />
+          検索
+          {count > 0 && (
+            <span className="rounded-full bg-primary px-1.5 text-[0.75rem] leading-[1.6] text-on-primary">
+              {count}
+              <span className="sr-only">件の条件</span>
+            </span>
+          )}
+        </button>
+      </div>
+      {count > 0 && !open && <ActiveFilters filter={filter} />}
+      <GameFilters id={panelId} filter={filter} hidden={!open} onClose={close} />
+    </div>
+  );
+}
+
+type ActiveItem = { key: string; label: string; without: Partial<GameFilter> };
+
+function slashDate(day: string): string {
+  return day.replaceAll("-", "/");
+}
+
+/** 付いている条件を、外せる札として並べるための一覧 */
+function activeItems(filter: GameFilter): ActiveItem[] {
+  const items: ActiveItem[] = [];
+  if (filter.timeControl) {
+    items.push({
+      key: "tc",
+      label: TIME_CONTROL_LABEL[filter.timeControl],
+      without: { timeControl: null },
+    });
+  }
+  if (filter.result) {
+    items.push({ key: "result", label: OUTCOME_LABEL[filter.result], without: { result: null } });
+  }
+  if (filter.side) {
+    items.push({
+      key: "side",
+      label: `${SIDE_MARK[filter.side]}${SIDE_LABEL[filter.side]}`,
+      without: { side: null },
+    });
+  }
+  if (filter.opponent) {
+    items.push({
+      key: "opponent",
+      label: `相手「${filter.opponent}」`,
+      without: { opponent: null },
+    });
+  }
+  if (filter.from || filter.to) {
+    const label =
+      filter.from && filter.to
+        ? `${slashDate(filter.from)}〜${slashDate(filter.to)}`
+        : filter.from
+          ? `${slashDate(filter.from)}から`
+          : `${slashDate(filter.to ?? "")}まで`;
+    items.push({ key: "period", label, without: { from: null, to: null } });
+  }
+  if (filter.source) {
+    items.push({ key: "source", label: SOURCE_LABEL[filter.source], without: { source: null } });
+  }
+  return items;
+}
+
+/** 欄を閉じているときに見せる、今の条件。札を押すとその条件だけ外す */
+function ActiveFilters({ filter }: { filter: GameFilter }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="text-[0.82rem] font-extrabold text-ink-soft">絞り込み中</span>
+      <ul className="contents">
+        {activeItems(filter).map((item) => (
+          <li key={item.key}>
+            <Link
+              href={listHref({ ...filter, ...item.without })}
+              replace
+              preserveScroll
+              className="inline-flex min-h-11 items-center gap-1 rounded-full bg-primary-soft py-1 pr-2.5 pl-3.5 text-[0.86rem] font-extrabold text-ink no-underline transition hover:text-primary"
+              aria-label={`${item.label}の条件を外す`}
+            >
+              {item.label}
+              <CloseIcon size={16} />
+            </Link>
+          </li>
+        ))}
+      </ul>
+      <Link href="/" replace preserveScroll className={`${linkButton} text-[0.86rem]`}>
+        すべて解除
+      </Link>
+    </div>
+  );
+}
+
+/**
+ * 絞り込みの欄。条件はクエリ文字列に入れ、ローダーが絞り込む（URL を送れば同じ一覧になる）。
+ * 選んだらすぐ反映する。相手の名前だけは入力の途中で一覧が変わらないよう、Enter か「探す」で反映する。
+ */
+function GameFilters({
+  id,
+  filter,
+  hidden,
+  onClose,
+}: {
+  id: string;
+  filter: GameFilter;
+  hidden: boolean;
+  onClose: () => void;
+}) {
+  const router = useRouter();
   const [source, setSource] = useState(filter);
   const [draft, setDraft] = useState(filter);
-  // 「条件をクリア」などで URL が変わったら、入力中の値も合わせる
+  // 札で条件を外したなどで URL が変わったら、入力中の値も合わせる
   if (source !== filter) {
     setSource(filter);
     setDraft(filter);
   }
-  const bodyId = useId();
-  const count = activeFilterCount(filter);
 
   const apply = (next: GameFilter) => {
     setDraft(next);
-    const search = new URLSearchParams(filterToQuery(next)).toString();
-    void router.visit((search ? `/?${search}` : "/") as Href, {
-      replace: true,
-      preserveScroll: true,
-    });
+    void router.visit(listHref(next), { replace: true, preserveScroll: true });
   };
 
   const set = <K extends keyof GameFilter>(key: K, value: GameFilter[K]) =>
@@ -76,43 +208,27 @@ export function GameFilters({ filter }: { filter: GameFilter }) {
     apply({ ...draft, opponent: draft.opponent?.trim() || null });
   };
 
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key !== "Escape") return;
+    // 検索欄の Esc は、まず入力を消すのに使われる
+    const target = e.target;
+    if (target instanceof HTMLInputElement && target.type === "search" && target.value) return;
+    onClose();
+  };
+
   return (
-    <section className="mt-5 card px-4 py-1.5 md:px-5" aria-label="絞り込み">
-      <button
-        type="button"
-        className="flex min-h-11 w-full cursor-pointer items-center gap-2 font-heading font-black md:hidden"
-        aria-expanded={open}
-        aria-controls={bodyId}
-        onClick={() => setOpen((v) => !v)}
-      >
-        絞り込み
-        {count > 0 && (
-          <span className="rounded-full bg-primary px-2 text-[0.75rem] leading-[1.6] text-on-primary">
-            {count}
-            <span className="sr-only">件の条件</span>
-          </span>
-        )}
-        <svg
-          className={`ml-auto transition-transform ${open ? "rotate-90" : ""}`}
-          width="18"
-          height="18"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path d="m9 18 6-6-6-6" />
-        </svg>
-      </button>
+    <section
+      id={id}
+      hidden={hidden}
+      className="card px-4 py-1.5 md:px-5"
+      aria-label="絞り込み"
+      onKeyDown={onKeyDown}
+    >
       <form
-        id={bodyId}
         method="get"
         action="/"
         onSubmit={onSubmit}
-        className={`${open ? "grid" : "hidden"} divide-y divide-dashed divide-line md:grid`}
+        className="grid divide-y divide-dashed divide-line"
       >
         <ChipGroup
           legend="持ち時間"
@@ -135,10 +251,10 @@ export function GameFilters({ filter }: { filter: GameFilter }) {
           value={draft.side}
           onChange={(v) => set("side", v)}
         />
-        <Row label={<label htmlFor={`${bodyId}-opponent`}>相手</label>}>
+        <Row label={<label htmlFor={`${id}-opponent`}>相手</label>}>
           <div className="flex flex-wrap items-center gap-2">
             <input
-              id={`${bodyId}-opponent`}
+              id={`${id}-opponent`}
               type="search"
               name="opponent"
               maxLength={40}
@@ -156,11 +272,11 @@ export function GameFilters({ filter }: { filter: GameFilter }) {
             </button>
           </div>
         </Row>
-        <Row label={<span id={`${bodyId}-period`}>期間</span>}>
+        <Row label={<span id={`${id}-period`}>期間</span>}>
           <div
             className="flex flex-wrap items-center gap-2"
             role="group"
-            aria-labelledby={`${bodyId}-period`}
+            aria-labelledby={`${id}-period`}
           >
             <input
               type="date"

@@ -1,7 +1,8 @@
 import { signInWithGoogle } from "../auth/client";
+import { activeFilterCount } from "../games/filters";
 import { AppIcon } from "../components/AppIcon";
-import { GameFilters } from "../components/games/GameFilters";
-import { GameList, type GameListData } from "../components/games/GameList";
+import { GameSearch } from "../components/games/GameFilters";
+import { GameList, ListStats, type GameListData } from "../components/games/GameList";
 import {
   PasteDialog,
   SaveButton,
@@ -81,7 +82,10 @@ function Games({ list }: { list: GameListData }) {
       <SaveHelp save={save} />
       <SaveResult save={save} />
       <PasteDialog save={save} />
-      <GameFilters filter={list.filter} />
+      {/* 対局がひとつもなければ、探すものがないので出さない */}
+      {(list.stats.total > 0 || activeFilterCount(list.filter) > 0) && (
+        <GameSearch filter={list.filter} summary={<ListStats stats={list.stats} />} />
+      )}
       <GameList list={list} justSavedId={save.savedId} />
       {/* スマホでは親指で押せるよう、画面の下に置く。一覧の終わりでは本文の後ろに収まる */}
       <div className="sticky bottom-0 z-10 -mx-(--gutter) mt-6 border-t border-line bg-surface/92 px-(--gutter) pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] backdrop-blur-[10px] md:hidden">

@@ -2,6 +2,7 @@ import { Link } from "@void/react";
 import { useState } from "react";
 import type { Href } from "void/routes";
 import { filterToQuery } from "../../games/filters";
+import { listHref } from "./GameFilters";
 import {
   OUTCOME_LABEL,
   REASON_LABEL,
@@ -25,13 +26,6 @@ export type GameListData = GameListPage & {
 };
 
 type LoadedPage = { cursor: string | null; games: GameSummary[]; nextCursor: string | null };
-
-function listHref(filter: GameFilter, cursor: string | null = null): Href {
-  const query = new URLSearchParams(filterToQuery(filter));
-  if (cursor) query.set("cursor", cursor);
-  const search = query.toString();
-  return (search ? `/?${search}` : "/") as Href;
-}
 
 /**
  * 「もっと見る」で読んだ続きを、それまでの一覧の後ろにつなげる。
@@ -84,7 +78,6 @@ export function GameList({
 
   return (
     <div className="mt-4 grid gap-5">
-      <Summary stats={list.stats} filter={list.filter} filtered={filtered} />
       {startsMidway && (
         <p className="text-[0.88rem]">
           <Link
@@ -200,15 +193,8 @@ function GameRow({ game, isNew }: { game: GameSummary; isNew: boolean }) {
   );
 }
 
-function Summary({
-  stats,
-  filter,
-  filtered,
-}: {
-  stats: GameStats;
-  filter: GameFilter;
-  filtered: boolean;
-}) {
+/** 絞り込みに合う対局の数と勝敗 */
+export function ListStats({ stats }: { stats: GameStats }) {
   const decided = stats.win + stats.loss;
   const rate = decided > 0 ? Math.round((stats.win / decided) * 100) : null;
   return (
@@ -224,15 +210,6 @@ function Summary({
       <span className="text-ink-soft" title="引き分け・不明・他人の対局を除いた勝率">
         勝率 <strong className="text-ink">{rate === null ? "—" : `${rate}%`}</strong>
       </span>
-      {filtered && (
-        <Link
-          href="/"
-          className="ml-auto inline-flex min-h-11 items-center text-[0.88rem] font-extrabold text-primary underline underline-offset-4"
-          aria-label={`絞り込みをやめる（${Object.keys(filterToQuery(filter)).length} 件の条件）`}
-        >
-          条件をクリア
-        </Link>
-      )}
     </div>
   );
 }

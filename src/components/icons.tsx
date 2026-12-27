@@ -90,3 +90,12 @@ export function UserIcon({ size }: { size?: number }) {
     </Icon>
   );
 }
+
+export function SearchIcon({ size }: { size?: number }) {
+  return (
+    <Icon size={size}>
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.5-3.5" />
+    </Icon>
+  );
+}
