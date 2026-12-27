@@ -40,7 +40,7 @@ export function ShogiBoard({ frame, players, flipped, label }: Props) {
 
   return (
     <div className="grid w-full max-w-140 gap-2">
-      <HandRow side={top} frame={frame} player={players[top]} />
+      <HandRow side={top} frame={frame} player={players[top]} upsideDown />
 
       <div className="grid grid-cols-[1fr_0.9rem] grid-rows-[1.1rem_auto] gap-x-1 md:grid-cols-[1fr_1.1rem]">
         <div
@@ -107,10 +107,13 @@ function HandRow({
   side,
   frame,
   player,
+  upsideDown = false,
 }: {
   side: Side;
   frame: Frame | null;
   player: BoardPlayer;
+  /** 盤の上側の対局者。盤上の駒と同じく、持ち駒も逆さに描く */
+  upsideDown?: boolean;
 }) {
   const hand: HandPiece[] = frame?.hands[side] ?? [];
   const toMove = frame?.toMove === side;
@@ -153,7 +156,7 @@ function HandRow({
         ) : (
           hand.map((p) => (
             <span key={p.label} className="relative grid h-8.5 w-7.5 place-items-center">
-              <span className="koma h-8 w-7 text-[17px]">
+              <span className={`koma h-8 w-7 text-[17px] ${upsideDown ? "rotate-180" : ""}`}>
                 <span className="pt-[10%]">{p.label}</span>
               </span>
               {p.count > 1 && (
