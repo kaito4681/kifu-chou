@@ -16,10 +16,14 @@ export function Header({ user, onLogin, onLogout }: HeaderProps) {
       <div className="container-page flex h-15 items-center gap-4">
         <Link
           href="/"
-          className="inline-flex min-h-11 items-center gap-2 font-heading text-[1.15rem] font-black tracking-[0.01em] no-underline hover:text-inherit"
+          className="group inline-flex min-h-11 items-center gap-2 font-heading text-[1.15rem] font-black tracking-[0.01em] no-underline hover:text-inherit"
           aria-label="棋譜帳 トップへ"
         >
-          <AppIcon size={36} decorative className="shrink-0" />
+          <AppIcon
+            size={36}
+            decorative
+            className="shrink-0 origin-[47%_97%] motion-safe:group-hover:animate-hop motion-safe:group-focus-visible:animate-hop"
+          />
           棋譜帳
         </Link>
         <div className="ml-auto flex items-center gap-2">
