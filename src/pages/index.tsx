@@ -2,13 +2,21 @@ import { signInWithGoogle } from "../auth/client";
 import { AppIcon } from "../components/AppIcon";
 import type { Props } from "./index.server";
 
-export default function HomePage({ user }: Props) {
-  return user ? <GameList /> : <Landing />;
+export default function HomePage({ user, loginError }: Props) {
+  return user ? <GameList /> : <Landing loginError={loginError} />;
 }
 
-function Landing() {
+function Landing({ loginError }: { loginError: string | null }) {
   return (
     <section className="container-page max-w-205 pt-12 pb-8">
+      {loginError && (
+        <p
+          role="alert"
+          className="mb-6 rounded-[14px] border border-primary bg-primary-soft px-4 py-3 text-center font-extrabold text-primary"
+        >
+          {loginError}
+        </p>
+      )}
       <div className="grid justify-items-center gap-3 card bg-[radial-gradient(circle_at_50%_0%,var(--color-tint),transparent_70%)] px-6 pt-8 pb-12 text-center">
         <div className="grid justify-items-center pt-10" aria-hidden="true">
           <AppIcon

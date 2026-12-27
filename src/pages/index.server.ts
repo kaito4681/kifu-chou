@@ -1,5 +1,6 @@
 import { HTTPException } from "hono/http-exception";
 import { defineHandler, defineHead, type InferProps } from "void";
+import { loginErrorMessage } from "../auth/login-error";
 import { sanitizeNextPath } from "../auth/next-path";
 
 export type Props = InferProps<typeof loader>;
@@ -10,7 +11,7 @@ export const loader = defineHandler((c) => {
   if (user && next) {
     throw new HTTPException(302, { res: c.redirect(new URL(next, c.req.url), 302) });
   }
-  return { user };
+  return { user, loginError: user ? null : loginErrorMessage(c.req.query("error")) };
 });
 
 export const head = defineHead(() => ({
