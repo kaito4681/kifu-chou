@@ -33,6 +33,23 @@ export default defineConfig({
   routing: {
     typedRoutes: true,
   },
+  head: {
+    titleTemplate: "%s | 棋譜帳",
+    htmlAttrs: { lang: "ja" },
+    meta: [
+      { charset: "utf-8" },
+      { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
+      { name: "color-scheme", content: "light dark" },
+    ],
+    link: [
+      { rel: "preconnect", href: "https://fonts.googleapis.com" },
+      { rel: "preconnect", href: "https://fonts.gstatic.com", crossorigin: "" },
+      {
+        rel: "stylesheet",
+        href: "https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;500;700;800&family=Zen+Maru+Gothic:wght@500;700;900&display=swap",
+      },
+    ],
+  },
   worker: {
     compatibility_date: "2026-12-01",
   },
