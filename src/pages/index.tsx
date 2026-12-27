@@ -1,9 +1,15 @@
 import { signInWithGoogle } from "../auth/client";
 import { AppIcon } from "../components/AppIcon";
+import { GameFilters } from "../components/games/GameFilters";
+import { GameList, type GameListData } from "../components/games/GameList";
 import type { Props } from "./index.server";
 
-export default function HomePage({ user, loginError, loggedOut }: Props) {
-  return user ? <GameList /> : <Landing loginError={loginError} loggedOut={loggedOut} />;
+export default function HomePage({ user, loginError, loggedOut, list }: Props) {
+  return user && list ? (
+    <Games list={list} />
+  ) : (
+    <Landing loginError={loginError} loggedOut={loggedOut} />
+  );
 }
 
 function Landing({ loginError, loggedOut }: { loginError: string | null; loggedOut: boolean }) {
@@ -55,16 +61,12 @@ function Landing({ loginError, loggedOut }: { loginError: string | null; loggedO
   );
 }
 
-function GameList() {
+function Games({ list }: { list: GameListData }) {
   return (
-    <section className="container-page max-w-205 pt-12 pb-8">
+    <section className="container-page max-w-205 pt-8 md:pt-12">
       <h1 className="text-[clamp(1.3rem,1rem+1.5vw,1.8rem)] font-bold">棋譜一覧</h1>
-      <div className="mt-6 grid justify-items-center gap-3 card px-6 py-12 text-center">
-        <AppIcon size={96} decorative />
-        <p className="max-w-[34em] [word-break:auto-phrase] text-ink-soft">
-          ここに保存した棋譜の一覧を表示する予定です（準備中）。
-        </p>
-      </div>
+      <GameFilters filter={list.filter} />
+      <GameList list={list} justSavedId={null} />
     </section>
   );
 }

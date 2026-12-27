@@ -14,6 +14,10 @@
 
   --color-win: light-dark(#4f8f5f, #8cc99a);
   --color-win-soft: light-dark(#e1f0e2, #23382a);
+  --color-loss: light-dark(#6c6280, #b7aacb);
+  --color-loss-soft: light-dark(#ece8f2, #312b3a);
+  --color-draw: light-dark(#86621f, #e0b66a);
+  --color-draw-soft: light-dark(#f6e8cc, #3a2e1c);
 
   --color-ground-shadow: light-dark(rgb(120 80 40 / 0.3), rgb(0 0 0 / 0.55));
 
