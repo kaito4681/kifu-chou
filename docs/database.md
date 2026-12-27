@@ -60,7 +60,7 @@ erDiagram
         text senteRank "NULL 可"
         text goteName
         text goteRank "NULL 可"
-        text mySide "sente / gote / null"
+        text mySide "sente / gote / none / null"
         integer mySideManual "手で選んだら 1"
         text winner "sente / gote / draw / null"
         text resultReason
@@ -103,7 +103,7 @@ Better Auth が管理する。スキーマは Void が生成するので変え�
 | `source`                 | `場所：将棋ウォーズ` があれば `shogiwars`、なければ `other` |
 | `startedAt`・`endedAt`   | 開始・終了日時（unix ミリ秒、日本時間として読む）           |
 | `timeControl`            | 10 分・3 分・10 秒・それ以外                                |
-| `mySide`                 | 自分の側。不明・他人の対局なら null                         |
+| `mySide`                 | 自分の側。他人の対局なら `none`、まだ答えていなければ null  |
 | `mySideManual`           | 「今回だけ」などで手で選んだら 1。決め直しの対象から外す    |
 | `winner`・`resultReason` | 勝った側と終局の理由                                        |
 | `movesHash`              | 指し手（USI）の SHA-256。重複の判定に使う                   |
@@ -115,7 +115,7 @@ Better Auth が管理する。スキーマは Void が生成するので変え�
 ## 設計の理由
 
 - **重複の判定は指し手のハッシュで行う**：`UNIQUE(userId, startedAt, movesHash)`。名前を使うと、名前を変えたときに二重に保存してしまう。この索引は一覧の並び替えにも使う
-- **どちらが自分かは、名前で決まらないときに聞く**：先手・後手の片方だけが登録した名前なら自動で決める。どちらも当てはまらない、または両方当てはまるときは、対局を `mySide = null` で先に保存し、そのあと「どちらがあなたですか？」と聞く。名前を保存するか、今回だけにするかを選べる。手で選んだ対局は `mySideManual = 1` にし、名前を変えたときの決め直しで上書きしない
+- **どちらが自分かは、名前で決まらないときに聞く**：先手・後手の片方だけが登録した名前なら自動で決める。どちらも当てはまらない、または両方当てはまるときは、対局を `mySide = null` で先に保存し、そのあと「どちらがあなたですか？」と聞く。名前を保存するか、今回だけにするかを選べる。「どちらでもない」を選ぶと `mySide = none` にする。両方の名前が当てはまるときは、名前を保存しても意味がないので「今回だけ」として扱う。手で選んだ対局は `mySideManual = 1` にし、名前を変えたときの決め直しで上書きしない
 - **KIF の原本は D1 に入れる**：1 局 5〜10KB で無料枠に十分収まり、1 回の書き込みで保存できる。R2 は支払い方法の登録が要る
 - **指し手は分解して保存しない**：再生や書き出しのたびに原本を読む
 - **保存に上限を設ける**：KIF は 64KB まで。読めない KIF、開始日時や名前がない KIF は保存しない。1 人あたりの件数にも上限を設ける
