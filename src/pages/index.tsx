@@ -1,6 +1,12 @@
+import { signInWithGoogle } from "../auth/client";
 import { AppIcon } from "../components/AppIcon";
+import type { Props } from "./index.server";
 
-export default function HomePage() {
+export default function HomePage({ user }: Props) {
+  return user ? <GameList /> : <Landing />;
+}
+
+function Landing() {
   return (
     <section className="container-page max-w-205 pt-12 pb-8">
       <div className="grid justify-items-center gap-3 card bg-[radial-gradient(circle_at_50%_0%,var(--color-tint),transparent_70%)] px-6 pt-8 pb-12 text-center">
@@ -20,6 +26,27 @@ export default function HomePage() {
           棋譜帳は、棋譜を保存し、あとから見返すためのアプリです。
           <br />
           現在開発中です。
+        </p>
+        <button
+          type="button"
+          className="mt-4 inline-flex min-h-11 cursor-pointer items-center justify-center rounded-full bg-primary px-6 py-2 font-heading font-black text-on-primary transition hover:bg-primary-hover"
+          onClick={() => void signInWithGoogle()}
+        >
+          Google でログイン
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function GameList() {
+  return (
+    <section className="container-page max-w-205 pt-12 pb-8">
+      <h1 className="text-[clamp(1.3rem,1rem+1.5vw,1.8rem)] font-bold">棋譜一覧</h1>
+      <div className="mt-6 grid justify-items-center gap-3 card px-6 py-12 text-center">
+        <AppIcon size={96} decorative />
+        <p className="max-w-[34em] [word-break:auto-phrase] text-ink-soft">
+          ここに保存した棋譜の一覧を表示する予定です（準備中）。
         </p>
       </div>
     </section>

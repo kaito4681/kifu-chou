@@ -12,3 +12,5 @@ dist/
 .cloudflare/
 .void-wrangler.jsonc
 *.tsbuildinfo
+# void.config.ts のコメントを参照
+void.lock.json
