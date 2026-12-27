@@ -1,0 +1,56 @@
+import { loginPageUrl } from "./next-path";
+
+const PUBLIC_PATHS: ReadonlySet<string> = new Set([
+  "/",
+  "/api/health",
+  "/api/auth",
+  // public/ の静的ファイル
+  "/favicon.ico",
+  "/apple-touch-icon.png",
+  "/app-icon.png",
+  "/app-icon-256.png",
+  "/app-icon-512.png",
+]);
+
+const PUBLIC_PREFIXES = [
+  // Better Auth（ログイン・ログアウト・コールバック）
+  "/api/auth/",
+  // Void の内部エンドポイント
+  "/__void/",
+  // ビルドしたアセット（JS・CSS など）
+  "/assets/",
+] as const;
+
+// 開発サーバーではソースのモジュール（`/src/pages/index.tsx` など）もミドルウェアを通る
+const DEV_PUBLIC_PREFIXES = ["/@", "/node_modules/", "/src/", "/.void/"] as const;
+
+export function isPublicPath(path: string, { dev = false }: { dev?: boolean } = {}): boolean {
+  if (PUBLIC_PATHS.has(path)) return true;
+  if (PUBLIC_PREFIXES.some((prefix) => path.startsWith(prefix))) return true;
+  return dev && DEV_PUBLIC_PREFIXES.some((prefix) => path.startsWith(prefix));
+}
+
+export function isApiPath(path: string): boolean {
+  return path === "/api" || path.startsWith("/api/");
+}
+
+export type AccessDecision =
+  | { type: "allow" }
+  | { type: "redirect"; location: string }
+  | { type: "unauthorized" };
+
+export function decideAccess({
+  path,
+  search,
+  loggedIn,
+  dev = false,
+}: {
+  path: string;
+  search: string;
+  loggedIn: boolean;
+  dev?: boolean;
+}): AccessDecision {
+  if (loggedIn || isPublicPath(path, { dev })) return { type: "allow" };
+  if (isApiPath(path)) return { type: "unauthorized" };
+  return { type: "redirect", location: loginPageUrl(`${path}${search}`) };
+}

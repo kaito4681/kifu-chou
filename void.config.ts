@@ -12,7 +12,10 @@ import { themeInitScript } from "./src/theme";
  * 環境変数で切り替えている理由:
  * - Void は wrangler の env（環境ごとの設定）に対応していない
  * - `void deploy --preview` は静的サイトと SPA 専用で、API を持つこのアプリには使えない
- * そこで PR は別の Worker にデプロイし、本番の Worker とデータに触れないようにしている。
+ * そこで PR は別の Worker と別の D1 データベースにデプロイし、本番の Worker とデータに触れないようにしている。
+ *
+ * void.lock.json はデプロイ先ごとに分けられず、プレビューが本番のデータベース ID を
+ * 使ってしまうため Git に入れない（.gitignore）。D1 はデプロイのたびに名前で探して使う。
  */
 const WORKERS = {
   production: "kifu-chou",
@@ -20,6 +23,11 @@ const WORKERS = {
 } as const;
 
 type DeployTarget = keyof typeof WORKERS;
+
+const D1_DATABASES = {
+  production: "kifu-chou-db",
+  preview: "kifu-chou-preview-db",
+} as const satisfies Record<DeployTarget, string>;
 
 function deployTarget(): DeployTarget {
   const target = process.env.KIFU_DEPLOY_TARGET ?? "production";
@@ -29,10 +37,15 @@ function deployTarget(): DeployTarget {
   );
 }
 
+const target = deployTarget();
+
 export default defineConfig({
   sourceDir: "src",
   routing: {
     typedRoutes: true,
+  },
+  auth: {
+    providers: ["google"],
   },
   head: {
     titleTemplate: "%s | 棋譜帳",
@@ -58,12 +71,13 @@ export default defineConfig({
     compatibility_date: "2026-12-01",
   },
   cloudflare: {
-    name: WORKERS[deployTarget()],
+    name: WORKERS[target],
     workers_dev: true,
     preview_urls: true,
     routes: [],
     observability: {
       enabled: true,
     },
+    d1_databases: [{ binding: "DB", database_name: D1_DATABASES[target] }],
   },
 });
