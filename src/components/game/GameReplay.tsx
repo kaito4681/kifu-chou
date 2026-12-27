@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { downloadBaseName } from "../../games/labels";
-import type { GameRow } from "../../mock/game-records";
+import type { GameDetail } from "../../games/types";
 import { exportCsa, exportKif } from "../../shogi/export";
 import { parseKif, type KifRecord } from "../../shogi/kif";
+import type { GameMeta } from "../../shogi/types";
 import { buildReplay, formatElapsed, type Replay } from "../../shogi/replay";
 import {
   ChevronFirstIcon,
@@ -17,7 +18,7 @@ import { ShogiBoard, type BoardPlayer } from "../shogi/ShogiBoard";
 type Loaded =
   | { status: "loading" }
   | { status: "error"; message: string }
-  | { status: "ready"; record: KifRecord; replay: Replay };
+  | { status: "ready"; record: KifRecord; meta: GameMeta; replay: Replay };
 
 function downloadText(filename: string, text: string) {
   const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
@@ -37,7 +38,7 @@ const ctrlMain =
  * 盤面の再生・棋譜・ダウンロード。
  * KIF の読み込みはブラウザだけで行う（サーバーで描くときは空の盤を出す）。
  */
-export function GameReplay({ game }: { game: GameRow }) {
+export function GameReplay({ game }: { game: GameDetail }) {
   const [loaded, setLoaded] = useState<Loaded>({ status: "loading" });
   const [ply, setPly] = useState(0);
   // 既定は自分の側を下にする。自分が分からなければ先手を下にする
@@ -52,7 +53,12 @@ export function GameReplay({ game }: { game: GameRow }) {
         setLoaded({ status: "error", message: result.error.message });
         return;
       }
-      setLoaded({ status: "ready", record: result.record, replay: buildReplay(result.record) });
+      setLoaded({
+        status: "ready",
+        record: result.record,
+        meta: result.meta,
+        replay: buildReplay(result.record),
+      });
     });
     return () => {
       cancelled = true;
@@ -269,7 +275,7 @@ export function GameReplay({ game }: { game: GameRow }) {
             {(
               [
                 ["KIF", "kif", (r: KifRecord) => `\uFEFF${exportKif(r)}`],
-                ["CSA", "csa", (r: KifRecord) => exportCsa(r, game)],
+                ["CSA", "csa", (r: KifRecord, meta: GameMeta) => exportCsa(r, meta)],
               ] as const
             ).map(([label, ext, make]) => (
               <button
@@ -278,7 +284,7 @@ export function GameReplay({ game }: { game: GameRow }) {
                 disabled={loaded.status !== "ready"}
                 onClick={() => {
                   if (loaded.status === "ready")
-                    downloadText(`${fileBase}.${ext}`, make(loaded.record));
+                    downloadText(`${fileBase}.${ext}`, make(loaded.record, loaded.meta));
                 }}
                 className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-full border-[1.5px] border-line-strong px-4 py-2 font-heading text-[0.9rem] font-black text-ink transition enabled:hover:border-primary enabled:hover:text-primary disabled:cursor-default disabled:opacity-50"
               >

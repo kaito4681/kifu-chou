@@ -61,7 +61,7 @@ export function activeFilterCount(filter: GameFilter): number {
 }
 
 const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
-const DAY_MS = 24 * 60 * 60 * 1000;
+export const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** 日本時間の YYYY-MM-DD の 0 時を unix ミリ秒で返す。存在しない日付なら null。 */
 export function jstDayStart(day: string): number | null {
@@ -71,9 +71,14 @@ export function jstDayStart(day: string): number | null {
   return ms - JST_OFFSET_MS;
 }
 
+/** 大文字を小文字にする。SQLite の lower と同じく ASCII だけ */
+function asciiLower(text: string): string {
+  return text.replace(/[A-Z]/g, (c) => c.toLowerCase());
+}
+
 /**
- * 対局が条件に合うか。仮のデータの絞り込みに使う。
- * D1 では同じ条件を SQL で書くので、これは条件の意味を決める見本でもある。
+ * 対局が条件に合うか。D1 では query.ts が同じ条件を SQL で書くので、これは条件の意味を決める見本。
+ * query.test.ts で両方の結果が一致することを確かめている。
  */
 export function matchesFilter(game: GameSummary, filter: GameFilter): boolean {
   if (filter.timeControl && game.timeControl !== filter.timeControl) return false;
@@ -82,14 +87,14 @@ export function matchesFilter(game: GameSummary, filter: GameFilter): boolean {
   if (filter.side && game.mySide !== filter.side) return false;
   if (filter.result && myOutcome(game) !== filter.result) return false;
   if (filter.opponent) {
-    const needle = filter.opponent.toLowerCase();
+    const needle = asciiLower(filter.opponent);
     const names =
       game.mySide === "sente"
         ? [game.goteName]
         : game.mySide === "gote"
           ? [game.senteName]
           : [game.senteName, game.goteName];
-    if (!names.some((name) => name.toLowerCase().includes(needle))) return false;
+    if (!names.some((name) => asciiLower(name).includes(needle))) return false;
   }
   if (filter.from) {
     const start = jstDayStart(filter.from);
@@ -104,7 +109,7 @@ export function matchesFilter(game: GameSummary, filter: GameFilter): boolean {
 
 /**
  * 続きを読む位置。新しい順（開始日時、同じなら ID の降順）で、最後に見せた対局を指す。
- * D1 でも (startedAt, id) の範囲で読めば同じ並びになる。
+ * D1 では (startedAt, id) の範囲で読む（query.ts の cursorCondition）。
  */
 export function encodeCursor(game: Pick<GameSummary, "startedAt" | "id">): string {
   return `${game.startedAt}_${game.id}`;

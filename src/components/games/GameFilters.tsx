@@ -2,33 +2,41 @@ import { useRouter } from "@void/react";
 import { useId, useState, type FormEvent, type ReactNode } from "react";
 import type { Href } from "void/routes";
 import { activeFilterCount, filterToQuery } from "../../games/filters";
+import {
+  OUTCOME_LABEL,
+  SIDE_LABEL,
+  SIDE_MARK,
+  SOURCE_LABEL,
+  TIME_CONTROL_LABEL,
+} from "../../games/labels";
 import type { GameFilter } from "../../games/types";
 
 type Option<K extends keyof GameFilter> = { value: NonNullable<GameFilter[K]>; label: string };
 
-const TIME_OPTIONS: Option<"timeControl">[] = [
-  { value: "10m", label: "10分" },
-  { value: "3m", label: "3分" },
-  { value: "10s", label: "10秒" },
-  { value: "other", label: "その他" },
-];
+function options<K extends keyof GameFilter>(
+  labels: Readonly<Record<NonNullable<GameFilter[K]>, string>>,
+): Option<K>[] {
+  return (Object.keys(labels) as NonNullable<GameFilter[K]>[]).map((value) => ({
+    value,
+    label: labels[value],
+  }));
+}
 
-const RESULT_OPTIONS: Option<"result">[] = [
-  { value: "win", label: "勝ち" },
-  { value: "loss", label: "負け" },
-  { value: "draw", label: "引き分け" },
-  { value: "unknown", label: "不明" },
-];
+const TIME_OPTIONS = options<"timeControl">(TIME_CONTROL_LABEL);
 
-const SIDE_OPTIONS: Option<"side">[] = [
-  { value: "sente", label: "☗先手" },
-  { value: "gote", label: "☖後手" },
-];
+const RESULT_OPTIONS = options<"result">({
+  win: OUTCOME_LABEL.win,
+  loss: OUTCOME_LABEL.loss,
+  draw: OUTCOME_LABEL.draw,
+  unknown: OUTCOME_LABEL.unknown,
+});
 
-const SOURCE_OPTIONS: Option<"source">[] = [
-  { value: "shogiwars", label: "将棋ウォーズ" },
-  { value: "other", label: "その他" },
-];
+const SIDE_OPTIONS = options<"side">({
+  sente: `${SIDE_MARK.sente}${SIDE_LABEL.sente}`,
+  gote: `${SIDE_MARK.gote}${SIDE_LABEL.gote}`,
+});
+
+const SOURCE_OPTIONS = options<"source">(SOURCE_LABEL);
 
 const fieldClass =
   "min-h-10 rounded-full border-[1.5px] border-line-strong bg-surface px-3.5 text-ink transition focus-visible:border-primary";

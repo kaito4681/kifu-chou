@@ -7,7 +7,7 @@ import {
   SOURCE_LABEL,
   TIME_CONTROL_LABEL,
 } from "../../games/labels";
-import type { GameRow } from "../../mock/game-records";
+import type { GameSummary as Game, MySide } from "../../games/types";
 import type { Outcome } from "../../shogi/side";
 import type { Side } from "../../shogi/types";
 
@@ -22,13 +22,13 @@ const BADGE: Record<Outcome, { text: string; className: string }> = {
 };
 
 /** どちらが自分か決まっていないときの説明。決まっていれば名前の横に「あなた」と出すので null。 */
-function mySideNote(mySide: GameRow["mySide"]): string | null {
+function mySideNote(mySide: MySide): string | null {
   if (mySide === "none") return "自分の対局ではありません";
   if (mySide === null) return "どちらが自分か未設定";
   return null;
 }
 
-export function GameSummary({ game }: { game: GameRow }) {
+export function GameSummary({ game }: { game: Game }) {
   const result = resultSummary(game.winner, game.mySide);
   const badge = BADGE[result.outcome];
   const note = mySideNote(game.mySide);

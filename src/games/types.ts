@@ -1,7 +1,8 @@
+import type { MySide as StoredMySide } from "../db/schema";
 import type { GameMeta, Side, Source, TimeControlKind } from "../shogi/types";
 
 /** 自分の側。他人の対局なら "none"、まだ答えていなければ null（docs/database.md の game.mySide）。 */
-export type MySide = Side | "none" | null;
+export type MySide = StoredMySide | null;
 
 /** 一覧の 1 行に使う対局の情報（KIF の原本は持たない）。 */
 export type GameSummary = Omit<GameMeta, "parserVersion"> & {
@@ -10,6 +11,9 @@ export type GameSummary = Omit<GameMeta, "parserVersion"> & {
   /** 手で選んだ答えか。名前を変えたときの決め直しで上書きしない */
   mySideManual: boolean;
 };
+
+/** 詳細ページで使う対局の情報。KIF はブラウザで読む。 */
+export type GameDetail = GameSummary & { kif: string };
 
 /** 一覧の絞り込みで選べる、自分から見た結果。 */
 export type ResultFilter = "win" | "loss" | "draw" | "unknown";
@@ -45,7 +49,7 @@ export type GameListPage = {
 /** 「どちらがあなたですか？」で選べる答え。 */
 export type SideAnswer = Side | "none";
 
-/** 保存したあとに、どちらが自分かを聞くときの情報。 */
+/** どちらが自分かを聞くときの情報。 */
 export type SideQuestion = {
   /** 「この名前を保存する」を出すか。両方の名前が登録済みなら保存しても意味がないので出さない */
   canRemember: boolean;
@@ -55,24 +59,4 @@ export type SideQuestion = {
 export type SaveOutcome =
   | { kind: "saved"; game: GameSummary; askSide: SideQuestion | null }
   | { kind: "duplicate"; game: GameSummary }
-  | { kind: "error"; message: string };
-
-/**
- * 対局の保存先。いまは仮のデータ（src/mock/games.ts）だけを実装している。
- * D1 に移すときは、これを満たすものを作って src/games/store.ts で差し替える。
- */
-export interface GameStore {
-  /** 新しい順に、cursor の続きから limit 局を返す */
-  list(
-    userId: string,
-    filter: GameFilter,
-    page: { cursor: string | null; limit: number },
-  ): Promise<GameListPage>;
-  get(userId: string, gameId: string): Promise<GameSummary | null>;
-  /** 同じ対局（開始日時と指し手のハッシュが同じ）が保存済みなら、それを返す */
-  findDuplicate(userId: string, startedAt: number, movesHash: string): Promise<GameSummary | null>;
-  insert(userId: string, game: Omit<GameSummary, "id">, kif: string): Promise<GameSummary>;
-  setMySide(userId: string, gameId: string, mySide: MySide, manual: boolean): Promise<void>;
-  myNames(userId: string): Promise<string[]>;
-  addMyName(userId: string, name: string): Promise<void>;
-}
+  | { kind: "error"; reason: "parse" | "limit"; message: string };

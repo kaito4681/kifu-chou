@@ -8,7 +8,7 @@ import {
   listPlayerNames,
   renamePlayerName,
   type PlayerNameResult,
-} from "../mock/player-names";
+} from "../players/store";
 import { MAX_PLAYER_NAME_LENGTH } from "../players/name";
 
 export type Props = InferProps<typeof loader>;
@@ -24,8 +24,7 @@ function throwIfFailed(result: PlayerNameResult) {
 }
 
 export const loader = defineHandler(async (c) => {
-  const names = await listPlayerNames(requireUserId(c));
-  return { names: names.map(({ id, name }) => ({ id, name })) };
+  return { names: await listPlayerNames(requireUserId(c)) };
 });
 
 // 長さなどの細かい確かめは checkPlayerName が行う。ここでは極端に長い入力だけを先に断る

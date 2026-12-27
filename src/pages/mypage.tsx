@@ -1,5 +1,6 @@
-import { action, useForm } from "@void/react";
+import { action, Link, useForm } from "@void/react";
 import { useState } from "react";
+import { ArrowLeftIcon } from "../components/icons";
 import { MAX_PLAYER_NAME_LENGTH } from "../players/name";
 import type { Props } from "./mypage.server";
 
@@ -14,8 +15,15 @@ const dangerButton =
 
 export default function MyPage({ names }: Props) {
   return (
-    <section className="container-page max-w-205 pt-8 pb-8 md:pt-12">
-      <h1 className="text-[clamp(1.3rem,1rem+1.5vw,1.8rem)] font-bold">マイページ</h1>
+    <section className="container-page max-w-205 pt-4 pb-8 md:pt-6">
+      <Link
+        href="/"
+        className="-ml-1 inline-flex min-h-10 items-center gap-1 p-1 text-[0.9rem] font-extrabold text-ink-soft no-underline"
+      >
+        <ArrowLeftIcon size={18} />
+        棋譜一覧
+      </Link>
+      <h1 className="mt-2 text-[clamp(1.3rem,1rem+1.5vw,1.8rem)] font-bold">マイページ</h1>
 
       <div className="mt-6 card px-4 py-5 md:px-6">
         <h2 className="text-[1.1rem] font-black">自分の名前</h2>

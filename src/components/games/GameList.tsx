@@ -186,9 +186,8 @@ function GameRow({ game, isNew }: { game: GameSummary; isNew: boolean }) {
             <span className="font-bold text-ink-soft">・{REASON_LABEL[game.resultReason]}</span>
           </span>
           <span className="whitespace-nowrap text-ink-soft">{game.moveCount}手</span>
-          <Tag tone={game.source === "shogiwars" ? "plain" : "accent"}>
-            {SOURCE_LABEL[game.source]}
-          </Tag>
+          {/* 将棋ウォーズがほとんどなので、それ以外のときだけ出す */}
+          {game.source !== "shogiwars" && <Tag tone="accent">{SOURCE_LABEL[game.source]}</Tag>}
         </div>
       </div>
       <time

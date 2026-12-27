@@ -5,7 +5,7 @@ import { loginErrorMessage } from "../auth/login-error";
 import { sanitizeNextPath } from "../auth/next-path";
 import { filterToQuery, parseFilter } from "../games/filters";
 import { answerSide, saveKif } from "../games/save";
-import { getGameStore } from "../games/store";
+import { listGames } from "../games/store";
 import type { AppUser } from "../shared";
 
 export type Props = InferProps<typeof loader>;
@@ -32,7 +32,7 @@ export const loader = defineHandler(async (c) => {
   }
   const filter = parseFilter(c.req.query());
   const cursor = c.req.query("cursor") ?? null;
-  const page = await getGameStore(c.req.url).list(user.id, filter, { cursor, limit: PAGE_SIZE });
+  const page = await listGames(user.id, filter, { cursor, limit: PAGE_SIZE });
   return {
     user,
     loginError: null,
@@ -62,7 +62,7 @@ export const actions = {
       body: z.object({ kif: z.string().max(256 * 1024) }),
     })(async (c, { body }) => {
       const user = requireUser(c.get("shared").auth.user);
-      return saveKif(getGameStore(c.req.url), user.id, body.kif);
+      return saveKif(user.id, body.kif);
     }),
     { reload: false },
   ),
@@ -77,7 +77,7 @@ export const actions = {
       }),
     })(async (c, { body }) => {
       const user = requireUser(c.get("shared").auth.user);
-      const ok = await answerSide(getGameStore(c.req.url), user.id, body);
+      const ok = await answerSide(user.id, body);
       if (!ok) throw new HTTPException(404, { message: "対局が見つかりません" });
       return { ok };
     }),

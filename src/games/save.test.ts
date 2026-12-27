@@ -1,91 +1,177 @@
+import { db, sql } from "void/db";
 import { describe, expect, it } from "vitest";
-import { createMockStore } from "../mock/games";
-import { FORMAT_A_KIF } from "../shogi/test-fixtures";
+import { addPlayerName, myNames } from "../players/store";
+import { FORMAT_A_KIF, FORMAT_B_KIF, makeKif } from "../shogi/test-fixtures";
+import { useTestDb } from "../test/d1";
 import { answerSide, saveKif } from "./save";
+import { getGameSummary, MAX_GAMES_PER_USER } from "./store";
 
 // FORMAT_A_KIF は 先手：ひよこ名人、後手：こねこ師範
 const USER = "user-1";
+const OTHER = "user-2";
 
 describe("saveKif", () => {
+  const t = useTestDb([USER, OTHER]);
+
+  async function addNames(userId: string, names: string[]) {
+    for (const name of names) await t.run(() => addPlayerName(userId, name));
+  }
+
   it("saves a game and decides my side from a registered name", async () => {
-    const store = createMockStore([], ["こねこ師範"]);
-    const outcome = await saveKif(store, USER, FORMAT_A_KIF);
+    await addNames(USER, ["こねこ師範"]);
+    const outcome = await t.run(() => saveKif(USER, FORMAT_A_KIF));
     expect(outcome.kind).toBe("saved");
     if (outcome.kind !== "saved") return;
     expect(outcome.askSide).toBeNull();
     expect(outcome.game.mySide).toBe("gote");
-    expect((await store.get(USER, outcome.game.id))?.senteName).toBe("ひよこ名人");
+    expect(outcome.game).not.toHaveProperty("kif");
+    expect((await t.run(() => getGameSummary(USER, outcome.game.id)))?.senteName).toBe(
+      "ひよこ名人",
+    );
   });
 
   it("reports a game that is already saved", async () => {
-    const store = createMockStore([], ["ひよこ名人"]);
-    const first = await saveKif(store, USER, FORMAT_A_KIF);
-    const second = await saveKif(store, USER, FORMAT_A_KIF);
+    const first = await t.run(() => saveKif(USER, FORMAT_A_KIF));
+    const second = await t.run(() => saveKif(USER, FORMAT_A_KIF));
     expect(second.kind).toBe("duplicate");
     if (first.kind === "saved" && second.kind === "duplicate") {
       expect(second.game.id).toBe(first.game.id);
     }
   });
 
+  it("reports one save and one duplicate when the same game is saved twice at once", async () => {
+    const outcomes = await Promise.all([
+      t.run(() => saveKif(USER, FORMAT_A_KIF)),
+      t.run(() => saveKif(USER, FORMAT_A_KIF)),
+    ]);
+    expect(outcomes.map((o) => o.kind).sort()).toEqual(["duplicate", "saved"]);
+  });
+
+  it("lets another user save the same game separately", async () => {
+    const mine = await t.run(() => saveKif(USER, FORMAT_A_KIF));
+    const theirs = await t.run(() => saveKif(OTHER, FORMAT_A_KIF));
+    expect(theirs.kind).toBe("saved");
+    if (mine.kind === "saved" && theirs.kind === "saved") {
+      expect(theirs.game.id).not.toBe(mine.game.id);
+    }
+  });
+
   it("returns the parser's message for a broken record", async () => {
-    const outcome = await saveKif(createMockStore([], []), USER, "これは棋譜ではない");
-    expect(outcome.kind).toBe("error");
+    const outcome = await t.run(() => saveKif(USER, "これは棋譜ではない"));
+    expect(outcome).toMatchObject({ kind: "error", reason: "parse" });
+  });
+
+  it("rejects a record over the size limit", async () => {
+    const outcome = await t.run(() => saveKif(USER, makeKif({ moves: 3000, terminal: "投了" })));
+    expect(outcome).toMatchObject({ kind: "error", reason: "parse" });
   });
 
   it("saves with no side and asks when no name matches", async () => {
-    const outcome = await saveKif(createMockStore([], ["someone"]), USER, FORMAT_A_KIF);
+    await addNames(USER, ["someone"]);
+    const outcome = await t.run(() => saveKif(USER, FORMAT_A_KIF));
     expect(outcome.kind === "saved" && outcome.game.mySide).toBeNull();
     expect(outcome.kind === "saved" && outcome.askSide).toEqual({ canRemember: true });
   });
 
   it("does not offer to remember names when both are already registered", async () => {
-    const store = createMockStore([], ["ひよこ名人", "こねこ師範"]);
-    const outcome = await saveKif(store, USER, FORMAT_A_KIF);
+    await addNames(USER, ["ひよこ名人", "こねこ師範"]);
+    const outcome = await t.run(() => saveKif(USER, FORMAT_A_KIF));
     expect(outcome.kind === "saved" && outcome.askSide).toEqual({ canRemember: false });
   });
+
+  it("does not use another user's names", async () => {
+    await addNames(OTHER, ["ひよこ名人"]);
+    const outcome = await t.run(() => saveKif(USER, FORMAT_A_KIF));
+    expect(outcome.kind === "saved" && outcome.game.mySide).toBeNull();
+  });
+
+  it("stops saving at the per-user limit but still reports saved games", async () => {
+    const saved = await t.run(() => saveKif(USER, FORMAT_A_KIF));
+    // 上限まで行を足す。中身は使わないので最小限の値で埋める
+    await t.run(async () => {
+      await db.run(sql`
+          WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ${MAX_GAMES_PER_USER - 1})
+          INSERT INTO game (id, userId, source, startedAt, timeControl, handicap, senteName, goteName,
+            resultReason, moveCount, movesHash, parserVersion, createdAt, kif)
+          SELECT 'filler-' || i, ${USER}, 'other', i, 'other', '平手', 'a', 'b', 'unknown', 0, 'h', 1, 0, ''
+          FROM n`);
+    });
+    expect(await t.run(() => saveKif(USER, FORMAT_B_KIF))).toMatchObject({
+      kind: "error",
+      reason: "limit",
+    });
+    const again = await t.run(() => saveKif(USER, FORMAT_A_KIF));
+    expect(again.kind).toBe("duplicate");
+    expect(saved.kind).toBe("saved");
+    expect(await t.run(() => saveKif(OTHER, FORMAT_B_KIF))).toMatchObject({ kind: "saved" });
+  }, 30_000);
 });
 
 describe("answerSide", () => {
-  async function savedUnanswered(names: string[]) {
-    const store = createMockStore([], names);
-    const outcome = await saveKif(store, USER, FORMAT_A_KIF);
+  const t = useTestDb([USER, OTHER]);
+
+  async function savedUnanswered(names: string[], kif = FORMAT_A_KIF) {
+    for (const name of names) await t.run(() => addPlayerName(USER, name));
+    const outcome = await t.run(() => saveKif(USER, kif));
     if (outcome.kind !== "saved") throw new Error("expected saved");
-    return { store, id: outcome.game.id };
+    return outcome.game.id;
   }
 
+  const answer = (input: Parameters<typeof answerSide>[1], userId = USER) =>
+    t.run(() => answerSide(userId, input));
+  const get = (id: string) => t.run(() => getGameSummary(USER, id));
+
   it("remembers the chosen name and keeps the answer automatic", async () => {
-    const { store, id } = await savedUnanswered([]);
-    expect(await answerSide(store, USER, { gameId: id, answer: "gote", remember: true })).toBe(
-      true,
-    );
-    expect(await store.myNames(USER)).toEqual(["こねこ師範"]);
-    expect(await store.get(USER, id)).toMatchObject({ mySide: "gote", mySideManual: false });
+    const id = await savedUnanswered([]);
+    expect(await answer({ gameId: id, answer: "gote", remember: true })).toBe(true);
+    expect(await t.run(() => myNames(USER))).toEqual(["こねこ師範"]);
+    expect(await get(id)).toMatchObject({ mySide: "gote", mySideManual: false });
+  });
+
+  it("decides other unanswered games when it remembers a name", async () => {
+    const other = await savedUnanswered([], FORMAT_B_KIF);
+    const id = await savedUnanswered([]);
+    await answer({ gameId: id, answer: "sente", remember: true });
+    // FORMAT_B_KIF も先手が ひよこ名人
+    expect(await get(other)).toMatchObject({ mySide: "sente", mySideManual: false });
   });
 
   it("treats a one-off answer as manual", async () => {
-    const { store, id } = await savedUnanswered([]);
-    await answerSide(store, USER, { gameId: id, answer: "sente", remember: false });
-    expect(await store.myNames(USER)).toEqual([]);
-    expect(await store.get(USER, id)).toMatchObject({ mySide: "sente", mySideManual: true });
+    const id = await savedUnanswered([]);
+    await answer({ gameId: id, answer: "sente", remember: false });
+    expect(await t.run(() => myNames(USER))).toEqual([]);
+    expect(await get(id)).toMatchObject({ mySide: "sente", mySideManual: true });
   });
 
   it("marks someone else's game as manual and saves no name", async () => {
-    const { store, id } = await savedUnanswered([]);
-    await answerSide(store, USER, { gameId: id, answer: "none", remember: true });
-    expect(await store.myNames(USER)).toEqual([]);
-    expect(await store.get(USER, id)).toMatchObject({ mySide: "none", mySideManual: true });
+    const id = await savedUnanswered([]);
+    await answer({ gameId: id, answer: "none", remember: true });
+    expect(await t.run(() => myNames(USER))).toEqual([]);
+    expect(await get(id)).toMatchObject({ mySide: "none", mySideManual: true });
   });
 
   it("ignores remember when both names are registered", async () => {
-    const { store, id } = await savedUnanswered(["ひよこ名人", "こねこ師範"]);
-    await answerSide(store, USER, { gameId: id, answer: "sente", remember: true });
-    expect(await store.get(USER, id)).toMatchObject({ mySide: "sente", mySideManual: true });
+    const id = await savedUnanswered(["ひよこ名人", "こねこ師範"]);
+    await answer({ gameId: id, answer: "sente", remember: true });
+    expect(await get(id)).toMatchObject({ mySide: "sente", mySideManual: true });
+  });
+
+  it("keeps the answer as manual when the remembered name does not decide the game", async () => {
+    const id = await savedUnanswered([]);
+    // 聞かれたあとで、別の画面から相手の名前を登録していた
+    await t.run(() => addPlayerName(USER, "こねこ師範"));
+    await answer({ gameId: id, answer: "sente", remember: true });
+    expect(await get(id)).toMatchObject({ mySide: "sente", mySideManual: true });
   });
 
   it("returns false for an unknown game", async () => {
-    const store = createMockStore([], []);
-    expect(await answerSide(store, USER, { gameId: "nope", answer: "none", remember: false })).toBe(
-      false,
-    );
+    expect(await answer({ gameId: "nope", answer: "none", remember: false })).toBe(false);
+  });
+
+  it("returns false for another user's game and leaves it untouched", async () => {
+    const id = await savedUnanswered([]);
+    expect(await answer({ gameId: id, answer: "sente", remember: true }, OTHER)).toBe(false);
+    expect(await get(id)).toMatchObject({ mySide: null, mySideManual: false });
+    expect(await t.run(() => myNames(OTHER))).toEqual([]);
   });
 });
