@@ -14,7 +14,11 @@ export const loader = defineHandler((c) => {
       throw new HTTPException(302, { res: c.redirect(target, 302) });
     }
   }
-  return { user, loginError: user ? null : loginErrorMessage(c.req.query("error")) };
+  return {
+    user,
+    loginError: user ? null : loginErrorMessage(c.req.query("error")),
+    loggedOut: !user && c.req.query("logged_out") !== undefined,
+  };
 });
 
 export const head = defineHead(() => ({
