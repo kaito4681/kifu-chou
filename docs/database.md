@@ -1,0 +1,125 @@
+# データベース設計
+
+データベースには，Cloudflare D1（SQLite）を用いる。
+本番は `kifu-chou-db`（東京）
+PR のプレビューは `kifu-chou-preview-db`（大阪）
+
+## ER 図
+
+```mermaid
+erDiagram
+    user ||--o{ account : "ログイン方法"
+    user ||--o{ session : "ログイン中の端末"
+    user ||--o{ player_name : "自分の対局での名前"
+    user ||--o{ game : "保存した対局"
+
+    user {
+        text id PK "アプリ内で使うのはこれだけ"
+        text name "Better Auth の必須列。常に空文字"
+        text email UK "Better Auth の必須列。仮の値 sub@google.invalid"
+        integer emailVerified "Better Auth の必須列。常に false"
+        text image "常に null"
+        integer createdAt
+        integer updatedAt
+    }
+    account {
+        text id PK
+        text userId FK
+        text providerId "google"
+        text accountId "Google の sub（ログインの照合に使う）"
+        text idToken
+        text accessToken
+        integer createdAt
+        integer updatedAt
+    }
+    session {
+        text id PK
+        text userId FK
+        text token UK
+        integer expiresAt
+        text ipAddress "保存しない"
+        text userAgent "保存しない"
+        integer createdAt
+        integer updatedAt
+    }
+    player_name {
+        text id PK
+        text userId FK "UNIQUE(userId, name)"
+        text name "例: 将棋ウォーズと棋桜で別の名前"
+        integer createdAt
+    }
+    game {
+        text id PK "推測できない乱数"
+        text userId FK "UNIQUE(userId, startedAt, movesHash)"
+        text source "shogiwars / other"
+        integer startedAt "unix ミリ秒"
+        integer endedAt "NULL 可"
+        text timeControl "10m / 3m / 10s / other"
+        text handicap
+        text senteName
+        text senteRank "NULL 可"
+        text goteName
+        text goteRank "NULL 可"
+        text mySide "sente / gote / null"
+        text winner "sente / gote / draw / null"
+        text resultReason
+        integer moveCount
+        text movesHash "指し手（USI）の SHA-256"
+        integer parserVersion
+        integer createdAt
+        text kif "原本。一覧では読まない"
+    }
+```
+
+`verification`（ログイン途中の一時データ）は省略。外部キーはすべて `ON DELETE CASCADE`。
+
+## テーブル
+
+### ログイン（`user`・`account`・`session`）
+
+Better Auth が管理する。スキーマは Void が生成するので変えない。
+
+- `user` は実質 ID だけ。`name`・`email` は Better Auth の必須列なので、空文字と仮の値を入れる
+- Google には `openid` だけを求め、`sub` を `account.accountId` で照合する
+- アプリ内でユーザーを指すのは `user.id`
+- `session` の IP アドレスと User-Agent は保存しない
+- 端末ごとに `session` の行ができる
+
+### `player_name`
+
+自分の対局での名前。どちらが自分かを決めるのに使う。
+
+- サービスで分けず、名前だけを持つ
+- 複数持てる。名前を変えたら新しい名前を足す
+- マイページで追加・変更・削除でき、変えたら `mySide` を決め直す
+
+### `game`
+
+1 局 1 行。KIF から読み取った情報と原本を持つ。
+
+| 列                       | 中身                                                        |
+| ------------------------ | ----------------------------------------------------------- |
+| `source`                 | `場所：将棋ウォーズ` があれば `shogiwars`、なければ `other` |
+| `startedAt`・`endedAt`   | 開始・終了日時（unix ミリ秒、日本時間として読む）           |
+| `timeControl`            | 10 分・3 分・10 秒・それ以外                                |
+| `mySide`                 | 自分の側。不明・他人の対局なら null                         |
+| `winner`・`resultReason` | 勝った側と終局の理由                                        |
+| `movesHash`              | 指し手（USI）の SHA-256。重複の判定に使う                   |
+| `parserVersion`          | パーサーの版。直したときに読み直す行を探す                  |
+| `kif`                    | KIF の原本                                                  |
+
+自分から見た勝ち負けは列に持たず、`winner` と `mySide` から求める。
+
+## 設計の理由
+
+- **重複の判定は指し手のハッシュで行う**：`UNIQUE(userId, startedAt, movesHash)`。名前を使うと、名前を変えたときに二重に保存してしまう。この索引は一覧の並び替えにも使う
+- **どちらが自分かは、初めて見る名前のときに聞く**：対局は先に保存し、そのあと「どちらがあなたですか？」と聞く。名前を保存するか、今回だけにするかを選べる
+- **KIF の原本は D1 に入れる**：1 局 5〜10KB で無料枠に十分収まり、1 回の書き込みで保存できる。R2 は支払い方法の登録が要る
+- **指し手は分解して保存しない**：再生や書き出しのたびに原本を読む
+- **保存に上限を設ける**：KIF は 64KB まで。読めない KIF、開始日時や名前がない KIF は保存しない。1 人あたりの件数にも上限を設ける
+- **日時は unix ミリ秒**：範囲の絞り込みと並び替えが簡単
+
+## 将来
+
+- 解析結果は `game` を参照する別のテーブルに置く
+- 退会とバックアップは、あとで足す
