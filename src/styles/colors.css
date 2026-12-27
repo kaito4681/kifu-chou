@@ -1,0 +1,26 @@
+@theme {
+  --color-bg: light-dark(#fff8ee, #1c1511);
+  --color-surface: light-dark(#ffffff, #281f19);
+  --color-tint: light-dark(#fdeedb, #231a15);
+  --color-ink: light-dark(#33241a, #f6eadb);
+  --color-ink-soft: light-dark(#7a6553, #bba792);
+  --color-line: light-dark(#f0dfc8, #3b2f26);
+  --color-line-strong: light-dark(#e3cbab, #4d3e32);
+
+  --color-primary: light-dark(#e4572e, #ff7a50);
+  --color-primary-hover: light-dark(#cc4521, #ff9370);
+  --color-primary-soft: light-dark(#ffe2d4, #4a271b);
+  --color-on-primary: light-dark(#ffffff, #1c1511);
+
+  --color-win: light-dark(#4f8f5f, #8cc99a);
+  --color-win-soft: light-dark(#e1f0e2, #23382a);
+
+  --color-ground-shadow: light-dark(rgb(120 80 40 / 0.3), rgb(0 0 0 / 0.55));
+
+  --shadow-card:
+    0 1px 2px light-dark(rgb(120 80 40 / 0.06), rgb(0 0 0 / 0.3)),
+    0 6px 18px light-dark(rgb(120 80 40 / 0.07), rgb(0 0 0 / 0.25));
+  --shadow-pop:
+    0 2px 4px light-dark(rgb(120 80 40 / 0.06), rgb(0 0 0 / 0.3)),
+    0 18px 44px light-dark(rgb(120 80 40 / 0.14), rgb(0 0 0 / 0.4));
+}

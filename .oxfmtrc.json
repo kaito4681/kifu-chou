@@ -1,4 +1,7 @@
 {
   "$schema": "./node_modules/oxfmt/configuration_schema.json",
-  "ignorePatterns": [".void/**", ".cloudflare/**"]
+  "ignorePatterns": [".void/**", ".cloudflare/**"],
+  "sortTailwindcss": {
+    "stylesheet": "./src/styles/global.css"
+  }
 }
