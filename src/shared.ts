@@ -1,7 +1,5 @@
 export interface AppUser {
-  name: string;
-  email: string;
-  image?: string | null;
+  id: string;
 }
 
 export interface SharedData {
