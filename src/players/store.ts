@@ -5,7 +5,7 @@
  * 名前の書き込みと決め直しは db.batch で 1 回にまとめる（D1 では batch がひとつのトランザクションになる）。
  */
 import { playerName } from "@schema";
-import { and, asc, db, eq } from "void/db";
+import { and, asc, db, eq, sql } from "void/db";
 import { redecideMySide } from "../games/my-side";
 import { checkPlayerName } from "./name";
 
@@ -97,7 +97,24 @@ export async function deletePlayerName(userId: string, id: string): Promise<Play
   return deleted.length > 0 ? { ok: true } : NOT_FOUND;
 }
 
-/** 「どちらがあなたですか？」で「この名前を保存する」を選んだときに名前を足す（もうあれば何もしない）。 */
+/**
+ * 「どちらがあなたですか？」で「この名前を保存する」を選んだときに名前を足す（もうあれば何もしない）。
+ * 同時に答えても上限を超えないよう、数の確認を INSERT の中で行う。
+ */
 export function rememberNameQuery(userId: string, name: string) {
-  return db.insert(playerName).values({ userId, name }).onConflictDoNothing();
+  // 列の順はテーブルと同じ（id, userId, name, createdAt）
+  return db
+    .insert(playerName)
+    .select(
+      sql`SELECT ${crypto.randomUUID()}, ${userId}, ${name}, ${Date.now()}
+        WHERE (SELECT count(*) FROM ${playerName} WHERE ${playerName.userId} = ${userId}) < ${MAX_PLAYER_NAMES}`,
+    )
+    .onConflictDoNothing();
+}
+
+/** 「この名前を保存する」で登録できる名前か（マイページで足すときと同じ決まり） */
+export function canRememberName(name: string): boolean {
+  const check = checkPlayerName(name, []);
+  // 前後の空白を除くと KIF の名前と一致しなくなるので、除く必要がない名前だけを登録する
+  return check.ok && check.name === name;
 }

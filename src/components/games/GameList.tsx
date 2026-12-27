@@ -1,7 +1,7 @@
 import { Link } from "@void/react";
 import { useState } from "react";
 import type { Href } from "void/routes";
-import { filterToQuery } from "../../games/filters";
+import { activeFilterCount } from "../../games/filters";
 import { listHref } from "./GameFilters";
 import {
   OUTCOME_LABEL,
@@ -62,9 +62,11 @@ function groupByDay(games: GameSummary[]): [string, GameSummary[]][] {
 
 export function GameList({
   list,
+  stats,
   justSavedId,
 }: {
   list: GameListData;
+  stats: GameStats | null;
   justSavedId: string | null;
 }) {
   const pages = useLoadedPages(list);
@@ -73,7 +75,7 @@ export function GameList({
   const startsMidway = pages[0]?.cursor !== null;
   const filtered = Object.values(list.filter).some((v) => v !== null);
 
-  if (list.stats.total === 0) {
+  if (stats?.total === 0) {
     return filtered ? <NoMatch filter={list.filter} /> : <NoGames />;
   }
 
@@ -268,7 +270,7 @@ function NoMatch({ filter }: { filter: GameFilter }) {
     <div className="mt-4 grid justify-items-center gap-2 card px-5 py-10 text-center">
       <h2 className="text-[1.1rem] font-bold">条件に合う対局がありません</h2>
       <p className="text-ink-soft">
-        絞り込みの条件（{Object.keys(filterToQuery(filter)).length} 件）を変えてみてください。
+        絞り込みの条件（{activeFilterCount(filter)} 件）を変えてみてください。
       </p>
       <Link href="/" className={`${secondaryButton} mt-3`}>
         条件をクリア

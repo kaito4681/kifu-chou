@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { signInWithGoogle } from "../auth/client";
 import { notice, primaryButton } from "../components/ui";
 import { activeFilterCount } from "../games/filters";
@@ -5,6 +6,7 @@ import { AppIcon } from "../components/AppIcon";
 import { GameSearch } from "../components/games/GameFilters";
 import { GameList, ListStats, type GameListData } from "../components/games/GameList";
 import { PasteDialog, SaveButton, SaveResult, useSaveKif } from "../components/games/SaveKif";
+import type { GameStats } from "../games/types";
 import type { Props } from "./index.server";
 
 export default function HomePage({ user, loginError, loggedOut, list }: Props) {
@@ -64,8 +66,22 @@ function Landing({ loginError, loggedOut }: { loginError: string | null; loggedO
   );
 }
 
+/**
+ * 一覧の数と勝敗。続きのページは数え直さないので、最初のページで受け取った値を使い続ける。
+ * 続きのページの URL を直接開いたときは分からないので null。
+ */
+function useListStats(list: GameListData): GameStats | null {
+  const [kept, setKept] = useState(list.stats);
+  if (list.stats !== null && list.stats !== kept) {
+    setKept(list.stats);
+    return list.stats;
+  }
+  return list.stats ?? kept;
+}
+
 function Games({ list }: { list: GameListData }) {
   const save = useSaveKif();
+  const stats = useListStats(list);
   return (
     <section className="container-page max-w-205 pt-8 md:pt-12">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -77,10 +93,10 @@ function Games({ list }: { list: GameListData }) {
       <SaveResult save={save} />
       <PasteDialog save={save} />
       {/* 対局がひとつもなければ、探すものがないので出さない */}
-      {(list.stats.total > 0 || activeFilterCount(list.filter) > 0) && (
-        <GameSearch filter={list.filter} summary={<ListStats stats={list.stats} />} />
+      {(stats === null || stats.total > 0 || activeFilterCount(list.filter) > 0) && (
+        <GameSearch filter={list.filter} summary={stats && <ListStats stats={stats} />} />
       )}
-      <GameList list={list} justSavedId={save.savedId} />
+      <GameList list={list} stats={stats} justSavedId={save.savedId} />
       {/* スマホでは親指で押せるよう、画面の下に置く。一覧の終わりでは本文の後ろに収まる */}
       <div className="sticky-bar mt-6 md:hidden">
         <SaveButton save={save} className="w-full" />

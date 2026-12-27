@@ -43,7 +43,8 @@ export type GameListPage = {
   games: GameSummary[];
   /** 続きを読むときに渡す値。続きがなければ null */
   nextCursor: string | null;
-  stats: GameStats;
+  /** 絞り込みに合う対局の数と勝敗。続きのページ（cursor あり）では数え直さないので null */
+  stats: GameStats | null;
 };
 
 /** 「どちらがあなたですか？」で選べる答え。 */

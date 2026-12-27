@@ -198,8 +198,9 @@ function GameFilters({
     void router.visit(listHref(next), { replace: true, preserveScroll: true });
   };
 
+  // 相手の名前は Enter か「探す」で反映するので、ほかの条件を変えるときは URL の値のままにする
   const set = <K extends keyof GameFilter>(key: K, value: GameFilter[K]) =>
-    apply({ ...draft, [key]: value });
+    apply({ ...draft, opponent: filter.opponent, [key]: value });
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();

@@ -69,14 +69,14 @@ describe("listGames", () => {
     const pages = await listAll(USER, filter, 7);
     expect(pages.flatMap((p) => p.games.map((g) => g.id))).toEqual(expected.map((g) => g.id));
     const outcomes = expected.map(myOutcome);
-    for (const page of pages) {
-      expect(page.stats).toEqual({
-        total: expected.length,
-        win: outcomes.filter((o) => o === "win").length,
-        loss: outcomes.filter((o) => o === "loss").length,
-        draw: outcomes.filter((o) => o === "draw").length,
-      });
-    }
+    // 集計は最初のページだけで返し、続きのページでは数え直さない
+    for (const page of pages.slice(1)) expect(page.stats).toBeNull();
+    expect(pages[0].stats).toEqual({
+      total: expected.length,
+      win: outcomes.filter((o) => o === "win").length,
+      loss: outcomes.filter((o) => o === "loss").length,
+      draw: outcomes.filter((o) => o === "draw").length,
+    });
   });
 
   it("returns the same values as were saved, without the KIF", async () => {
@@ -91,7 +91,7 @@ describe("listGames", () => {
     await t.run(() => insert(OTHER, THEIRS));
     const [page] = await listAll(OTHER, EMPTY_FILTER, 100);
     expect(page.games.map((g) => g.id).sort()).toEqual(THEIRS.map((g) => g.id).sort());
-    expect(page.stats.total).toBe(THEIRS.length);
+    expect(page.stats?.total).toBe(THEIRS.length);
   });
 
   it("returns an empty page for a user with no games", async () => {

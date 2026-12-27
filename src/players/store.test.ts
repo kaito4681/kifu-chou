@@ -3,12 +3,15 @@ import { saveKif } from "../games/save";
 import { getGameSummary, setMySide } from "../games/store";
 import { FORMAT_A_KIF, FORMAT_B_KIF } from "../shogi/test-fixtures";
 import { useTestDb } from "../test/d1";
+import { db } from "void/db";
 import {
   addPlayerName,
+  canRememberName,
   deletePlayerName,
   listPlayerNames,
   MAX_PLAYER_NAMES,
   myNames,
+  rememberNameQuery,
   renamePlayerName,
 } from "./store";
 
@@ -101,5 +104,21 @@ describe("player names", () => {
     await t.run(() => addPlayerName(USER, "b"));
     const b = await idOf("b");
     expect(await t.run(() => renamePlayerName(USER, b, "a"))).toMatchObject({ ok: false });
+  });
+
+  it("does not remember a name past the limit", async () => {
+    for (let i = 0; i < MAX_PLAYER_NAMES; i++) await t.run(() => addPlayerName(USER, `n${i}`));
+    await t.run(async () => {
+      await db.batch([rememberNameQuery(USER, "one more")]);
+    });
+    expect(await t.run(() => myNames(USER))).toHaveLength(MAX_PLAYER_NAMES);
+  });
+});
+
+describe("canRememberName", () => {
+  it("accepts names that the my page would accept unchanged", () => {
+    expect(canRememberName("ひよこ名人")).toBe(true);
+    expect(canRememberName(" padded ")).toBe(false);
+    expect(canRememberName("x".repeat(51))).toBe(false);
   });
 });

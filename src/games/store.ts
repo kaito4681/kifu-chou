@@ -8,7 +8,7 @@ import { game } from "@schema";
 import { and, count, db, desc, eq, sql, type SQL } from "void/db";
 import { decodeCursor, encodeCursor } from "./filters";
 import { cursorCondition, filterConditions, RESULT_CONDITION } from "./query";
-import type { GameDetail, GameFilter, GameListPage, GameSummary, MySide } from "./types";
+import type { GameDetail, GameFilter, GameListPage, GameStats, GameSummary, MySide } from "./types";
 import type { GameMeta } from "../shogi/types";
 
 /** 1 人が保存できる対局の数の上限。1 局 10KB として 100MB ほど */
@@ -46,14 +46,26 @@ export async function listGames(
 ): Promise<GameListPage> {
   const where = and(eq(game.userId, userId), ...filterConditions(filter));
   const after = decodeCursor(page.cursor);
+  const pageQuery = db
+    .select(summaryColumns)
+    .from(game)
+    .where(after ? and(where, cursorCondition(after)) : where)
+    .orderBy(desc(game.startedAt), desc(game.id))
+    // 1 局多く読んで、続きがあるかを見る
+    .limit(page.limit + 1);
+  const toPage = (rows: GameSummary[], stats: GameStats | null): GameListPage => {
+    const games = rows.slice(0, page.limit);
+    const last = games.at(-1);
+    return {
+      games,
+      nextCursor: rows.length > page.limit && last ? encodeCursor(last) : null,
+      stats,
+    };
+  };
+  // 集計は絞り込みに合う対局をすべて読むので、続きのページでは数え直さない（画面は最初のページの値を使う）
+  if (after) return toPage(await pageQuery, null);
   const [rows, [stats]] = await db.batch([
-    db
-      .select(summaryColumns)
-      .from(game)
-      .where(after ? and(where, cursorCondition(after)) : where)
-      .orderBy(desc(game.startedAt), desc(game.id))
-      // 1 局多く読んで、続きがあるかを見る
-      .limit(page.limit + 1),
+    pageQuery,
     db
       .select({
         total: count(),
@@ -64,13 +76,7 @@ export async function listGames(
       .from(game)
       .where(where),
   ]);
-  const games = rows.slice(0, page.limit);
-  const last = games.at(-1);
-  return {
-    games,
-    nextCursor: rows.length > page.limit && last ? encodeCursor(last) : null,
-    stats: stats ?? { total: 0, win: 0, loss: 0, draw: 0 },
-  };
+  return toPage(rows, stats ?? { total: 0, win: 0, loss: 0, draw: 0 });
 }
 
 export async function getGameSummary(userId: string, gameId: string): Promise<GameSummary | null> {

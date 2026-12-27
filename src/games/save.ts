@@ -1,5 +1,5 @@
 import { db } from "void/db";
-import { MAX_PLAYER_NAMES, myNames, rememberNameQuery } from "../players/store";
+import { canRememberName, MAX_PLAYER_NAMES, myNames, rememberNameQuery } from "../players/store";
 import { parseKif } from "../shogi/kif";
 import { whichSide } from "../shogi/side";
 import {
@@ -75,6 +75,7 @@ export async function answerSide(
   const remember =
     input.remember &&
     sideQuestion(game, names).canRemember &&
+    canRememberName(name) &&
     (names.includes(name) || names.length < MAX_PLAYER_NAMES);
   if (!remember) return setMySide(userId, game.id, input.answer, true);
 

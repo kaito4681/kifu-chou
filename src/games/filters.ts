@@ -56,8 +56,11 @@ export function filterToQuery(filter: GameFilter): Record<string, string> {
   return query;
 }
 
+/** 付いている条件の数。期間（from と to）は札 1 枚で見せるので、1 件として数える */
 export function activeFilterCount(filter: GameFilter): number {
-  return Object.values(filter).filter((v) => v !== null).length;
+  const { from, to, ...rest } = filter;
+  const period = from !== null || to !== null ? 1 : 0;
+  return Object.values(rest).filter((v) => v !== null).length + period;
 }
 
 const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
@@ -67,7 +70,9 @@ export const DAY_MS = 24 * 60 * 60 * 1000;
 export function jstDayStart(day: string): number | null {
   const [y, m, d] = day.split("-").map(Number);
   const ms = Date.UTC(y, m - 1, d);
-  if (Number.isNaN(ms) || new Date(ms).getUTCDate() !== d) return null;
+  // Date.UTC は範囲外の月や日を繰り上げるので、組み立て直した日付が元と同じかで確かめる
+  const date = new Date(ms);
+  if (Number.isNaN(ms) || date.getUTCMonth() !== m - 1 || date.getUTCDate() !== d) return null;
   return ms - JST_OFFSET_MS;
 }
 
