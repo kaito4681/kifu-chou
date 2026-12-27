@@ -1,6 +1,7 @@
 import { Link } from "@void/react";
 import type { AppUser } from "../shared";
 import { AppIcon } from "./AppIcon";
+import { UserIcon } from "./icons";
 import { ThemeToggle } from "./ThemeToggle";
 
 export type HeaderProps = {
@@ -29,6 +30,12 @@ export function Header({ user, onLogin }: HeaderProps) {
         </Link>
         <div className="ml-auto flex items-center gap-2">
           <ThemeToggle />
+          {user && (
+            <Link href="/mypage" className={`${ghostButton} max-md:px-2.5`} aria-label="マイページ">
+              <UserIcon size={18} />
+              <span className="max-md:hidden">マイページ</span>
+            </Link>
+          )}
           {user ? (
             <form method="post" action="/logout">
               <button type="submit" className={ghostButton}>
