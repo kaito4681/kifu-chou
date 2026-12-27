@@ -11,13 +11,29 @@ const OUTCOME_STYLE: Readonly<Record<RowOutcome, string>> = {
   unanswered: "border-[1.5px] border-dashed border-primary bg-primary-soft text-primary",
 };
 
-/** 自分から見た結果の印（勝・負・分…）。読み上げでは「勝ち」などと読む。 */
-export function OutcomeBadge({ outcome }: { outcome: RowOutcome }) {
+/**
+ * 自分から見た結果の印（勝・負・分…）。読み上げでは「勝ち」などと読む。
+ * 横に結果を文字でも書くときは decorative にして、二度読ませない。
+ */
+export function OutcomeBadge({
+  outcome,
+  size = "md",
+  decorative = false,
+}: {
+  outcome: RowOutcome;
+  size?: "md" | "lg";
+  decorative?: boolean;
+}) {
   return (
     <span
-      className={`grid size-11 shrink-0 place-items-center rounded-xl font-heading text-[1.2rem] font-black ${OUTCOME_STYLE[outcome]}`}
-      role="img"
-      aria-label={OUTCOME_LABEL[outcome]}
+      className={`grid shrink-0 place-items-center rounded-xl font-heading font-black ${
+        size === "lg"
+          ? "size-11 text-[1.2rem] md:size-14 md:text-[1.5rem]"
+          : "size-11 text-[1.2rem]"
+      } ${OUTCOME_STYLE[outcome]}`}
+      {...(decorative
+        ? { "aria-hidden": true }
+        : { role: "img", "aria-label": OUTCOME_LABEL[outcome] })}
     >
       {OUTCOME_MARK[outcome]}
     </span>
