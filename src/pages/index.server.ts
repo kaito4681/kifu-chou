@@ -1,9 +1,16 @@
+import { HTTPException } from "hono/http-exception";
 import { defineHandler, defineHead, type InferProps } from "void";
+import { sanitizeNextPath } from "../auth/next-path";
 
 export type Props = InferProps<typeof loader>;
 
 export const loader = defineHandler((c) => {
-  return { user: c.get("shared").auth.user };
+  const user = c.get("shared").auth.user;
+  const next = sanitizeNextPath(c.req.query("next"));
+  if (user && next) {
+    throw new HTTPException(302, { res: c.redirect(new URL(next, c.req.url), 302) });
+  }
+  return { user };
 });
 
 export const head = defineHead(() => ({
