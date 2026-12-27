@@ -4,13 +4,7 @@ import { activeFilterCount } from "../games/filters";
 import { AppIcon } from "../components/AppIcon";
 import { GameSearch } from "../components/games/GameFilters";
 import { GameList, ListStats, type GameListData } from "../components/games/GameList";
-import {
-  PasteDialog,
-  SaveButton,
-  SaveHelp,
-  SaveResult,
-  useSaveKif,
-} from "../components/games/SaveKif";
+import { PasteDialog, SaveButton, SaveResult, useSaveKif } from "../components/games/SaveKif";
 import type { Props } from "./index.server";
 
 export default function HomePage({ user, loginError, loggedOut, list }: Props) {
@@ -80,7 +74,6 @@ function Games({ list }: { list: GameListData }) {
           <SaveButton save={save} />
         </div>
       </div>
-      <SaveHelp save={save} />
       <SaveResult save={save} />
       <PasteDialog save={save} />
       {/* 対局がひとつもなければ、探すものがないので出さない */}

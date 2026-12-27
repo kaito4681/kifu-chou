@@ -9,7 +9,7 @@ import {
   formatJstDateTime,
 } from "../../games/labels";
 import type { GameSummary, SaveOutcome, SideAnswer } from "../../games/types";
-import { button, iconButton, linkButton, notice, primaryButton, secondaryButton } from "../ui";
+import { button, iconButton, notice, primaryButton, secondaryButton } from "../ui";
 import { CloseIcon } from "./bits";
 import { SidePrompt } from "./SidePrompt";
 
@@ -195,17 +195,6 @@ export function SaveButton({ save, className = "" }: { save: SaveKif; className?
       <ClipboardIcon />
       {label}
     </button>
-  );
-}
-
-export function SaveHelp({ save }: { save: SaveKif }) {
-  return (
-    <p className="mt-3 flex flex-wrap items-center gap-x-3 text-[0.86rem] text-ink-soft">
-      <span>将棋ウォーズなどで棋譜（KIF）をコピーしてから押してください。</span>
-      <button type="button" className={`${linkButton} text-[0.86rem]`} onClick={save.openPaste}>
-        貼り付けて保存する
-      </button>
-    </p>
   );
 }
 
