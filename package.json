@@ -27,7 +27,7 @@
     "@tailwindcss/vite": "^4.3.5",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "@void/react": "1.14.0",
+    "@void/react": "1.21.1",
     "oxc-transform-react": ">=0.152.0 <0.157.0",
     "oxfmt": "^0.82.0",
     "oxlint": "^1.97.0",
@@ -36,7 +36,7 @@
     "typescript": "^7.0.2",
     "vite": "^8.4.2",
     "vitest": "^5.1.2",
-    "void": "1.14.0"
+    "void": "1.21.1"
   },
   "packageManager": "bun@1.4.5"
 }
