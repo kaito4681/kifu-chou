@@ -2,6 +2,13 @@ import { signInWithGoogle } from "../auth/client";
 import { AppIcon } from "../components/AppIcon";
 import { GameFilters } from "../components/games/GameFilters";
 import { GameList, type GameListData } from "../components/games/GameList";
+import {
+  PasteDialog,
+  SaveButton,
+  SaveHelp,
+  SaveResult,
+  useSaveKif,
+} from "../components/games/SaveKif";
 import type { Props } from "./index.server";
 
 export default function HomePage({ user, loginError, loggedOut, list }: Props) {
@@ -62,11 +69,24 @@ function Landing({ loginError, loggedOut }: { loginError: string | null; loggedO
 }
 
 function Games({ list }: { list: GameListData }) {
+  const save = useSaveKif();
   return (
     <section className="container-page max-w-205 pt-8 md:pt-12">
-      <h1 className="text-[clamp(1.3rem,1rem+1.5vw,1.8rem)] font-bold">棋譜一覧</h1>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="text-[clamp(1.3rem,1rem+1.5vw,1.8rem)] font-bold">棋譜一覧</h1>
+        <div className="hidden md:block">
+          <SaveButton save={save} />
+        </div>
+      </div>
+      <SaveHelp save={save} />
+      <SaveResult save={save} />
+      <PasteDialog save={save} />
       <GameFilters filter={list.filter} />
-      <GameList list={list} justSavedId={null} />
+      <GameList list={list} justSavedId={save.savedId} />
+      {/* スマホでは親指で押せるよう、画面の下に置く。一覧の終わりでは本文の後ろに収まる */}
+      <div className="sticky bottom-0 z-10 -mx-(--gutter) mt-6 border-t border-line bg-surface/92 px-(--gutter) pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] backdrop-blur-[10px] md:hidden">
+        <SaveButton save={save} className="w-full" />
+      </div>
     </section>
   );
 }

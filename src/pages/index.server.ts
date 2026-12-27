@@ -1,9 +1,12 @@
 import { HTTPException } from "hono/http-exception";
-import { defineHandler, defineHead, type InferProps } from "void";
+import { defineHandler, defineHead, definePageAction, type InferProps } from "void";
+import { z } from "zod";
 import { loginErrorMessage } from "../auth/login-error";
 import { sanitizeNextPath } from "../auth/next-path";
 import { filterToQuery, parseFilter } from "../games/filters";
+import { answerSide, saveKif } from "../games/save";
 import { getGameStore } from "../games/store";
+import type { AppUser } from "../shared";
 
 export type Props = InferProps<typeof loader>;
 
@@ -45,6 +48,42 @@ export const loader = defineHandler(async (c) => {
     },
   };
 });
+
+function requireUser(user: AppUser | null): AppUser {
+  if (!user) throw new HTTPException(401, { message: "ログインしてください" });
+  return user;
+}
+
+export const actions = {
+  /** クリップボードや手で貼り付けた KIF を保存する。結果を返し、一覧の読み直しは画面が行う */
+  save: definePageAction(
+    defineHandler.withValidator({
+      // 上限は parseKif が UTF-8 のバイト数で確かめる。ここでは桁違いに大きいものだけを弾く
+      body: z.object({ kif: z.string().max(256 * 1024) }),
+    })(async (c, { body }) => {
+      const user = requireUser(c.get("shared").auth.user);
+      return saveKif(getGameStore(c.req.url), user.id, body.kif);
+    }),
+    { reload: false },
+  ),
+
+  /** 「どちらがあなたですか？」の答え */
+  side: definePageAction(
+    defineHandler.withValidator({
+      body: z.object({
+        gameId: z.string().min(1).max(64),
+        answer: z.enum(["sente", "gote", "none"]),
+        remember: z.boolean(),
+      }),
+    })(async (c, { body }) => {
+      const user = requireUser(c.get("shared").auth.user);
+      const ok = await answerSide(getGameStore(c.req.url), user.id, body);
+      if (!ok) throw new HTTPException(404, { message: "対局が見つかりません" });
+      return { ok };
+    }),
+    { reload: false },
+  ),
+};
 
 export const head = defineHead(() => ({
   title: "棋譜帳",
