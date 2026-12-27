@@ -1,6 +1,7 @@
 import { Link } from "@void/react";
 import { useEffect, useId, useRef, useState } from "react";
 import type { AppUser } from "../shared";
+import { AppIcon } from "./AppIcon";
 import { ThemeToggle } from "./ThemeToggle";
 
 export type HeaderProps = {
@@ -18,6 +19,7 @@ export function Header({ user, onLogin, onLogout }: HeaderProps) {
           className="inline-flex min-h-11 items-center gap-2 font-heading text-[1.15rem] font-black tracking-[0.01em] no-underline hover:text-inherit"
           aria-label="棋譜帳 トップへ"
         >
+          <AppIcon size={36} decorative className="shrink-0" />
           棋譜帳
         </Link>
         <div className="ml-auto flex items-center gap-2">
