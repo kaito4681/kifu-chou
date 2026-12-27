@@ -6,13 +6,12 @@ import { ThemeToggle } from "./ThemeToggle";
 export type HeaderProps = {
   user: AppUser | null;
   onLogin?: () => void;
-  onLogout?: () => void;
 };
 
 const ghostButton =
   "inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-full border-[1.5px] border-line-strong px-4 py-2 font-heading text-[0.88rem] leading-[1.3] font-black whitespace-nowrap text-ink transition hover:border-primary hover:text-primary";
 
-export function Header({ user, onLogin, onLogout }: HeaderProps) {
+export function Header({ user, onLogin }: HeaderProps) {
   return (
     <header className="sticky top-0 z-20 border-b border-line bg-bg/88 pt-[env(safe-area-inset-top,0px)] backdrop-blur-[10px]">
       <div className="container-page flex h-15 items-center gap-4">
@@ -30,18 +29,20 @@ export function Header({ user, onLogin, onLogout }: HeaderProps) {
         </Link>
         <div className="ml-auto flex items-center gap-2">
           <ThemeToggle />
-          {user
-            ? onLogout && (
-                <button type="button" className={ghostButton} onClick={onLogout}>
-                  <LogOutIcon />
-                  ログアウト
-                </button>
-              )
-            : onLogin && (
-                <button type="button" className={ghostButton} onClick={onLogin}>
-                  ログイン
-                </button>
-              )}
+          {user ? (
+            <form method="post" action="/logout">
+              <button type="submit" className={ghostButton}>
+                <LogOutIcon />
+                ログアウト
+              </button>
+            </form>
+          ) : (
+            onLogin && (
+              <button type="button" className={ghostButton} onClick={onLogin}>
+                ログイン
+              </button>
+            )
+          )}
         </div>
       </div>
     </header>

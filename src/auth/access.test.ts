@@ -8,6 +8,7 @@ describe("decideAccess", () => {
     for (const path of [
       "/",
       "/api/health",
+      "/logout",
       "/api/auth/sign-in/social",
       "/api/auth/callback/google",
     ]) {

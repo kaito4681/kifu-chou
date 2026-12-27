@@ -4,6 +4,7 @@ const PUBLIC_PATHS: ReadonlySet<string> = new Set([
   "/",
   "/api/health",
   "/api/auth",
+  "/logout",
   // public/ の静的ファイル
   "/favicon.ico",
   "/apple-touch-icon.png",
