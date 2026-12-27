@@ -1,6 +1,6 @@
 name: Deploy
 
-# Void 1.14.0 only supports `void deploy --preview` for static sites and SPAs.
+# `void deploy --preview` only supports static sites and SPAs (still true in Void 1.21.1).
 # This app is a Worker app (server routes), so pull requests are deployed
 # to a separate Worker instead; see preview.yml.
 
