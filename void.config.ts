@@ -4,8 +4,8 @@ import { themeInitScript } from "./src/theme";
 /**
  * デプロイ先の Worker
  *
- *   PR          → KIFU_DEPLOY_TARGET=preview    → kifu-hozon-preview
- *   main ブランチ → KIFU_DEPLOY_TARGET=production → kifu-hozon（指定がないときもこちら）
+ *   PR          → KIFU_DEPLOY_TARGET=preview    → kifu-chou-preview
+ *   main ブランチ → KIFU_DEPLOY_TARGET=production → kifu-chou（指定がないときもこちら）
  *
  * KIFU_DEPLOY_TARGET は .github/workflows/preview.yml と deploy.yml が指定する。
  *
@@ -15,8 +15,8 @@ import { themeInitScript } from "./src/theme";
  * そこで PR は別の Worker にデプロイし、本番の Worker とデータに触れないようにしている。
  */
 const WORKERS = {
-  production: "kifu-hozon",
-  preview: "kifu-hozon-preview",
+  production: "kifu-chou",
+  preview: "kifu-chou-preview",
 } as const;
 
 type DeployTarget = keyof typeof WORKERS;

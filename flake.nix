@@ -1,5 +1,5 @@
 {
-  description = "kifu-hozon development environment";
+  description = "kifu-chou development environment";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";

@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "kifu-hozon",
+      "name": "kifu-chou",
       "dependencies": {
         "hono": "^4.13.26",
         "react": "^19.3.1",
