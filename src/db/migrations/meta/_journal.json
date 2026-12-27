@@ -15,6 +15,13 @@
       "when": 1798374373859,
       "tag": "20261227122613_clear_session_client_info",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1798375209967,
+      "tag": "20261227124009_add_game_and_player_name",
+      "breakpoints": true
     }
   ]
 }
