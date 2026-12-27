@@ -19,6 +19,15 @@
   --color-draw: light-dark(#86621f, #e0b66a);
   --color-draw-soft: light-dark(#f6e8cc, #3a2e1c);
 
+  /* 将棋盤と駒（木の色。ダークでも明るさを落としすぎず、駒の文字が読めるようにする） */
+  --color-board: light-dark(#efc77f, #c99a52);
+  --color-board-line: light-dark(#a77735, #6e4a1c);
+  --color-koma: light-dark(#f8d699, #ecc684);
+  --color-koma-edge: light-dark(#b57d3b, #a06c2e);
+  --color-koma-grain: light-dark(#e6b86b, #d6a55a);
+  --color-koma-ink: #2b1d12;
+  --color-koma-red: #c2361a;
+
   --color-ground-shadow: light-dark(rgb(120 80 40 / 0.3), rgb(0 0 0 / 0.55));
 
   --shadow-card:

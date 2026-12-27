@@ -1,0 +1,60 @@
+/* 駒の形（五角形）と木目。Tailwind のクラスで書くと長くなりすぎるのでまとめる */
+@utility koma {
+  display: grid;
+  place-items: center;
+  clip-path: polygon(50% 0, 86% 14%, 100% 100%, 0 100%, 14% 14%);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--color-koma) 85%, #fff) 0%,
+    var(--color-koma) 60%,
+    var(--color-koma-grain) 100%
+  );
+  color: var(--color-koma-ink);
+  font-family: var(--font-heading);
+  font-weight: 900;
+  line-height: 1;
+  filter: drop-shadow(0 1px 0 var(--color-koma-edge));
+}
+
+/* 手数のスライダー。進んだところまでを朱色にする（--progress は 0%〜100%） */
+@utility seek-range {
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+
+  &::-webkit-slider-runnable-track {
+    height: 6px;
+    border-radius: 999px;
+    background: linear-gradient(
+      90deg,
+      var(--color-primary) var(--progress),
+      var(--color-line-strong) var(--progress)
+    );
+  }
+  &::-moz-range-track {
+    height: 6px;
+    border-radius: 999px;
+    background: linear-gradient(
+      90deg,
+      var(--color-primary) var(--progress),
+      var(--color-line-strong) var(--progress)
+    );
+  }
+  &::-webkit-slider-thumb {
+    appearance: none;
+    width: 22px;
+    height: 22px;
+    margin-top: -8px;
+    border: 3px solid var(--color-primary);
+    border-radius: 50%;
+    background: var(--color-surface);
+    box-shadow: var(--shadow-card);
+  }
+  &::-moz-range-thumb {
+    width: 16px;
+    height: 16px;
+    border: 3px solid var(--color-primary);
+    border-radius: 50%;
+    background: var(--color-surface);
+  }
+}

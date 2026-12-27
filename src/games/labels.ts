@@ -1,4 +1,5 @@
-import type { ResultReason, Side, Source, TimeControlKind } from "../shogi/types";
+import { outcomeFor, type Outcome } from "../shogi/side";
+import type { ResultReason, Side, Source, TimeControlKind, Winner } from "../shogi/types";
 import type { RowOutcome } from "./outcome";
 
 export const TIME_CONTROL_LABEL: Readonly<Record<TimeControlKind, string>> = {
@@ -39,7 +40,7 @@ export const SIDE_MARK: Readonly<Record<Side, string>> = {
 
 export const SOURCE_LABEL: Readonly<Record<Source, string>> = {
   shogiwars: "将棋ウォーズ",
-  other: "その他",
+  other: "その他のアプリ",
 };
 
 export const REASON_LABEL: Readonly<Record<ResultReason, string>> = {
@@ -56,6 +57,25 @@ export const REASON_LABEL: Readonly<Record<ResultReason, string>> = {
 };
 
 const JST = "Asia/Tokyo";
+
+export type ResultSummary = { outcome: Outcome; label: string };
+
+/**
+ * 結果の見出し。自分の側が分かれば自分から見た勝ち負け、
+ * 分からなければ（他人の対局・未回答）どちらが勝ったかを書く。
+ */
+export function resultSummary(winner: Winner, mySide: Side | "none" | null): ResultSummary {
+  if (mySide === "sente" || mySide === "gote") {
+    const outcome = outcomeFor(winner, mySide);
+    return { outcome, label: outcome === "unknown" ? "勝敗不明" : OUTCOME_LABEL[outcome] };
+  }
+  if (winner === "sente" || winner === "gote") {
+    return { outcome: "unknown", label: `${SIDE_LABEL[winner]}の勝ち` };
+  }
+  return winner === "draw"
+    ? { outcome: "draw", label: OUTCOME_LABEL.draw }
+    : { outcome: "unknown", label: "勝敗不明" };
+}
 
 const dayFormat = new Intl.DateTimeFormat("ja-JP", {
   timeZone: JST,
@@ -99,8 +119,24 @@ export function formatJstTime(ms: number): string {
   return timeFormat.format(ms);
 }
 
-/** 日本時間の `2026/12/27 21:04`。 */
+const weekdayFormat = new Intl.DateTimeFormat("ja-JP", { timeZone: JST, weekday: "short" });
+
+/** 日本時間の `2026/12/27(日) 21:04`。 */
 export function formatJstDateTime(ms: number): string {
   const [y, m, d] = jstDateKey(ms).split("-");
-  return `${y}/${m}/${d} ${formatJstTime(ms)}`;
+  return `${y}/${m}/${d}(${weekdayFormat.format(ms)}) ${formatJstTime(ms)}`;
+}
+
+/** ファイル名に使えない文字（Windows を含む）と制御文字。 */
+const UNSAFE_FILENAME_CHARS = /[\\/:*?"<>|\p{Cc}]/gu;
+
+/** ダウンロードするファイル名（拡張子なし）。例: `20261220_2114_aozora_kifu_vs_hiyoko_meijin` */
+export function downloadBaseName(game: {
+  startedAt: number;
+  senteName: string;
+  goteName: string;
+}): string {
+  const stamp = `${jstDateKey(game.startedAt).replaceAll("-", "")}_${formatJstTime(game.startedAt).replace(":", "")}`;
+  const safe = (name: string) => name.replace(UNSAFE_FILENAME_CHARS, "_");
+  return `${stamp}_${safe(game.senteName)}_vs_${safe(game.goteName)}`;
 }
