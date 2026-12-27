@@ -8,7 +8,17 @@ const OUTCOME_STYLE: Readonly<Record<RowOutcome, string>> = {
   draw: "bg-draw-soft text-draw",
   unknown: "border-[1.5px] border-dashed border-line-strong bg-tint text-ink-soft",
   others: "bg-tint text-ink-soft",
-  unanswered: "border-[1.5px] border-dashed border-primary bg-primary-soft text-primary",
+  unanswered: "border-[1.5px] border-dashed border-primary bg-primary-soft text-primary-ink",
+};
+
+/** 結果を文字で書くときの色 */
+export const OUTCOME_TEXT: Readonly<Record<RowOutcome, string>> = {
+  win: "text-win",
+  loss: "text-loss",
+  draw: "text-draw",
+  unknown: "text-ink-soft",
+  others: "text-ink-soft",
+  unanswered: "text-primary-ink",
 };
 
 /**
@@ -40,36 +50,25 @@ export function OutcomeBadge({
   );
 }
 
-/** 小さな札（持ち時間・手番・出どころ）。 */
-export function Tag({
-  children,
-  tone = "plain",
-}: {
-  children: ReactNode;
-  tone?: "plain" | "accent";
-}) {
+/** 小さな札（持ち時間・出どころ）。 */
+export function Tag({ children }: { children: ReactNode }) {
   return (
-    <span
-      className={`inline-flex items-center gap-0.5 rounded-md px-1.5 text-[0.78rem] leading-[1.6] font-extrabold whitespace-nowrap ${
-        tone === "accent" ? "bg-primary-soft text-primary" : "bg-tint text-ink-soft"
-      }`}
-    >
+    <span className="inline-flex items-center gap-0.5 rounded-md bg-tint px-1.5 text-[0.78rem] leading-[1.6] font-extrabold whitespace-nowrap text-ink-soft">
       {children}
     </span>
   );
 }
 
-export const primaryButton =
-  "inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-full bg-primary px-5 py-2 font-heading font-black text-on-primary transition hover:bg-primary-hover hover:text-on-primary disabled:cursor-default disabled:opacity-60";
-
-export const secondaryButton =
-  "inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-full border-[1.5px] border-line-strong bg-surface px-5 py-2 font-heading font-black text-ink transition hover:border-primary hover:text-primary disabled:cursor-default disabled:opacity-60";
-
-export const linkButton =
-  "inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-lg px-1 font-extrabold text-primary underline decoration-1 underline-offset-4 hover:text-primary-hover";
-
-export const iconButton =
-  "grid size-11 shrink-0 cursor-pointer place-items-center rounded-xl text-ink-soft transition hover:bg-tint hover:text-ink";
+/** 自分の側を示す小さな札 */
+export function MeTag({ className = "" }: { className?: string }) {
+  return (
+    <span
+      className={`shrink-0 rounded-full bg-primary-soft px-2 text-[0.72rem] leading-[1.7] font-black text-primary-ink ${className}`}
+    >
+      あなた
+    </span>
+  );
+}
 
 /** 閉じる（×）の印 */
 export function CloseIcon({ size = 20 }: { size?: number }) {

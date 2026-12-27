@@ -9,7 +9,8 @@ import {
   formatJstDateTime,
 } from "../../games/labels";
 import type { GameSummary, SaveOutcome, SideAnswer } from "../../games/types";
-import { CloseIcon, iconButton, linkButton, primaryButton, secondaryButton } from "./bits";
+import { button, iconButton, linkButton, notice, primaryButton, secondaryButton } from "../ui";
+import { CloseIcon } from "./bits";
 import { SidePrompt } from "./SidePrompt";
 
 /** クリップボードを読めなかった理由 */
@@ -187,7 +188,7 @@ export function SaveButton({ save, className = "" }: { save: SaveKif; className?
   return (
     <button
       type="button"
-      className={`${primaryButton} min-h-13 px-6 text-[1.02rem] ${className}`}
+      className={`${button("primary")} min-h-13 text-[1.02rem] ${className}`}
       onClick={save.fromClipboard}
       disabled={save.busy}
     >
@@ -208,12 +209,6 @@ export function SaveHelp({ save }: { save: SaveKif }) {
   );
 }
 
-const bannerTone = {
-  ok: "border-win bg-win-soft/50",
-  info: "border-line-strong bg-surface",
-  error: "border-primary bg-primary-soft/60",
-} as const;
-
 /**
  * 保存の結果の帯。見出しと説明（message）だけを role の中に入れ、
  * ボタンやフォーム（children）は読み上げの対象にしない。
@@ -226,7 +221,7 @@ function Banner({
   message,
   children,
 }: {
-  tone: keyof typeof bannerTone;
+  tone: keyof typeof notice;
   title: string;
   role: "status" | "alert";
   onClose: () => void;
@@ -234,7 +229,7 @@ function Banner({
   children?: ReactNode;
 }) {
   return (
-    <div className={`rounded-[14px] border-[1.5px] px-4 py-3 ${bannerTone[tone]}`}>
+    <div className={`px-4 py-3 ${notice[tone]}`}>
       <div className="flex items-start gap-2">
         <div role={role} className="min-w-0 flex-1 pt-2">
           <h2 className="text-[1.05rem] font-bold">{title}</h2>
@@ -459,7 +454,7 @@ export function PasteDialog({ save }: { save: SaveKif }) {
           </button>
         </div>
         {failure && (
-          <p className="rounded-lg bg-tint px-3 py-2 text-[0.88rem]">
+          <p className="rounded-xl bg-tint px-3 py-2 text-[0.88rem]">
             {CLIP_FAILURE_TEXT[failure]}下の欄に貼り付けてください。
           </p>
         )}
@@ -478,7 +473,7 @@ export function PasteDialog({ save }: { save: SaveKif }) {
           placeholder={
             "開始日時：2026/12/27 21:04:05\n先手：…\n後手：…\n手数----指手---------消費時間--\n   1 ７六歩(77)   ( 0:01/00:00:01)"
           }
-          className="min-h-48 w-full resize-y rounded-xl border-[1.5px] border-line-strong bg-bg p-3 font-mono text-[0.85rem] leading-normal focus-visible:border-primary"
+          className="min-h-48 w-full resize-y rounded-xl border-[1.5px] border-line-strong bg-bg p-3 font-mono text-[0.85rem] leading-normal transition focus-visible:border-primary"
         />
         <div className="flex flex-wrap justify-end gap-2">
           <button type="button" className={secondaryButton} onClick={save.closePaste}>

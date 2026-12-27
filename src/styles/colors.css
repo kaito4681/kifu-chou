@@ -11,8 +11,10 @@
   --color-primary-hover: light-dark(#cc4521, #ff9370);
   --color-primary-soft: light-dark(#ffe2d4, #4a271b);
   --color-on-primary: light-dark(#ffffff, #1c1511);
+  /* 朱色の文字。ライトでは --color-primary のままだと白や淡い地の上で 4.5:1 に届かないので濃くする */
+  --color-primary-ink: light-dark(#b23d1b, #ff9370);
 
-  --color-win: light-dark(#4f8f5f, #8cc99a);
+  --color-win: light-dark(#3a7349, #8cc99a);
   --color-win-soft: light-dark(#e1f0e2, #23382a);
   --color-loss: light-dark(#6c6280, #b7aacb);
   --color-loss-soft: light-dark(#ece8f2, #312b3a);

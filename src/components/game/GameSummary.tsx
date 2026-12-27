@@ -7,19 +7,10 @@ import {
   SOURCE_LABEL,
   TIME_CONTROL_LABEL,
 } from "../../games/labels";
+import { myOutcome } from "../../games/outcome";
 import type { GameSummary as Game, MySide } from "../../games/types";
-import type { Outcome } from "../../shogi/side";
 import type { Side } from "../../shogi/types";
-
-const BADGE: Record<Outcome, { text: string; className: string }> = {
-  win: { text: "勝", className: "bg-win-soft text-win" },
-  loss: { text: "負", className: "bg-loss-soft text-loss" },
-  draw: { text: "分", className: "bg-draw-soft text-draw" },
-  unknown: {
-    text: "—",
-    className: "border-[1.5px] border-dashed border-line-strong bg-tint text-ink-soft",
-  },
-};
+import { MeTag, OUTCOME_TEXT, OutcomeBadge, Tag } from "../games/bits";
 
 /** どちらが自分か決まっていないときの説明。決まっていれば名前の横に「あなた」と出すので null。 */
 function mySideNote(mySide: MySide): string | null {
@@ -30,7 +21,6 @@ function mySideNote(mySide: MySide): string | null {
 
 export function GameSummary({ game }: { game: Game }) {
   const result = resultSummary(game.winner, game.mySide);
-  const badge = BADGE[result.outcome];
   const note = mySideNote(game.mySide);
   const players: { side: Side; name: string; rank: string | null }[] = [
     { side: "sente", name: game.senteName, rank: game.senteRank },
@@ -39,12 +29,8 @@ export function GameSummary({ game }: { game: Game }) {
 
   return (
     <header className="mt-1 mb-4 flex items-start gap-3 card px-4 py-3.5 md:mb-6 md:items-center md:gap-4 md:px-5 md:py-4">
-      <span
-        className={`grid size-11 shrink-0 place-items-center rounded-2xl font-heading text-[1.2rem] font-black md:size-14 md:text-[1.5rem] ${badge.className}`}
-        aria-hidden="true"
-      >
-        {badge.text}
-      </span>
+      {/* 結果は横に文字でも書くので、印は読み上げない */}
+      <OutcomeBadge outcome={myOutcome(game)} size="lg" decorative />
       <div className="min-w-0">
         <h1 className="flex flex-wrap items-baseline gap-x-2 text-[clamp(1.05rem,0.9rem+1vw,1.4rem)] font-black">
           {players.map((p, i) => (
@@ -56,25 +42,19 @@ export function GameSummary({ game }: { game: Game }) {
               </span>
               <span className="break-all">{p.name}</span>
               {p.rank && <span className="text-[0.75em] font-bold text-ink-soft">{p.rank}</span>}
-              {game.mySide === p.side && (
-                <span className="self-center rounded-full bg-primary-soft px-2 text-[0.62em] font-black text-primary">
-                  あなた
-                </span>
-              )}
+              {game.mySide === p.side && <MeTag className="self-center" />}
             </span>
           ))}
         </h1>
         <p className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[0.86rem]">
           <span className="font-extrabold">
-            {result.label}
-            {game.resultReason !== "unknown" && `・${REASON_LABEL[game.resultReason]}`}
+            <span className={OUTCOME_TEXT[result.outcome]}>{result.label}</span>
+            {game.resultReason !== "unknown" && (
+              <span className="text-ink-soft">・{REASON_LABEL[game.resultReason]}</span>
+            )}
           </span>
           <span className="text-ink-soft">{game.moveCount}手</span>
-          {game.timeControl !== "other" && (
-            <span className="rounded-md bg-tint px-1.5 text-[0.8rem] font-bold text-ink-soft">
-              {TIME_CONTROL_LABEL[game.timeControl]}
-            </span>
-          )}
+          {game.timeControl !== "other" && <Tag>{TIME_CONTROL_LABEL[game.timeControl]}</Tag>}
           <span className="text-ink-soft">{SOURCE_LABEL[game.source]}</span>
           <time className="text-ink-soft" dateTime={new Date(game.startedAt).toISOString()}>
             {formatJstDateTime(game.startedAt)}

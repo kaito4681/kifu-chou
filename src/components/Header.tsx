@@ -3,14 +3,14 @@ import type { AppUser } from "../shared";
 import { AppIcon } from "./AppIcon";
 import { UserIcon } from "./icons";
 import { ThemeToggle } from "./ThemeToggle";
+import { button } from "./ui";
 
 export type HeaderProps = {
   user: AppUser | null;
   onLogin?: () => void;
 };
 
-const ghostButton =
-  "inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-full border-[1.5px] border-line-strong px-4 py-2 font-heading text-[0.88rem] leading-[1.3] font-black whitespace-nowrap text-ink transition hover:border-primary hover:text-primary";
+const headerButton = button("secondary", "sm");
 
 export function Header({ user, onLogin }: HeaderProps) {
   return (
@@ -31,21 +31,25 @@ export function Header({ user, onLogin }: HeaderProps) {
         <div className="ml-auto flex items-center gap-2">
           <ThemeToggle />
           {user && (
-            <Link href="/mypage" className={`${ghostButton} max-md:px-2.5`} aria-label="マイページ">
+            <Link
+              href="/mypage"
+              className={`${headerButton} max-md:w-11 max-md:px-0`}
+              aria-label="マイページ"
+            >
               <UserIcon size={18} />
               <span className="max-md:hidden">マイページ</span>
             </Link>
           )}
           {user ? (
             <form method="post" action="/logout">
-              <button type="submit" className={ghostButton}>
+              <button type="submit" className={headerButton}>
                 <LogOutIcon />
                 ログアウト
               </button>
             </form>
           ) : (
             onLogin && (
-              <button type="button" className={ghostButton} onClick={onLogin}>
+              <button type="button" className={headerButton} onClick={onLogin}>
                 ログイン
               </button>
             )

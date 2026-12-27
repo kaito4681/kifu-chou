@@ -14,9 +14,10 @@ import {
   formatJstTime,
   jstDateKey,
 } from "../../games/labels";
-import { myOutcome, type RowOutcome } from "../../games/outcome";
+import { myOutcome } from "../../games/outcome";
 import type { GameFilter, GameListPage, GameStats, GameSummary } from "../../games/types";
-import { OutcomeBadge, Tag, secondaryButton } from "./bits";
+import { linkButton, secondaryButton } from "../ui";
+import { OUTCOME_TEXT, OutcomeBadge, Tag } from "./bits";
 
 export type GameListData = GameListPage & {
   filter: GameFilter;
@@ -79,11 +80,8 @@ export function GameList({
   return (
     <div className="mt-4 grid gap-5">
       {startsMidway && (
-        <p className="text-[0.88rem]">
-          <Link
-            href={listHref(list.filter)}
-            className="font-extrabold text-primary underline underline-offset-4"
-          >
+        <p>
+          <Link href={listHref(list.filter)} className={`${linkButton} text-[0.88rem]`}>
             新しい対局から見る
           </Link>
         </p>
@@ -121,15 +119,6 @@ export function GameList({
     </div>
   );
 }
-
-const OUTCOME_TEXT: Readonly<Record<RowOutcome, string>> = {
-  win: "text-win",
-  loss: "text-loss",
-  draw: "text-draw",
-  unknown: "text-ink-soft",
-  others: "text-ink-soft",
-  unanswered: "text-primary",
-};
 
 /**
  * 一覧の 1 局。スマホでは 2 行（相手と時刻／結果と手番・持ち時間）、

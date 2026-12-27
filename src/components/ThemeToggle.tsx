@@ -1,10 +1,11 @@
 import { currentTheme, setTheme } from "../theme";
+import { roundIconButton } from "./ui";
 
 export function ThemeToggle() {
   return (
     <button
       type="button"
-      className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-full border-[1.5px] border-line-strong text-ink-soft transition hover:border-primary hover:text-primary"
+      className={roundIconButton}
       aria-label="ライトとダークを切り替える"
       title="ライトとダークを切り替える"
       onClick={() => setTheme(currentTheme() === "light" ? "dark" : "light")}

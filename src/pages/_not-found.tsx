@@ -1,5 +1,6 @@
 import { Link } from "@void/react";
 import type { ErrorPageProps } from "@void/react";
+import { primaryButton } from "../components/ui";
 
 export default function NotFoundPage({ error }: ErrorPageProps) {
   return (
@@ -11,11 +12,10 @@ export default function NotFoundPage({ error }: ErrorPageProps) {
             ? error.message
             : "ページが見つかりません"}
         </h1>
-        <p className="text-ink-soft">URL が間違っているか、削除された可能性があります。</p>
-        <Link
-          href="/"
-          className="mt-2 inline-flex min-h-11 items-center justify-center rounded-full bg-primary px-6 py-2 font-heading font-black text-on-primary no-underline transition hover:bg-primary-hover hover:text-on-primary"
-        >
+        <p className="[word-break:auto-phrase] text-ink-soft">
+          URL が間違っているか、削除された可能性があります。
+        </p>
+        <Link href="/" className={`${primaryButton} mt-2`}>
           トップへ
         </Link>
       </div>

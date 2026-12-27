@@ -1,4 +1,5 @@
 import { SIDE_LABEL, SIDE_MARK } from "../../games/labels";
+import { MeTag } from "../games/bits";
 import { SQUARES, type Frame, type HandPiece, type SquareRef } from "../../shogi/replay";
 import type { Side } from "../../shogi/types";
 
@@ -134,11 +135,7 @@ function HandRow({
         {player.rank && (
           <span className="text-[0.8rem] font-bold text-ink-soft">{player.rank}</span>
         )}
-        {player.isMe && (
-          <span className="rounded-full bg-primary-soft px-2 text-[0.72rem] font-black text-primary">
-            あなた
-          </span>
-        )}
+        {player.isMe && <MeTag />}
         {toMove && (
           <span
             className="size-2 shrink-0 rounded-full bg-primary"

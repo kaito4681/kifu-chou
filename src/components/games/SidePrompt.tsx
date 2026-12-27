@@ -1,7 +1,7 @@
 import { useId, useState, type ReactNode } from "react";
 import { SIDE_MARK } from "../../games/labels";
 import type { GameSummary, SideAnswer, SideQuestion } from "../../games/types";
-import { primaryButton } from "./bits";
+import { primaryButton } from "../ui";
 
 /**
  * 「どちらがあなたですか？」。登録した名前で決まらなかったときに、保存の直後と詳細ページで聞く。
@@ -12,11 +12,14 @@ export function SidePrompt({
   question,
   onAnswer,
   className = "mt-3",
+  framed = false,
 }: {
   game: Pick<GameSummary, "senteName" | "goteName">;
   question: SideQuestion;
   onAnswer: (input: { answer: SideAnswer; remember: boolean }) => Promise<string | null>;
   className?: string;
+  /** ページの上に単独で置くときは card にする。保存の結果の帯の中では内側の枠にする */
+  framed?: boolean;
 }) {
   const id = useId();
   const [answer, setAnswer] = useState<SideAnswer | null>(null);
@@ -54,7 +57,7 @@ export function SidePrompt({
 
   return (
     <form
-      className={`${className} grid gap-3 rounded-xl border border-line bg-surface p-3.5`}
+      className={`${className} grid gap-3 ${framed ? "card p-4 md:p-5" : "rounded-xl border border-line bg-surface p-3.5"}`}
       aria-describedby={`${id}-hint`}
       onSubmit={async (e) => {
         e.preventDefault();
@@ -72,7 +75,7 @@ export function SidePrompt({
         {choices.map((c) => (
           <label
             key={c.value}
-            className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg border-[1.5px] border-line px-3 transition hover:border-primary has-checked:border-primary has-checked:bg-primary-soft/50"
+            className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl border-[1.5px] border-line px-3 transition hover:border-primary has-checked:border-primary has-checked:bg-primary-soft/50"
           >
             <input
               type="radio"
@@ -104,7 +107,7 @@ export function SidePrompt({
         </label>
       )}
       {error && (
-        <p role="alert" className="text-[0.9rem] font-bold text-primary">
+        <p role="alert" className="text-[0.9rem] font-bold text-primary-ink">
           {error}
         </p>
       )}

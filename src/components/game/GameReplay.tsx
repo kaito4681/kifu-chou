@@ -14,6 +14,7 @@ import {
   FlipIcon,
 } from "../icons";
 import { ShogiBoard, type BoardPlayer } from "../shogi/ShogiBoard";
+import { button, notice } from "../ui";
 
 type Loaded =
   | { status: "loading" }
@@ -30,9 +31,13 @@ function downloadText(filename: string, text: string) {
 }
 
 const ctrl =
-  "grid size-11 shrink-0 cursor-pointer place-items-center rounded-full border-[1.5px] border-line-strong bg-surface text-ink transition enabled:hover:border-primary enabled:hover:text-primary disabled:cursor-default disabled:opacity-35";
+  "grid size-11 shrink-0 cursor-pointer place-items-center rounded-full border-[1.5px] border-line-strong bg-surface text-ink transition enabled:hover:border-primary enabled:hover:text-primary-ink disabled:cursor-default disabled:opacity-35";
 const ctrlMain =
   "grid h-12 w-15 shrink-0 cursor-pointer place-items-center rounded-full bg-primary text-on-primary transition enabled:hover:bg-primary-hover disabled:cursor-default disabled:opacity-35";
+
+/** 棋譜の 1 手。指で押す端末では、隣の手を押し間違えないよう高くする */
+const moveRow =
+  "grid min-h-9.5 w-full cursor-pointer grid-cols-[2.6em_1fr_auto] items-center gap-2 rounded-lg px-2.5 py-1 text-left tabular-nums pointer-coarse:min-h-11";
 
 /**
  * 盤面の再生・棋譜・ダウンロード。
@@ -120,13 +125,13 @@ export function GameReplay({ game }: { game: GameDetail }) {
         {loaded.status === "error" && (
           <p
             role="alert"
-            className="w-full max-w-140 rounded-[14px] border border-primary bg-primary-soft px-4 py-3 text-center font-extrabold text-primary"
+            className={`w-full max-w-140 px-4 py-3 text-center font-extrabold text-primary-ink ${notice.error}`}
           >
             棋譜を読み込めませんでした（{loaded.message}）
           </p>
         )}
 
-        <div className="grid w-full max-w-140 gap-2.5 max-md:sticky max-md:bottom-0 max-md:z-10 max-md:-mx-4 max-md:w-[calc(100%+2rem)] max-md:max-w-none max-md:border-t max-md:border-line max-md:bg-bg/92 max-md:px-4 max-md:pt-2 max-md:pb-[calc(0.6rem+env(safe-area-inset-bottom,0px))] max-md:backdrop-blur-sm md:pr-5">
+        <div className="grid w-full max-w-140 gap-2.5 max-md:sticky-bar max-md:w-auto max-md:max-w-none max-md:justify-self-stretch md:pr-5">
           <p
             className="flex min-h-[1.7em] items-baseline justify-center gap-2.5 font-heading font-black"
             aria-live="polite"
@@ -136,7 +141,7 @@ export function GameReplay({ game }: { game: GameDetail }) {
             </span>
             <span className="text-[1.15rem]">{current ? current.text : "—"}</span>
             {atEnd && replay?.ending && (
-              <span className="rounded-md bg-primary-soft px-2 text-[0.85rem] text-primary">
+              <span className="rounded-full bg-primary-soft px-2.5 text-[0.85rem] text-primary-ink">
                 {replay?.ending}
               </span>
             )}
@@ -218,7 +223,7 @@ export function GameReplay({ game }: { game: GameDetail }) {
                   if (Number.isInteger(n)) go(n);
                 }}
                 aria-label="手数を入力して移動"
-                className="min-h-9 w-[4.2em] rounded-lg border-[1.5px] border-line-strong bg-surface px-1.5 py-0.5 text-center text-base font-extrabold text-ink"
+                className="min-h-11 w-[4.2em] rounded-xl border-[1.5px] border-line-strong bg-surface px-1.5 py-0.5 text-center text-base font-extrabold text-ink transition focus-visible:border-primary disabled:opacity-50"
               />
               <span>/ {total}手</span>
             </label>
@@ -254,11 +259,11 @@ export function GameReplay({ game }: { game: GameDetail }) {
               <li>
                 <button
                   type="button"
-                  className="grid min-h-9.5 w-full cursor-pointer grid-cols-[2.6em_1fr_auto] items-center gap-2 rounded-lg px-2.5 py-1 text-left tabular-nums hover:bg-tint"
+                  className={`${moveRow} hover:bg-tint`}
                   onClick={() => go(total)}
                 >
                   <span className="text-right text-[0.78rem] text-ink-soft">{total + 1}</span>
-                  <span className="text-[0.95rem] font-extrabold text-primary">
+                  <span className="text-[0.95rem] font-extrabold text-primary-ink">
                     {replay.ending}
                   </span>
                 </button>
@@ -286,7 +291,7 @@ export function GameReplay({ game }: { game: GameDetail }) {
                   if (loaded.status === "ready")
                     downloadText(`${fileBase}.${ext}`, make(loaded.record, loaded.meta));
                 }}
-                className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-full border-[1.5px] border-line-strong px-4 py-2 font-heading text-[0.9rem] font-black text-ink transition enabled:hover:border-primary enabled:hover:text-primary disabled:cursor-default disabled:opacity-50"
+                className={button("secondary", "sm")}
               >
                 <DownloadIcon size={18} />
                 {label}
@@ -321,7 +326,7 @@ function MoveRow({
         type="button"
         aria-current={current ? "step" : undefined}
         onClick={() => onSelect(ply)}
-        className={`grid min-h-9.5 w-full cursor-pointer grid-cols-[2.6em_1fr_auto] items-center gap-2 rounded-lg px-2.5 py-1 text-left tabular-nums ${
+        className={`${moveRow} ${
           current
             ? "bg-primary text-on-primary"
             : shaded

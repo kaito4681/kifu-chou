@@ -11,7 +11,8 @@ import {
 } from "../../games/labels";
 import type { GameFilter } from "../../games/types";
 import { SearchIcon } from "../icons";
-import { CloseIcon, linkButton } from "./bits";
+import { button, field, linkButton } from "../ui";
+import { CloseIcon } from "./bits";
 
 type Option<K extends keyof GameFilter> = { value: NonNullable<GameFilter[K]>; label: string };
 
@@ -39,9 +40,6 @@ const SIDE_OPTIONS = options<"side">({
 });
 
 const SOURCE_OPTIONS = options<"source">(SOURCE_LABEL);
-
-const fieldClass =
-  "min-h-10 rounded-full border-[1.5px] border-line-strong bg-surface px-3.5 text-ink transition focus-visible:border-primary";
 
 /** 一覧の URL。条件はクエリ文字列に入れるので、URL を送れば同じ一覧になる */
 export function listHref(filter: GameFilter, cursor: string | null = null): Href {
@@ -74,7 +72,7 @@ export function GameSearch({ filter, summary }: { filter: GameFilter; summary: R
         <button
           ref={toggleRef}
           type="button"
-          className="ml-auto inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full border-[1.5px] border-line-strong bg-surface px-4 font-heading text-[0.9rem] font-black text-ink transition hover:border-primary hover:text-primary aria-expanded:border-primary aria-expanded:text-primary"
+          className={`${button("secondary", "sm")} ml-auto aria-expanded:border-primary aria-expanded:text-primary-ink`}
           aria-expanded={open}
           aria-controls={panelId}
           onClick={() => (open ? close() : setOpen(true))}
@@ -155,7 +153,7 @@ function ActiveFilters({ filter }: { filter: GameFilter }) {
               href={listHref({ ...filter, ...item.without })}
               replace
               preserveScroll
-              className="inline-flex min-h-11 items-center gap-1 rounded-full bg-primary-soft py-1 pr-2.5 pl-3.5 text-[0.86rem] font-extrabold text-ink no-underline transition hover:text-primary"
+              className="inline-flex min-h-11 items-center gap-1 rounded-full bg-primary-soft py-1 pr-2.5 pl-3.5 text-[0.86rem] font-extrabold text-ink no-underline transition hover:text-primary-ink"
               aria-label={`${item.label}の条件を外す`}
             >
               {item.label}
@@ -262,12 +260,9 @@ function GameFilters({
               autoComplete="off"
               value={draft.opponent ?? ""}
               onChange={(e) => setDraft({ ...draft, opponent: e.target.value })}
-              className={`${fieldClass} w-full max-w-60 min-w-0 flex-1`}
+              className={`${field} w-full max-w-60 flex-1`}
             />
-            <button
-              type="submit"
-              className="min-h-10 cursor-pointer rounded-full border-[1.5px] border-line-strong px-4 text-[0.88rem] font-extrabold transition hover:border-primary hover:text-primary"
-            >
+            <button type="submit" className={button("secondary", "sm")}>
               探す
             </button>
           </div>
@@ -285,7 +280,7 @@ function GameFilters({
               value={draft.from ?? ""}
               max={draft.to ?? undefined}
               onChange={(e) => set("from", e.target.value || null)}
-              className={fieldClass}
+              className={field}
             />
             <span aria-hidden="true">〜</span>
             <input
@@ -295,7 +290,7 @@ function GameFilters({
               value={draft.to ?? ""}
               min={draft.from ?? undefined}
               onChange={(e) => set("to", e.target.value || null)}
-              className={fieldClass}
+              className={field}
             />
           </div>
         </Row>
@@ -321,7 +316,7 @@ function Row({ label, children }: { label: ReactNode; children: ReactNode }) {
 }
 
 const chipClass =
-  "inline-flex min-h-10 cursor-pointer items-center rounded-full border-[1.5px] border-line-strong bg-surface px-3.5 text-[0.86rem] font-extrabold whitespace-nowrap text-ink-soft transition hover:border-primary hover:text-ink has-checked:border-primary has-checked:bg-primary has-checked:text-on-primary has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary/55";
+  "inline-flex min-h-11 cursor-pointer items-center rounded-full border-[1.5px] border-line-strong bg-surface px-3.5 text-[0.86rem] font-extrabold whitespace-nowrap text-ink-soft transition hover:border-primary hover:text-ink has-checked:border-primary has-checked:bg-primary has-checked:text-on-primary has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary/55";
 
 /** 「すべて」と選択肢からひとつ選ぶ札。中身はラジオボタンなので、矢印キーで選べる。 */
 function ChipGroup<T extends string>({

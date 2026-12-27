@@ -1,29 +1,19 @@
-import { action, Link, useForm } from "@void/react";
+import { action, useForm } from "@void/react";
 import { useState } from "react";
-import { ArrowLeftIcon } from "../components/icons";
+import { BackLink } from "../components/BackLink";
+import { button, field } from "../components/ui";
 import { MAX_PLAYER_NAME_LENGTH } from "../players/name";
 import type { Props } from "./mypage.server";
 
-const input =
-  "min-h-11 w-full min-w-0 rounded-xl border-[1.5px] border-line-strong bg-surface px-3 py-1.5 text-base text-ink placeholder:text-ink-soft/70";
-const primaryButton =
-  "inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center rounded-full bg-primary px-5 py-2 font-heading text-[0.9rem] font-black whitespace-nowrap text-on-primary transition enabled:hover:bg-primary-hover disabled:cursor-default disabled:opacity-50";
-const ghostButton =
-  "inline-flex min-h-10 shrink-0 cursor-pointer items-center justify-center rounded-full border-[1.5px] border-line-strong px-3.5 py-1.5 font-heading text-[0.85rem] font-black whitespace-nowrap text-ink transition enabled:hover:border-primary enabled:hover:text-primary disabled:cursor-default disabled:opacity-50";
-const dangerButton =
-  "inline-flex min-h-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-primary px-3.5 py-1.5 font-heading text-[0.85rem] font-black whitespace-nowrap text-on-primary transition enabled:hover:bg-primary-hover disabled:cursor-default disabled:opacity-50";
+const input = `${field} w-full`;
+const primaryButton = `${button("primary", "sm")} shrink-0`;
+const ghostButton = `${button("secondary", "sm")} shrink-0`;
 
 export default function MyPage({ names }: Props) {
   return (
     <section className="container-page max-w-205 pt-4 pb-8 md:pt-6">
-      <Link
-        href="/"
-        className="-ml-1 inline-flex min-h-10 items-center gap-1 p-1 text-[0.9rem] font-extrabold text-ink-soft no-underline"
-      >
-        <ArrowLeftIcon size={18} />
-        棋譜一覧
-      </Link>
-      <h1 className="mt-2 text-[clamp(1.3rem,1rem+1.5vw,1.8rem)] font-bold">マイページ</h1>
+      <BackLink />
+      <h1 className="mt-2 page-title">マイページ</h1>
 
       <div className="mt-6 card px-4 py-5 md:px-6">
         <h2 className="text-[1.1rem] font-black">自分の名前</h2>
@@ -81,7 +71,7 @@ function AddNameForm() {
         <p
           id="new-name-error"
           role="alert"
-          className="mt-1.5 text-[0.85rem] font-bold text-primary"
+          className="mt-1.5 text-[0.85rem] font-bold text-primary-ink"
         >
           {form.errors.name}
         </p>
@@ -100,7 +90,7 @@ function NameRow({ id, name }: { id: string; name: string }) {
   }
 
   return (
-    <li className="rounded-xl border border-line px-3 py-2">
+    <li className="rounded-xl border border-line py-2 pr-2 pl-3.5">
       <div className="flex flex-wrap items-center gap-2">
         <span className="min-w-0 flex-1 font-extrabold break-all">{name}</span>
         {mode === "view" ? (
@@ -124,7 +114,7 @@ function NameRow({ id, name }: { id: string; name: string }) {
             <span className="text-[0.85rem] font-bold">削除しますか？</span>
             <button
               type="button"
-              className={dangerButton}
+              className={primaryButton}
               disabled={deleting}
               onClick={async () => {
                 setDeleting(true);
@@ -150,7 +140,7 @@ function NameRow({ id, name }: { id: string; name: string }) {
         )}
       </div>
       {error && (
-        <p role="alert" className="mt-1 text-[0.85rem] font-bold text-primary">
+        <p role="alert" className="mt-1 text-[0.85rem] font-bold text-primary-ink">
           {error}
         </p>
       )}
@@ -162,7 +152,7 @@ function RenameForm({ id, name, onDone }: { id: string; name: string; onDone: ()
   const form = useForm("/mypage?rename", { id, name }, { throwOnError: false, onSuccess: onDone });
   const inputId = `rename-${id}`;
   return (
-    <li className="rounded-xl border border-primary/50 px-3 py-2">
+    <li className="rounded-xl border border-primary/50 p-2 pl-3.5">
       <form action={form.post} className="grid gap-1.5">
         <label htmlFor={inputId} className="text-[0.85rem] font-extrabold text-ink-soft">
           「{name}」を変更
@@ -193,7 +183,7 @@ function RenameForm({ id, name, onDone }: { id: string; name: string; onDone: ()
           </div>
         </div>
         {form.errors.name && (
-          <p role="alert" className="text-[0.85rem] font-bold text-primary">
+          <p role="alert" className="text-[0.85rem] font-bold text-primary-ink">
             {form.errors.name}
           </p>
         )}

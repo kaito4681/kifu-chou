@@ -1,20 +1,14 @@
-import { action, Link } from "@void/react";
+import { action } from "@void/react";
+import { BackLink } from "../../components/BackLink";
 import { GameReplay } from "../../components/game/GameReplay";
 import { GameSummary } from "../../components/game/GameSummary";
 import { SidePrompt } from "../../components/games/SidePrompt";
-import { ArrowLeftIcon } from "../../components/icons";
 import type { Props } from "./[id].server";
 
 export default function GameDetailPage({ game, askSide }: Props) {
   return (
     <div className="container-page pt-4 pb-8 md:pt-6">
-      <Link
-        href="/"
-        className="-ml-1 inline-flex min-h-10 items-center gap-1 p-1 text-[0.9rem] font-extrabold text-ink-soft no-underline"
-      >
-        <ArrowLeftIcon size={18} />
-        棋譜一覧
-      </Link>
+      <BackLink />
       <GameSummary game={game} />
       {askSide && (
         <SidePrompt
@@ -23,6 +17,7 @@ export default function GameDetailPage({ game, askSide }: Props) {
           game={game}
           question={askSide}
           className="mb-4 md:mb-6"
+          framed
           onAnswer={async (input) => {
             try {
               const reply = await action("/games/[id]?side", {
