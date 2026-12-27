@@ -1,6 +1,6 @@
 name: Preview
 
-# Deploys pull requests to a separate Worker (`kifu-hozon-preview`), selected by
+# Deploys pull requests to a separate Worker (`kifu-chou-preview`), selected by
 # KIFU_DEPLOY_TARGET in void.config.ts. The production Worker is never touched.
 # All pull requests share one URL; the latest push wins.
 
@@ -32,7 +32,7 @@ jobs:
           echo "url=${url:-https://${WORKER_NAME}.${CLOUDFLARE_WORKERS_SUBDOMAIN}.workers.dev}" >> "$GITHUB_OUTPUT"
         env:
           KIFU_DEPLOY_TARGET: preview
-          WORKER_NAME: kifu-hozon-preview
+          WORKER_NAME: kifu-chou-preview
           # Lets Void build the readiness URL without looking up the account subdomain.
           CLOUDFLARE_WORKERS_SUBDOMAIN: 4681kaito
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
