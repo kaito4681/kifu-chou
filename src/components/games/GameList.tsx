@@ -17,7 +17,7 @@ import {
 import { myOutcome } from "../../games/outcome";
 import type { GameFilter, GameListPage, GameStats, GameSummary } from "../../games/types";
 import { linkButton, secondaryButton } from "../ui";
-import { OUTCOME_TEXT, OutcomeBadge, Tag } from "./bits";
+import { OUTCOME_TEXT, Tag } from "./bits";
 
 export type GameListData = GameListPage & {
   filter: GameFilter;
@@ -86,23 +86,57 @@ export function GameList({
           </Link>
         </p>
       )}
-      {groupByDay(games).map(([day, dayGames]) => (
-        <section key={day} aria-labelledby={`day-${day}`}>
-          <h2
-            id={`day-${day}`}
-            className="mb-1.5 ml-1.5 font-body text-[0.82rem] font-extrabold text-ink-soft"
-          >
-            {formatJstDay(dayGames[0].startedAt, list.now)}
-          </h2>
-          <ul className="divide-y divide-line overflow-hidden card">
-            {dayGames.map((game) => (
-              <li key={game.id}>
-                <GameRow game={game} isNew={game.id === justSavedId} />
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
+      <div className="overflow-x-auto card">
+        <table className="w-full border-collapse text-[0.9rem] md:min-w-[40rem]">
+          <thead>
+            <tr className="border-b border-line text-left text-[0.76rem] font-extrabold tracking-[0.06em] text-ink-soft">
+              <th scope="col" className="py-2 pr-1.5 pl-3 font-extrabold md:pr-2 md:pl-4">
+                結果
+              </th>
+              <th scope="col" className="px-2 py-2 font-extrabold">
+                相手
+              </th>
+              <th scope="col" className="px-2 py-2 font-extrabold max-md:hidden">
+                段級
+              </th>
+              <th scope="col" className="px-2 py-2 font-extrabold max-md:hidden">
+                手番
+              </th>
+              <th scope="col" className="px-2 py-2 font-extrabold">
+                持時間
+              </th>
+              <th scope="col" className="px-2 py-2 text-right font-extrabold max-md:hidden">
+                手数
+              </th>
+              <th scope="col" className="px-2 py-2 font-extrabold max-md:hidden">
+                決着
+              </th>
+              <th
+                scope="col"
+                className="py-2 pr-3 pl-1.5 text-right font-extrabold md:pr-4 md:pl-2"
+              >
+                時刻
+              </th>
+            </tr>
+          </thead>
+          {groupByDay(games).map(([day, dayGames]) => (
+            <tbody key={day}>
+              <tr className="border-b border-line bg-tint/60">
+                <th
+                  scope="colgroup"
+                  colSpan={8}
+                  className="py-1.5 pl-3 text-left text-[0.8rem] font-extrabold text-ink-soft md:pl-4"
+                >
+                  {formatJstDay(dayGames[0].startedAt, list.now)}
+                </th>
+              </tr>
+              {dayGames.map((game) => (
+                <GameRow key={game.id} game={game} isNew={game.id === justSavedId} />
+              ))}
+            </tbody>
+          ))}
+        </table>
+      </div>
       {nextCursor && (
         <div className="grid justify-items-center">
           <Link
@@ -121,8 +155,8 @@ export function GameList({
 }
 
 /**
- * 一覧の 1 局。スマホでは 2 行（相手と時刻／結果と手番・持ち時間）、
- * 広い画面では手番・持ち時間・時刻を列にそろえ、上下の行と見比べやすくする。
+ * 一覧の 1 局を表の 1 行で表す。行のどこを押しても詳細に移れるよう、相手の名前のリンクを行いっぱいに広げる。
+ * 自分の側が決まっていない対局は、相手が分からないので両方の名前を出す。
  */
 function GameRow({ game, isNew }: { game: GameSummary; isNew: boolean }) {
   const outcome = myOutcome(game);
@@ -133,77 +167,78 @@ function GameRow({ game, isNew }: { game: GameSummary; isNew: boolean }) {
       : mine === "gote"
         ? { name: game.senteName, rank: game.senteRank }
         : null;
+  const cell = "px-1.5 py-2.5 whitespace-nowrap md:px-2";
 
   return (
-    <Link
-      href={`/games/${game.id}` as Href}
-      className={`grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 px-3.5 py-2.5 text-ink no-underline transition-colors hover:bg-tint hover:text-ink focus-visible:-outline-offset-3 md:grid-cols-[auto_minmax(0,1fr)_4.5rem_3.5rem_3.25rem] md:gap-x-4 md:px-4 ${
-        isNew ? "bg-win-soft/60" : ""
-      }`}
+    <tr
+      className={`relative border-b border-line last:border-b-0 hover:bg-tint ${isNew ? "bg-win-soft/60" : ""}`}
     >
-      <span className="row-span-2">
-        <OutcomeBadge outcome={outcome} decorative />
-      </span>
-
-      <span className="col-start-2 row-start-1 flex min-w-0 items-baseline gap-1.5">
-        {opponent ? (
-          <>
-            <span className="truncate font-extrabold">{opponent.name}</span>
-            {opponent.rank && (
-              <span className="shrink-0 text-[0.8rem] font-bold text-ink-soft">
-                {opponent.rank}
-              </span>
-            )}
-          </>
-        ) : (
-          <span className="truncate font-extrabold">
-            {SIDE_MARK.sente}
-            {game.senteName}
-            <span className="mx-1 text-[0.8rem] font-bold text-ink-soft">対</span>
-            {SIDE_MARK.gote}
-            {game.goteName}
-          </span>
-        )}
-        {isNew && (
-          <span className="shrink-0 self-center rounded-full bg-win-soft px-2 text-[0.72rem] leading-[1.7] font-extrabold text-win">
-            保存した
-          </span>
-        )}
-      </span>
-
-      <span className="col-start-2 row-start-2 flex min-w-0 flex-wrap items-baseline gap-x-2 text-[0.84rem] leading-[1.6]">
-        <span className="whitespace-nowrap">
-          <span className={`font-extrabold ${OUTCOME_TEXT[outcome]}`}>
-            {OUTCOME_LABEL[outcome]}
-          </span>
-          <span className="text-ink-soft">・{REASON_LABEL[game.resultReason]}</span>
-        </span>
-        <span className="whitespace-nowrap text-ink-soft tabular-nums">{game.moveCount}手</span>
-        {/* 将棋ウォーズがほとんどなので、それ以外のときだけ出す */}
-        {game.source !== "shogiwars" && <Tag>{SOURCE_LABEL[game.source]}</Tag>}
-      </span>
-
-      <time
-        dateTime={new Date(game.startedAt).toISOString()}
-        className="col-start-3 row-start-1 text-right font-heading text-[0.9rem] font-bold text-ink-soft tabular-nums md:col-start-5 md:row-span-2"
-      >
-        {formatJstTime(game.startedAt)}
-      </time>
-
-      <span className="col-start-3 row-start-2 flex justify-end gap-2 text-[0.84rem] leading-[1.6] font-bold whitespace-nowrap text-ink-soft md:contents">
-        <span className="md:col-start-3 md:row-span-2 md:row-start-1">
-          {mine && (
+      <td className={`${cell} pl-3 font-extrabold md:pl-4 ${OUTCOME_TEXT[outcome]}`}>
+        {OUTCOME_LABEL[outcome]}
+      </td>
+      <td className={`${cell} max-w-[18rem] max-md:max-w-[8.5rem]`}>
+        <Link
+          href={`/games/${game.id}` as Href}
+          className="block truncate font-extrabold text-ink no-underline after:absolute after:inset-0 hover:text-ink focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-primary"
+        >
+          {opponent ? (
+            opponent.name
+          ) : (
             <>
-              <span aria-hidden="true">{SIDE_MARK[mine]}</span>
-              {SIDE_LABEL[mine]}
+              {SIDE_MARK.sente}
+              {game.senteName}
+              <span className="mx-1 text-[0.8rem] font-bold text-ink-soft">対</span>
+              {SIDE_MARK.gote}
+              {game.goteName}
             </>
           )}
-        </span>
-        <span className="md:col-start-4 md:row-span-2 md:row-start-1">
-          {TIME_CONTROL_LABEL[game.timeControl]}
-        </span>
-      </span>
-    </Link>
+        </Link>
+        {/* スマホでは段級の列を出さないので、名前の下に添える */}
+        {opponent?.rank && (
+          <span className="block text-[0.78rem] font-bold text-ink-soft md:hidden">
+            {opponent.rank}
+          </span>
+        )}
+        {(isNew || game.source !== "shogiwars") && (
+          <span className="mt-0.5 flex gap-1.5">
+            {isNew && (
+              <span className="rounded-full bg-win-soft px-2 text-[0.72rem] leading-[1.7] font-extrabold text-win">
+                保存した
+              </span>
+            )}
+            {/* 将棋ウォーズがほとんどなので、それ以外のときだけ出す */}
+            {game.source !== "shogiwars" && <Tag>{SOURCE_LABEL[game.source]}</Tag>}
+          </span>
+        )}
+      </td>
+      <td className={`${cell} text-[0.84rem] font-bold text-ink-soft max-md:hidden`}>
+        {opponent?.rank ?? ""}
+      </td>
+      <td className={`${cell} font-bold text-ink-soft max-md:hidden`}>
+        {mine && (
+          <>
+            <span aria-hidden="true">{SIDE_MARK[mine]}</span>
+            {SIDE_LABEL[mine]}
+          </>
+        )}
+      </td>
+      <td className={`${cell} font-bold text-ink-soft`}>
+        {/* スマホでは手番の列を出さないので、持ち時間の前に印だけ添える */}
+        {mine && (
+          <span className="mr-0.5 md:hidden" aria-label={SIDE_LABEL[mine]}>
+            {SIDE_MARK[mine]}
+          </span>
+        )}
+        {TIME_CONTROL_LABEL[game.timeControl]}
+      </td>
+      <td className={`${cell} text-right tabular-nums max-md:hidden`}>{game.moveCount}</td>
+      <td className={`${cell} text-ink-soft max-md:hidden`}>{REASON_LABEL[game.resultReason]}</td>
+      <td className={`${cell} pr-3 text-right text-ink-soft tabular-nums md:pr-4`}>
+        <time dateTime={new Date(game.startedAt).toISOString()}>
+          {formatJstTime(game.startedAt)}
+        </time>
+      </td>
+    </tr>
   );
 }
 
