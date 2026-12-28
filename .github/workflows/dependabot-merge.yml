@@ -33,11 +33,20 @@ jobs:
     steps:
       - name: Merge eligible Dependabot PRs
         env:
-          GH_TOKEN: ${{ secrets.DEPENDABOT_MERGE_TOKEN || secrets.GITHUB_TOKEN }}
-          HAS_MERGE_TOKEN: ${{ secrets.DEPENDABOT_MERGE_TOKEN != '' }}
+          MERGE_TOKEN: ${{ secrets.DEPENDABOT_MERGE_TOKEN }}
+          FALLBACK_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
+          # Use DEPENDABOT_MERGE_TOKEN only if it is set and still works (it may have been revoked).
+          HAS_MERGE_TOKEN=false
+          if [ -n "$MERGE_TOKEN" ] && GH_TOKEN="$MERGE_TOKEN" gh api "repos/$GH_REPO" --silent 2>/dev/null; then
+            HAS_MERGE_TOKEN=true
+            export GH_TOKEN="$MERGE_TOKEN"
+          else
+            [ -n "$MERGE_TOKEN" ] && echo "::warning::DEPENDABOT_MERGE_TOKEN does not work; falling back to GITHUB_TOKEN"
+            export GH_TOKEN="$FALLBACK_TOKEN"
+          fi
           echo "has_merge_token=$HAS_MERGE_TOKEN" >> "$GITHUB_ENV"
           merged=0
           prs=$(gh pr list --author app/dependabot --state open --limit 50 \

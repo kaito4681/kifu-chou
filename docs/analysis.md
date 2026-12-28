@@ -165,7 +165,7 @@ nix develop -c bun run dev
 - `bun`（package.json）・`docker`（emsdk）・`github-actions`: メジャーの更新も含めて、チェックが通ればマージする
 - `gitsubmodule`（やねうら王）: 7 日以上前の上流のコミットだけが PR になる。やねうら王のコードは利用者のブラウザでアプリと同じオリジンで動くので、新しすぎる変更は入れない。PR はチェックが通ればすぐマージする
 - マージには Secrets の `DEPENDABOT_MERGE_TOKEN` を使う。このリポジトリだけの fine-grained token で、Contents・Pull requests・Workflows を読み書きできるもの。`github-actions` の更新は `.github/workflows/*.yml` を書き換えるので、Workflows の権限が要る。このトークンでマージすると main への push で `deploy.yml` も動く
-- トークンが切れたり消えたりしたときは GITHUB_TOKEN でマージする。そのときは `github-actions` の更新を飛ばし（ワークフローを書き換えられない）、マージしたあとに `deploy.yml` を手動実行の形（workflow_dispatch）で動かす（GITHUB_TOKEN の push では workflow が動かない）
+- トークンがないとき・使えないとき（取り消した・期限が切れた）は、最初に確かめて GITHUB_TOKEN でマージする。そのときは `github-actions` の更新を飛ばし（ワークフローを書き換えられない）、マージしたあとに `deploy.yml` を手動実行の形（workflow_dispatch）で動かす（GITHUB_TOKEN の push では workflow が動かない）
 
 マージすると engineId が変わるので、保存してあった結果は使われず、次の「解析する」で読み直す。
 
