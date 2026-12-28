@@ -56,6 +56,11 @@ describe("needsOriginCheck", () => {
     expect(needsOriginCheck("POST", "/api/auth/sign-out")).toBe(false);
   });
 
+  it("still checks paths that only look like Better Auth", () => {
+    expect(needsOriginCheck("POST", "/api/auth")).toBe(true);
+    expect(needsOriginCheck("POST", "/api/authx/games")).toBe(true);
+  });
+
   it("skips paths outside the API", () => {
     expect(needsOriginCheck("POST", "/")).toBe(false);
     expect(needsOriginCheck("POST", "/apis")).toBe(false);

@@ -1,6 +1,8 @@
 // Cookie でログインを見分けるので、他のサイトのページから書き込みのリクエストを送らせる攻撃（CSRF）を防ぐ。
 // ブラウザは POST などに Origin ヘッダーを必ず付けるため、自分のオリジンと一致するものだけを受け付ける。
 
+import { isApiPath, isBetterAuthPath } from "./access";
+
 const SAFE_METHODS: ReadonlySet<string> = new Set(["GET", "HEAD", "OPTIONS"]);
 
 /** データを書き換えるメソッドかどうか */
@@ -17,9 +19,9 @@ export function isSameOrigin(origin: string | null | undefined, requestUrl: stri
 /**
  * Origin の確認が要る API のリクエストかどうか。
  * Better Auth（`/api/auth/`）は自分で確認するので除く。
+ * path はルーターと同じ、パーセントエンコードをデコードしたもの（`c.req.path`）を渡す。
  */
 export function needsOriginCheck(method: string, path: string): boolean {
   if (!isWriteMethod(method)) return false;
-  if (path !== "/api" && !path.startsWith("/api/")) return false;
-  return !path.startsWith("/api/auth/");
+  return isApiPath(path) && !isBetterAuthPath(path);
 }
