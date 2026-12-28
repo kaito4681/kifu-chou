@@ -8,7 +8,7 @@ const ERROR_MESSAGES: Readonly<Record<string, string>> = {
   invalid_kif: "棋譜を読めませんでした",
   game_limit: "保存できる対局の数の上限です",
   rate_limited: "送る回数の上限です。しばらくしてから送ってください",
-  invalid_token: "トークンが使えません。マイページで作り直してください",
+  invalid_token: "トークンが使えません。棋譜帳の『ショートカットで送る』で登録し直してください",
   insufficient_scope: "このトークンでは使えない操作です",
   invalid_request: "送った内容を読めませんでした",
   not_found: "見つかりません",
@@ -38,9 +38,27 @@ export function tokenResponseMessage(
     return body.error === "duplicate" ? `${message}${players(body)}` : message;
   }
   if (route === "POST /api/games" && status === 201) {
-    // どちらが自分か決まらなかったら、アプリで答えてもらう
-    const ask = body.askSide ? "。どちらが自分かはアプリで選んでください" : "";
+    // どちらが自分か決まらなかったら、対局のページで答えてもらう
+    const ask = body.askSide ? "。どちらが自分か登録してください" : "";
     return `保存しました${players(body)}${ask}`;
   }
   return null;
+}
+
+/**
+ * レスポンスの本文に足す、対局のページ（/games/<id>）の URL。ショートカットは、これを開くボタンを出す。
+ * 保存した（201）・保存済み（409）の POST /api/games だけ。足すものがなければ null
+ */
+export function tokenResponseGameUrl(
+  route: string | null,
+  status: number,
+  body: unknown,
+  requestUrl: string,
+): string | null {
+  if (route !== "POST /api/games" || !isRecord(body)) return null;
+  let id: unknown = null;
+  if (status === 201 && isRecord(body.game)) id = body.game.id;
+  if (status === 409 && body.error === "duplicate") id = body.gameId;
+  if (typeof id !== "string" || id === "") return null;
+  return new URL(`/games/${encodeURIComponent(id)}`, requestUrl).toString();
 }

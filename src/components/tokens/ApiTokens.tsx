@@ -25,7 +25,7 @@ const primaryButton = `${button("primary", "sm")} shrink-0`;
 const ghostButton = `${button("secondary", "sm")} shrink-0`;
 const errorText = "text-[0.85rem] font-bold text-primary-ink";
 
-export type CreatedToken = { token: string; apiToken: ApiTokenSummary };
+type CreatedToken = { token: string; apiToken: ApiTokenSummary };
 
 /** トークンの一覧。最初は loader から受け取り、作る・取り消すの API の結果で書き換える */
 function useTokens(initial: ApiTokenSummary[]) {
@@ -43,25 +43,10 @@ function useTokens(initial: ApiTokenSummary[]) {
   };
 }
 
-/**
- * API トークンの一覧・作成・取り消し。トークンそのものは作った直後に 1 回だけ見せる。
- * onCreated はショートカットの手順にトークンを入れるのに使う。
- */
-export function ApiTokens({
-  initial,
-  defaultName = "",
-  onCreated,
-}: {
-  initial: ApiTokenSummary[];
-  defaultName?: string;
-  onCreated?: (created: CreatedToken | null) => void;
-}) {
+/** API トークンの一覧・作成・取り消し。トークンそのものは作った直後に 1 回だけ見せる */
+export function ApiTokens({ initial }: { initial: ApiTokenSummary[] }) {
   const tokens = useTokens(initial);
-  const [created, setCreated] = useState<CreatedToken | null>(null);
-  const show = (next: CreatedToken | null) => {
-    setCreated(next);
-    onCreated?.(next);
-  };
+  const [created, show] = useState<CreatedToken | null>(null);
 
   return (
     <div>
@@ -88,7 +73,6 @@ export function ApiTokens({
 
       {tokens.tokens.length < MAX_API_TOKENS ? (
         <CreateTokenForm
-          defaultName={defaultName}
           onCreated={(next) => {
             tokens.added(next.apiToken);
             show(next);
@@ -194,14 +178,8 @@ function TokenRow({ token, onDeleted }: { token: ApiTokenSummary; onDeleted: () 
   );
 }
 
-function CreateTokenForm({
-  defaultName,
-  onCreated,
-}: {
-  defaultName: string;
-  onCreated: (created: CreatedToken) => void;
-}) {
-  const [name, setName] = useState(defaultName);
+function CreateTokenForm({ onCreated }: { onCreated: (created: CreatedToken) => void }) {
+  const [name, setName] = useState("");
   const [scopes, setScopes] = useState<ApiScope[]>(["games:write"]);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -216,7 +194,7 @@ function CreateTokenForm({
     setError(null);
     try {
       onCreated(await fetch("/api/tokens", { method: "POST", body: { name, scopes } }));
-      setName(defaultName);
+      setName("");
     } catch (err) {
       setError(apiErrorMessage(err, TOKEN_ERROR_TEXT, "作れませんでした"));
     } finally {

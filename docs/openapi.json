@@ -3,7 +3,7 @@
   "info": {
     "title": "棋譜帳 API",
     "version": "0.1.0",
-    "description": "棋譜帳のブラウザ向け API。設計の方針は docs/api.md を見る。\n\n- ログインは Better Auth の Cookie のセッション。ログインしていないと 401 `{\"error\":\"unauthorized\"}`\n- GET 以外は Origin ヘッダーが同じオリジンでなければ断る（`/api/auth/*` は除く）。ログインしていれば 403 `{\"error\":\"forbidden_origin\"}`。他のオリジンからの書き込みでは Cookie が送られない・読まれないことが多く、そのときは 401\n- エラーは `{\"error\": \"<短い英語のコード>\"}`。文言は画面が持つ\n- 日時は unix ミリ秒\n- iPhone のショートカットや手元のツールは、Cookie の代わりに API トークン（`Authorization: Bearer kc_…`）で呼べる。呼べる API はトークンの権限（scope）で決まる。トークンで呼んだときは Origin を確かめず、Cookie も見ない。ない・取り消したトークンは 401 `invalid_token`、権限にない API は 403 `insufficient_scope`、送る回数の上限は 429 `rate_limited`（`Retry-After` 付き）\n- トークンで呼んだときだけ、エラーと `POST /api/games` の 201 に短い日本語の `message` が付く（ショートカットの通知に出す）"
+    "description": "棋譜帳のブラウザ向け API。設計の方針は docs/api.md を見る。\n\n- ログインは Better Auth の Cookie のセッション。ログインしていないと 401 `{\"error\":\"unauthorized\"}`\n- GET 以外は Origin ヘッダーが同じオリジンでなければ断る（`/api/auth/*` は除く）。ログインしていれば 403 `{\"error\":\"forbidden_origin\"}`。他のオリジンからの書き込みでは Cookie が送られない・読まれないことが多く、そのときは 401\n- エラーは `{\"error\": \"<短い英語のコード>\"}`。文言は画面が持つ\n- 日時は unix ミリ秒\n- iPhone のショートカットや手元のツールは、Cookie の代わりに API トークン（`Authorization: Bearer kc_…`）で呼べる。呼べる API はトークンの権限（scope）で決まる。トークンで呼んだときは Origin を確かめず、Cookie も見ない。ない・取り消したトークンは 401 `invalid_token`、権限にない API は 403 `insufficient_scope`、送る回数の上限は 429 `rate_limited`（`Retry-After` 付き）\n- トークンで呼んだときだけ、エラーと `POST /api/games` の 201 に短い日本語の `message` が付く（ショートカットの通知に出す）。`POST /api/games` の 201 と 409 `duplicate` には、対局のページの絶対 URL `url` も付く"
   },
   "servers": [
     {
@@ -789,6 +789,65 @@
         }
       }
     },
+    "/api/tokens/shortcut": {
+      "post": {
+        "tags": ["tokens"],
+        "operationId": "createShortcutToken",
+        "summary": "iPhone のショートカットのトークンを作る",
+        "description": "/shortcut の「トークンを作る」が使う。本文はいらない。名前は「iPhone のショートカット」、権限は games:write に決まっている。名前と権限が同じ古いトークンは、同じトランザクションで取り消す（上限の数にも数えない）。作れなかったときは古いトークンを残す。 API トークンでは呼べない（403 insufficient_scope）。",
+        "responses": {
+          "201": {
+            "description": "作った",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedApiToken"
+                },
+                "example": {
+                  "token": "kc_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+                  "apiToken": {
+                    "id": "3f2a9c1e-5b7d-4e8f-a1b2-c3d4e5f6a7b8",
+                    "name": "iPhone のショートカット",
+                    "scopes": ["games:write"],
+                    "createdAt": 1766880000000,
+                    "lastUsedAt": null
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "Origin がない・違う（forbidden_origin）、または API トークンで呼んだ（insufficient_scope）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "insufficient_scope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "token_limit（名前と権限が同じもの以外のトークンが 5 個ある）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "token_limit"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/tokens/{id}": {
       "parameters": [
         {
@@ -929,7 +988,7 @@
               "invalid_token": {
                 "value": {
                   "error": "invalid_token",
-                  "message": "トークンが使えません。マイページで作り直してください"
+                  "message": "トークンが使えません。棋譜帳の『ショートカットで送る』で登録し直してください"
                 }
               }
             }
@@ -1036,6 +1095,11 @@
           "message": {
             "type": "string",
             "description": "トークンで呼んだときだけ付く、短い日本語の文（ショートカットの通知に出す）"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "トークンで呼んだときだけ付く、対局のページ（/games/{id}）の絶対 URL（ショートカットがページを開くボタンに使う）"
           }
         }
       },
@@ -1319,6 +1383,11 @@
           "message": {
             "type": "string",
             "description": "トークンで呼んだときだけ付く、短い日本語の文（ショートカットの通知に出す）"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "トークンで呼んだときだけ付く、対局のページ（/games/{id}）の絶対 URL（ショートカットがページを開くボタンに使う）"
           }
         }
       },

@@ -10,6 +10,7 @@ import {
   LAST_USED_INTERVAL_MS,
   lastUsedIsStale,
   listApiTokens,
+  replaceApiToken,
   touchApiToken,
 } from "./store";
 import { hashToken } from "./token";
@@ -126,5 +127,67 @@ describe("api tokens", () => {
     expect(lastUsedIsStale(null, 0)).toBe(true);
     expect(lastUsedIsStale(1000, 1000 + LAST_USED_INTERVAL_MS - 1)).toBe(false);
     expect(lastUsedIsStale(1000, 1000 + LAST_USED_INTERVAL_MS)).toBe(true);
+  });
+  describe("replacing by name", () => {
+    async function replace(name = "iPhone のショートカット", userId = USER) {
+      const result = await t.run(() => replaceApiToken(userId, name, ["games:write"]));
+      if (!result.ok) throw new Error(`expected a token, got ${result.error}`);
+      return result;
+    }
+
+    it("revokes older tokens with the same name and keeps the others", async () => {
+      const keep = await create("mac");
+      const old = await replace();
+      const otherUser = await replace(undefined, OTHER);
+      const next = await replace(" iPhone のショートカット ");
+      expect((await t.run(() => listApiTokens(USER))).map((row) => row.id)).toEqual([
+        keep.apiToken.id,
+        next.apiToken.id,
+      ]);
+      expect(await t.run(() => findApiToken(old.token))).toBeNull();
+      expect(await t.run(() => findApiToken(next.token))).not.toBeNull();
+      expect(await t.run(() => findApiToken(otherUser.token))).not.toBeNull();
+    });
+
+    it("keeps a same-name token with other scopes", async () => {
+      const manual = await t.run(() =>
+        createApiToken(USER, "iPhone のショートカット", ["games:write", "analysis"]),
+      );
+      if (!manual.ok) throw new Error("expected a token");
+      const next = await replace();
+      expect(await t.run(() => findApiToken(manual.token))).not.toBeNull();
+      expect(await t.run(() => findApiToken(next.token))).not.toBeNull();
+    });
+
+    it("does not count the replaced tokens toward the limit", async () => {
+      for (let i = 0; i < MAX_API_TOKENS - 1; i++) await create(`t${i}`);
+      const old = await replace();
+      const next = await replace();
+      expect(await t.run(() => listApiTokens(USER))).toHaveLength(MAX_API_TOKENS);
+      expect(await t.run(() => findApiToken(old.token))).toBeNull();
+      expect(await t.run(() => findApiToken(next.token))).not.toBeNull();
+    });
+
+    it("keeps the old token when the new one cannot be made", async () => {
+      for (let i = 0; i < MAX_API_TOKENS; i++) await create(`t${i}`);
+      expect(await t.run(() => replaceApiToken(USER, "new", ["games:write"]))).toEqual({
+        ok: false,
+        error: "token_limit",
+      });
+      expect(await t.run(() => listApiTokens(USER))).toHaveLength(MAX_API_TOKENS);
+      expect(await t.run(() => replaceApiToken(USER, " ", ["games:write"]))).toEqual({
+        ok: false,
+        error: "name_empty",
+      });
+    });
+
+    it("leaves tokens with the same name alone when creating normally", async () => {
+      const a = await create("same");
+      const b = await create("same");
+      expect((await t.run(() => listApiTokens(USER))).map((row) => row.id)).toEqual([
+        a.apiToken.id,
+        b.apiToken.id,
+      ]);
+    });
   });
 });
