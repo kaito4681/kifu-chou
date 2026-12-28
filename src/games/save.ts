@@ -1,8 +1,18 @@
-import { myNames } from "../players/store";
+import { db } from "void/db";
+import { MAX_PLAYER_NAMES } from "../players/name";
+import { canRememberName, insertNameQuery, myNames } from "../players/store";
 import { MAX_KIF_BYTES, parseKif, type KifParseError } from "../shogi/kif";
 import { whichSide } from "../shogi/side";
-import { countGames, findDuplicate, insertGame, MAX_GAMES_PER_USER } from "./store";
-import type { InvalidKif, InvalidKifReason, SaveOutcome, SideQuestion } from "./types";
+import { clearManualQuery, keepAnswerQuery, redecideMySide } from "./my-side";
+import {
+  countGames,
+  findDuplicate,
+  getGameSummary,
+  insertGame,
+  MAX_GAMES_PER_USER,
+  setMySide,
+} from "./store";
+import type { InvalidKif, InvalidKifReason, SaveOutcome, SideAnswer, SideQuestion } from "./types";
 
 const REASON_OF: Readonly<Record<KifParseError["code"], InvalidKifReason>> = {
   too_large: "too_large",
@@ -57,4 +67,39 @@ export function sideQuestion(
   return {
     canRemember: !(myNames.includes(game.senteName) && myNames.includes(game.goteName)),
   };
+}
+
+/**
+ * 「どちらがあなたですか？」の答えを保存する。対局がなければ false。
+ * 名前を保存したときは、名前で決めた答えとして扱い、ほかの対局もその名前で決め直す。
+ * 名前を保存できないとき（両方の名前が登録済み・名前の数が上限・前後に空白がある名前）は、
+ * エラーにせず「今回だけ」の答えにする。
+ * それ以外（今回だけ・どちらでもない）は手で選んだ答えとして、決め直しで上書きしない。
+ */
+export async function answerSide(
+  userId: string,
+  input: { gameId: string; answer: SideAnswer; remember: boolean },
+): Promise<boolean> {
+  const game = await getGameSummary(userId, input.gameId);
+  if (!game) return false;
+  if (input.answer === "none") return setMySide(userId, game.id, "none", true);
+
+  const names = await myNames(userId);
+  const name = input.answer === "sente" ? game.senteName : game.goteName;
+  const remember =
+    input.remember &&
+    sideQuestion(game, names).canRemember &&
+    canRememberName(name) &&
+    (names.includes(name) || names.length < MAX_PLAYER_NAMES);
+  if (!remember) return setMySide(userId, game.id, input.answer, true);
+
+  await db.batch([
+    // 前に手で選んでいたら、名前で決め直せるように印を下ろす
+    clearManualQuery(userId, game.id),
+    // 同時に答えても上限を超えないよう、数の確認は INSERT の中でも行う
+    insertNameQuery(userId, name),
+    redecideMySide(userId),
+    keepAnswerQuery(userId, game.id, input.answer),
+  ]);
+  return true;
 }

@@ -66,7 +66,7 @@ function Landing({ loginError, loggedOut }: { loginError: string | null; loggedO
 
 function Games({ data }: { data: GameListData }) {
   const list = useGameList(data);
-  const save = useSaveKif({ onSaved: list.reload });
+  const save = useSaveKif({ onChange: list.reload });
   return (
     <section className="container-page max-w-205 pt-8 md:pt-12">
       <div className="flex flex-wrap items-center justify-between gap-4">

@@ -3,7 +3,9 @@ import { db, sql } from "void/db";
 import { describe, expect, it } from "vitest";
 import { FORMAT_A_KIF, FORMAT_B_KIF, makeKif } from "../shogi/test-fixtures";
 import { useTestDb } from "../test/d1";
-import { invalidKif, saveKif } from "./save";
+import { MAX_PLAYER_NAMES } from "../players/name";
+import { addPlayerName, myNames } from "../players/store";
+import { answerSide, invalidKif, saveKif } from "./save";
 import { getGameSummary, MAX_GAMES_PER_USER } from "./store";
 
 // FORMAT_A_KIF は 先手：ひよこ名人、後手：こねこ師範
@@ -127,5 +129,97 @@ describe("invalidKif", () => {
       reason: "unreadable",
       ply: 6,
     });
+  });
+});
+
+describe("answerSide", () => {
+  const t = useTestDb([USER, OTHER]);
+
+  async function savedUnanswered(names: string[], kif = FORMAT_A_KIF) {
+    for (const name of names) await t.run(() => addPlayerName(USER, name));
+    const outcome = await t.run(() => saveKif(USER, kif));
+    if (outcome.kind !== "saved") throw new Error("expected saved");
+    return outcome.game.id;
+  }
+
+  const answer = (input: Parameters<typeof answerSide>[1], userId = USER) =>
+    t.run(() => answerSide(userId, input));
+  const get = (id: string) => t.run(() => getGameSummary(USER, id));
+
+  it("remembers the chosen name and keeps the answer automatic", async () => {
+    const id = await savedUnanswered([]);
+    expect(await answer({ gameId: id, answer: "gote", remember: true })).toBe(true);
+    expect(await t.run(() => myNames(USER))).toEqual(["こねこ師範"]);
+    expect(await get(id)).toMatchObject({ mySide: "gote", mySideManual: false });
+  });
+
+  it("decides other unanswered games when it remembers a name", async () => {
+    const other = await savedUnanswered([], FORMAT_B_KIF);
+    const id = await savedUnanswered([]);
+    await answer({ gameId: id, answer: "sente", remember: true });
+    // FORMAT_B_KIF も先手が ひよこ名人
+    expect(await get(other)).toMatchObject({ mySide: "sente", mySideManual: false });
+  });
+
+  it("treats a one-off answer as manual", async () => {
+    const id = await savedUnanswered([]);
+    await answer({ gameId: id, answer: "sente", remember: false });
+    expect(await t.run(() => myNames(USER))).toEqual([]);
+    expect(await get(id)).toMatchObject({ mySide: "sente", mySideManual: true });
+  });
+
+  it("turns an earlier one-off answer into a name-based one when it remembers the name", async () => {
+    const id = await savedUnanswered([]);
+    await answer({ gameId: id, answer: "sente", remember: false });
+    await answer({ gameId: id, answer: "sente", remember: true });
+    expect(await t.run(() => myNames(USER))).toEqual(["ひよこ名人"]);
+    expect(await get(id)).toMatchObject({ mySide: "sente", mySideManual: false });
+  });
+
+  it("re-answers someone else's game with a remembered name", async () => {
+    const id = await savedUnanswered([]);
+    await answer({ gameId: id, answer: "none", remember: false });
+    await answer({ gameId: id, answer: "gote", remember: true });
+    expect(await get(id)).toMatchObject({ mySide: "gote", mySideManual: false });
+  });
+
+  it("marks someone else's game as manual and saves no name", async () => {
+    const id = await savedUnanswered([]);
+    await answer({ gameId: id, answer: "none", remember: true });
+    expect(await t.run(() => myNames(USER))).toEqual([]);
+    expect(await get(id)).toMatchObject({ mySide: "none", mySideManual: true });
+  });
+
+  it("ignores remember when both names are registered", async () => {
+    const id = await savedUnanswered(["ひよこ名人", "こねこ師範"]);
+    await answer({ gameId: id, answer: "sente", remember: true });
+    expect(await get(id)).toMatchObject({ mySide: "sente", mySideManual: true });
+  });
+
+  it("keeps the answer as manual when the remembered name does not decide the game", async () => {
+    const id = await savedUnanswered([]);
+    // 聞かれたあとで、別の画面から相手の名前を登録していた
+    await t.run(() => addPlayerName(USER, "こねこ師範"));
+    await answer({ gameId: id, answer: "sente", remember: true });
+    expect(await get(id)).toMatchObject({ mySide: "sente", mySideManual: true });
+  });
+
+  it("answers for this game only when no more names can be registered", async () => {
+    for (let i = 0; i < MAX_PLAYER_NAMES; i++) await t.run(() => addPlayerName(USER, `n${i}`));
+    const id = await savedUnanswered([]);
+    await answer({ gameId: id, answer: "sente", remember: true });
+    expect(await t.run(() => myNames(USER))).not.toContain("ひよこ名人");
+    expect(await get(id)).toMatchObject({ mySide: "sente", mySideManual: true });
+  });
+
+  it("returns false for an unknown game", async () => {
+    expect(await answer({ gameId: "nope", answer: "none", remember: false })).toBe(false);
+  });
+
+  it("returns false for another user's game and leaves it untouched", async () => {
+    const id = await savedUnanswered([]);
+    expect(await answer({ gameId: id, answer: "sente", remember: true }, OTHER)).toBe(false);
+    expect(await get(id)).toMatchObject({ mySide: null, mySideManual: false });
+    expect(await t.run(() => myNames(OTHER))).toEqual([]);
   });
 });
