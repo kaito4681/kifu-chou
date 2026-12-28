@@ -114,7 +114,8 @@ export default defineConfig({
   cloudflare: {
     name: WORKERS[target],
     workers_dev: true,
-    preview_urls: true,
+    // 古いバージョンを https://<バージョン>-<Worker>.workers.dev で開けないようにする（docs/security.md）
+    preview_urls: false,
     routes: [],
     observability: {
       enabled: true,

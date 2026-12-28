@@ -1,8 +1,9 @@
 import { defineAuth } from "void/auth";
 import { withoutOAuthTokens } from "./auth/account-privacy";
+import { hostCookieOptions } from "./auth/cookies";
 import { withoutSessionClientInfo } from "./auth/session-privacy";
 
-export default defineAuth(({ defaults, env }) => {
+export default defineAuth(({ defaults, env, origin }) => {
   return {
     ...defaults,
     socialProviders: {
@@ -22,6 +23,11 @@ export default defineAuth(({ defaults, env }) => {
         includeGrantedScopes: false,
         prompt: "select_account",
       },
+    },
+    // 本番（HTTPS）では Cookie の名前に __Host- を付け、別の Worker から上書きされないようにする
+    advanced: {
+      ...defaults.advanced,
+      ...hostCookieOptions(origin),
     },
     databaseHooks: withoutOAuthTokens(withoutSessionClientInfo(defaults.databaseHooks)),
     // ログインに失敗したら Better Auth の既定のエラーページではなく、トップページに戻す
