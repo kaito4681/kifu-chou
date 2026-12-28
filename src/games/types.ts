@@ -18,9 +18,29 @@ export type SideQuestion = {
   canRemember: boolean;
 };
 
+/**
+ * KIF を読めなかった理由。API の `reason` の値（docs/api.md）。
+ * - too_large: 64KB を超える
+ * - unreadable: KIF として読めない（ply があれば、その手目の指し手が読めない）
+ * - no_moves: 指し手がない
+ * - illegal_move: ply 手目が指せない手
+ * - missing_started_at: 開始日時がない
+ * - missing_player: 先手か後手の名前がない
+ */
+export type InvalidKifReason =
+  | "too_large"
+  | "unreadable"
+  | "no_moves"
+  | "illegal_move"
+  | "missing_started_at"
+  | "missing_player";
+
+/** KIF を読めなかったときに返す中身。ply は手数に関わる理由のときだけ付く */
+export type InvalidKif = { reason: InvalidKifReason; ply?: number };
+
 /** 棋譜を保存した結果。 */
 export type SaveOutcome =
   | { kind: "saved"; game: GameSummary; askSide: SideQuestion | null }
   | { kind: "duplicate"; game: GameSummary }
-  /** 保存しなかった理由。API の `error` の値と同じ */
-  | { kind: "error"; reason: "invalid_kif" | "game_limit" };
+  | { kind: "invalid_kif"; detail: InvalidKif }
+  | { kind: "game_limit" };

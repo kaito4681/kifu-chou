@@ -192,6 +192,7 @@ describe("parseKif: errors", () => {
     expect(await parseError(unknownPiece)).toMatchObject({
       code: "invalid_kif",
       message: "6手目を読めませんでした",
+      ply: 6,
     });
   });
 

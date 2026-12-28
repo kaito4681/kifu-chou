@@ -30,6 +30,11 @@ export function errorCodeOf(body: unknown): string | null {
   return typeof body.error === "string" ? body.error : null;
 }
 
+/** API の呼び出しで投げられたエラーの本文。API の返したエラーでなければ null */
+export function apiErrorBody(e: unknown): unknown {
+  return asFetchError(e)?.data ?? null;
+}
+
 /** API の呼び出しで投げられたエラーのコード。API の返したエラーでなければ null */
 export function apiErrorCode(e: unknown): string | null {
   const failure = asFetchError(e);

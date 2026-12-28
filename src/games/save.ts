@@ -1,8 +1,23 @@
 import { myNames } from "../players/store";
-import { parseKif } from "../shogi/kif";
+import { parseKif, type KifParseError } from "../shogi/kif";
 import { whichSide } from "../shogi/side";
 import { countGames, findDuplicate, insertGame, MAX_GAMES_PER_USER } from "./store";
-import type { SaveOutcome, SideQuestion } from "./types";
+import type { InvalidKif, InvalidKifReason, SaveOutcome, SideQuestion } from "./types";
+
+const REASON_OF: Readonly<Record<KifParseError["code"], InvalidKifReason>> = {
+  too_large: "too_large",
+  invalid_kif: "unreadable",
+  no_moves: "no_moves",
+  illegal_move: "illegal_move",
+  missing_started_at: "missing_started_at",
+  missing_player: "missing_player",
+};
+
+/** 読み込みのエラーを、API で返す理由にする。文言は画面が持つので、コードと手数だけにする */
+export function invalidKif(error: KifParseError): InvalidKif {
+  const reason = REASON_OF[error.code];
+  return error.ply === undefined ? { reason } : { reason, ply: error.ply };
+}
 
 /**
  * KIF を読んで保存する。同じ対局が保存済みなら保存せずにそれを返す。
@@ -10,7 +25,7 @@ import type { SaveOutcome, SideQuestion } from "./types";
  */
 export async function saveKif(userId: string, kif: string): Promise<SaveOutcome> {
   const parsed = await parseKif(kif);
-  if (!parsed.ok) return { kind: "error", reason: "invalid_kif" };
+  if (!parsed.ok) return { kind: "invalid_kif", detail: invalidKif(parsed.error) };
   const { meta } = parsed;
 
   const [existing, saved, names] = await Promise.all([
@@ -19,7 +34,7 @@ export async function saveKif(userId: string, kif: string): Promise<SaveOutcome>
     myNames(userId),
   ]);
   if (existing) return { kind: "duplicate", game: existing };
-  if (saved >= MAX_GAMES_PER_USER) return { kind: "error", reason: "game_limit" };
+  if (saved >= MAX_GAMES_PER_USER) return { kind: "game_limit" };
 
   const side = whichSide(meta, names);
   const game = await insertGame(userId, meta, side === "ask" ? null : side, kif);

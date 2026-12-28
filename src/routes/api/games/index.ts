@@ -12,8 +12,10 @@ export const POST = defineHandler.withValidator({
 })(async (c, { body }) => {
   const outcome = await saveKif(currentUserId(c), body.kif);
   if (outcome.kind === "duplicate") {
-    throwApiError(c, 409, "duplicate", { gameId: outcome.game.id });
+    // 画面が「保存済みです」に対局者や日時を出せるよう、保存済みの対局（一覧と同じ形）も返す
+    throwApiError(c, 409, "duplicate", { gameId: outcome.game.id, game: outcome.game });
   }
-  if (outcome.kind === "error") throwApiError(c, 422, outcome.reason);
+  if (outcome.kind === "invalid_kif") throwApiError(c, 422, "invalid_kif", outcome.detail);
+  if (outcome.kind === "game_limit") throwApiError(c, 422, "game_limit");
   return created({ game: outcome.game, askSide: outcome.askSide });
 });

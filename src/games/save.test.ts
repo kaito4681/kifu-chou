@@ -3,7 +3,7 @@ import { db, sql } from "void/db";
 import { describe, expect, it } from "vitest";
 import { FORMAT_A_KIF, FORMAT_B_KIF, makeKif } from "../shogi/test-fixtures";
 import { useTestDb } from "../test/d1";
-import { saveKif } from "./save";
+import { invalidKif, saveKif } from "./save";
 import { getGameSummary, MAX_GAMES_PER_USER } from "./store";
 
 // FORMAT_A_KIF は 先手：ひよこ名人、後手：こねこ師範
@@ -58,12 +58,12 @@ describe("saveKif", () => {
 
   it("rejects a broken record", async () => {
     const outcome = await t.run(() => saveKif(USER, "これは棋譜ではない"));
-    expect(outcome).toEqual({ kind: "error", reason: "invalid_kif" });
+    expect(outcome).toEqual({ kind: "invalid_kif", detail: { reason: "unreadable" } });
   });
 
   it("rejects a record over the size limit", async () => {
     const outcome = await t.run(() => saveKif(USER, makeKif({ moves: 3000, terminal: "投了" })));
-    expect(outcome).toEqual({ kind: "error", reason: "invalid_kif" });
+    expect(outcome).toEqual({ kind: "invalid_kif", detail: { reason: "too_large" } });
   });
 
   it("saves with no side and asks when no name matches", async () => {
@@ -96,13 +96,31 @@ describe("saveKif", () => {
           SELECT 'filler-' || i, ${USER}, 'other', i, 'other', '平手', 'a', 'b', 'unknown', 0, 'h', 1, 0, ''
           FROM n`);
     });
-    expect(await t.run(() => saveKif(USER, FORMAT_B_KIF))).toMatchObject({
-      kind: "error",
-      reason: "game_limit",
-    });
+    expect(await t.run(() => saveKif(USER, FORMAT_B_KIF))).toEqual({ kind: "game_limit" });
     const again = await t.run(() => saveKif(USER, FORMAT_A_KIF));
     expect(again.kind).toBe("duplicate");
     expect(saved.kind).toBe("saved");
     expect(await t.run(() => saveKif(OTHER, FORMAT_B_KIF))).toMatchObject({ kind: "saved" });
   }, 30_000);
+});
+
+describe("invalidKif", () => {
+  it("maps parser errors to API reasons without the Japanese message", () => {
+    expect(invalidKif({ code: "too_large", message: "x" })).toEqual({ reason: "too_large" });
+    expect(invalidKif({ code: "invalid_kif", message: "x" })).toEqual({ reason: "unreadable" });
+    expect(invalidKif({ code: "missing_player", message: "x" })).toEqual({
+      reason: "missing_player",
+    });
+  });
+
+  it("keeps the ply when the parser reports one", () => {
+    expect(invalidKif({ code: "illegal_move", message: "x", ply: 12 })).toEqual({
+      reason: "illegal_move",
+      ply: 12,
+    });
+    expect(invalidKif({ code: "invalid_kif", message: "x", ply: 6 })).toEqual({
+      reason: "unreadable",
+      ply: 6,
+    });
+  });
 });

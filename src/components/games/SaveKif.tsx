@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { fetch } from "void/client";
-import { apiErrorCode, apiErrorMessage, errorCodeOf } from "../../api/error-message";
+import { apiErrorBody, apiErrorMessage } from "../../api/error-message";
 import {
   REASON_LABEL,
   SIDE_LABEL,
@@ -8,6 +8,7 @@ import {
   TIME_CONTROL_LABEL,
   formatJstDateTime,
 } from "../../games/labels";
+import { invalidKifMessage, readSaveFailure, type SaveFailure } from "../../games/save-failure";
 import type { GameSummary, SideQuestion } from "../../games/types";
 import { button, iconButton, notice, primaryButton, secondaryButton } from "../ui";
 import { CloseIcon } from "./bits";
@@ -22,8 +23,7 @@ type Status =
   | { kind: "empty" }
   | { kind: "clip-error"; failure: ClipFailure }
   | { kind: "request-error"; message: string }
-  | { kind: "invalid-kif" }
-  | { kind: "duplicate"; gameId: string }
+  | SaveFailure
   | { kind: "saved"; game: GameSummary; askSide: SideQuestion | null };
 
 class ClipReadError extends Error {
@@ -127,23 +127,12 @@ export type SaveKif = ReturnType<typeof useSaveKif>;
 
 /** 保存できなかったときの状態。読めない棋譜と保存済みの対局は、帯の形を変えて出す */
 function failedStatus(e: unknown): Status {
-  const code = apiErrorCode(e);
-  if (code === "invalid_kif") return { kind: "invalid-kif" };
-  if (code === "duplicate") {
-    const gameId = duplicateGameId(e);
-    if (gameId) return { kind: "duplicate", gameId };
-  }
+  const failure = readSaveFailure(apiErrorBody(e));
+  if (failure) return failure;
   return {
     kind: "request-error",
     message: apiErrorMessage(e, SAVE_ERROR_TEXT, "保存できませんでした。"),
   };
-}
-
-/** 409 duplicate の本文の gameId（保存済みの対局） */
-function duplicateGameId(e: unknown): string | null {
-  const data = e instanceof Error && "data" in e ? e.data : null;
-  if (errorCodeOf(data) !== "duplicate" || typeof data !== "object" || data === null) return null;
-  return "gameId" in data && typeof data.gameId === "string" ? data.gameId : null;
 }
 
 function ClipboardIcon() {
@@ -310,9 +299,12 @@ export function SaveResult({ save }: { save: SaveKif }) {
           title="棋譜を読めませんでした"
           onClose={save.dismiss}
           message={
-            <p className="text-[0.9rem]">
-              KIF 形式の棋譜を、途中で切れないようにすべてコピーしてください。
-            </p>
+            <>
+              <p className="text-[0.9rem] font-bold">{invalidKifMessage(status.detail)}</p>
+              <p className="mt-1 text-[0.86rem] text-ink-soft">
+                KIF 形式の棋譜を、途中で切れないようにすべてコピーしてください。
+              </p>
+            </>
           }
         />
       );
@@ -324,7 +316,7 @@ export function SaveResult({ save }: { save: SaveKif }) {
           role="status"
           title="この対局は保存済みです"
           onClose={save.dismiss}
-          message={<p className="text-[0.9rem]">同じ対局を前に保存しています。</p>}
+          message={<GameLine game={status.game} />}
         />
       );
       break;
