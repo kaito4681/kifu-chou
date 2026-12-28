@@ -18,30 +18,41 @@ export function Landing({
 }) {
   return (
     <div className="pb-4">
-      {(loginError || loggedOut) && (
-        <div className="container-page max-w-205 pt-6">
-          {loginError ? (
-            <p
-              role="alert"
-              className={`px-4 py-3 text-center font-extrabold text-primary-ink ${notice.error}`}
-            >
-              {loginError}
-            </p>
-          ) : (
-            <p
-              role="status"
-              className={`px-4 py-3 text-center font-extrabold text-ink-soft ${notice.info}`}
-            >
-              ログアウトしました。
-            </p>
-          )}
-        </div>
-      )}
-      <Hero />
+      <Hero banner={<LandingNotice loginError={loginError} loggedOut={loggedOut} />} />
       <Features />
       <Steps />
       <Notes />
       <Closing />
+    </div>
+  );
+}
+
+/** ログインに失敗したときと、ログアウトしたときのお知らせ */
+function LandingNotice({
+  loginError,
+  loggedOut,
+}: {
+  loginError: string | null;
+  loggedOut: boolean;
+}) {
+  if (!loginError && !loggedOut) return null;
+  return (
+    <div className="container-page max-w-205 pt-6">
+      {loginError ? (
+        <p
+          role="alert"
+          className={`px-4 py-3 text-center font-extrabold text-primary-ink ${notice.error}`}
+        >
+          {loginError}
+        </p>
+      ) : (
+        <p
+          role="status"
+          className={`px-4 py-3 text-center font-extrabold text-ink-soft ${notice.info}`}
+        >
+          ログアウトしました。
+        </p>
+      )}
     </div>
   );
 }
@@ -51,6 +62,18 @@ function LoginButton() {
     <button type="button" className={primaryButton} onClick={() => void signInWithGoogle()}>
       Google でログイン
     </button>
+  );
+}
+
+/** ログインと使い方への案内。ヒーローと最後の呼びかけで同じものを出す */
+function CtaButtons({ className }: { className: string }) {
+  return (
+    <div className={`flex flex-wrap items-center justify-center gap-3 ${className}`}>
+      <LoginButton />
+      <Link href="/usage" className={button("secondary")}>
+        使い方を見る
+      </Link>
+    </div>
   );
 }
 
@@ -71,12 +94,14 @@ function JumpingIcon({ size }: { size: number }) {
   );
 }
 
-function Hero() {
+function Hero({ banner }: { banner: ReactNode }) {
   return (
     <section
       aria-labelledby="hero-title"
       className="bg-[radial-gradient(ellipse_at_70%_0%,var(--color-tint),transparent_70%)]"
     >
+      {/* お知らせもヒーローの背景の上に置き、背景が途中で切れないようにする */}
+      {banner}
       <div className="container-page grid items-center gap-8 pt-10 pb-12 md:grid-cols-[1.15fr_1fr] md:pt-16 md:pb-20">
         <div className="grid justify-items-center gap-4 text-center md:justify-items-start md:text-left">
           <div className="pt-6 md:hidden">
@@ -93,12 +118,7 @@ function Hero() {
           <p className="max-w-[30em] [word-break:auto-phrase] text-ink-soft">
             棋譜帳は、将棋ウォーズの棋譜を保存して、一覧で探し、盤で見返すためのアプリです。どこで悪くなったかも、ブラウザの中で解析できます。
           </p>
-          <div className="mt-2 flex flex-wrap items-center justify-center gap-3 md:justify-start">
-            <LoginButton />
-            <Link href="/usage" className={button("secondary")}>
-              使い方を見る
-            </Link>
-          </div>
+          <CtaButtons className="mt-2 md:justify-start" />
           <p className="text-[0.85rem] text-ink-soft">
             無料です。保存した棋譜は、ほかの利用者には見えません。
           </p>
@@ -274,10 +294,7 @@ function Steps() {
               >
                 {i + 1}
               </span>
-              <h3 className="mt-3 text-[1.05rem] font-black">
-                <span className="sr-only">{i + 1}. </span>
-                {s.title}
-              </h3>
+              <h3 className="mt-3 text-[1.05rem] font-black">{s.title}</h3>
               <p className="mt-1 text-[0.92rem] [word-break:auto-phrase] text-ink-soft">{s.body}</p>
             </li>
           ))}
@@ -345,12 +362,7 @@ function Closing() {
         <p className="[word-break:auto-phrase] text-ink-soft">
           ログインしたら、棋譜をコピーして保存してみてください。
         </p>
-        <div className="mt-1 flex flex-wrap items-center justify-center gap-3">
-          <LoginButton />
-          <Link href="/usage" className={button("secondary")}>
-            使い方を見る
-          </Link>
-        </div>
+        <CtaButtons className="mt-1" />
       </div>
     </section>
   );
