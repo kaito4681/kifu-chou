@@ -195,9 +195,9 @@ function GameFilters({
     void router.visit(listHref(next), { replace: true, preserveScroll: true });
   };
 
-  // 相手の名前は Enter か「探す」で反映するので、ほかの条件を変えるときは URL の値のままにする
+  // 相手の名前（Enter か「探す」で反映）と打っている途中の日付は、ほかの条件を変えるときは URL の値のままにする
   const set = <K extends keyof GameFilter>(key: K, value: GameFilter[K]) =>
-    apply({ ...draft, opponent: filter.opponent, [key]: value });
+    apply({ ...draft, opponent: filter.opponent, from: filter.from, to: filter.to, [key]: value });
 
   // 年をキーボードで打つと「0020-12-01」のような途中の値でも change が来るので、
   // 日付として使える値になってから一覧を読み直す（それまでは入力欄の値だけ変える）
