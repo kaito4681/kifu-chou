@@ -35,7 +35,7 @@ iPhone のショートカット（[`shortcut.md`](./shortcut.md)）や手元の�
 - 形は `kc_` のあとに 32 バイトの乱数を base64url で並べたもの（全部で 46 文字）
 - トークンで呼んだときは、`Origin` を確かめない。Cookie を使わないので CSRF の心配がない。Cookie で呼んだときは今までどおり確かめる
 - `/api/tokens`（トークンの一覧・作成・取り消し）は Cookie でだけ呼べる。トークンでトークンを扱えないようにする
-- `lastUsedAt`（最後に使った日時）は、D1 の書き込みを減らすため 1 時間に 1 回までしか書き換えない
+- `lastUsedAt`（最後に使った日時）は、D1 の書き込みを減らすため 1 時間に 1 回までしか書き換えない。ただし `POST /api/games` で数えた 1 回は、そのたびに書き換える
 
 権限（scope）ごとに呼べる API。決まりは `src/tokens/scopes.ts` の `SCOPE_ROUTES` だけにあり、API を足すときはそこに 1 行足す。
 
