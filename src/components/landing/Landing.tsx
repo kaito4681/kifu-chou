@@ -285,7 +285,8 @@ function Steps() {
         <SectionHeading id="steps-title" kicker="はじめかた">
           3 ステップで始められます
         </SectionHeading>
-        <ol className="mt-8 grid gap-4 md:mt-10 md:grid-cols-3">
+        {/* list-style: none だと Safari の VoiceOver がリストとして読まないので、役割を明示する */}
+        <ol role="list" className="mt-8 grid gap-4 md:mt-10 md:grid-cols-3">
           {STEPS.map((s, i) => (
             <li key={s.title} className="card px-5 py-5">
               <span
