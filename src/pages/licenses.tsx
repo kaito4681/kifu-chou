@@ -119,7 +119,7 @@ export default function LicensesPage() {
         </p>
         <ul className="grid list-disc gap-1 pl-5">
           <li>
-            ライセンス全文: <A href={`${repoTree.replace("/tree/", "/blob/")}/LICENSE`}>LICENSE</A>
+            ライセンス全文: <A href={`${REPO}/blob/main/LICENSE`}>LICENSE</A>
           </li>
         </ul>
       </Section>

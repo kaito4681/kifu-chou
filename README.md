@@ -60,6 +60,7 @@ bun run build
 | [docs/database.md](./docs/database.md)                                 | データベースの設計                       |
 | [docs/shortcut.md](./docs/shortcut.md)                                 | iPhone のショートカット                  |
 | [docs/analysis.md](./docs/analysis.md)                                 | ブラウザでの解析、エンジンのビルドと更新 |
+| [docs/security.md](./docs/security.md)                                 | セキュリティのヘッダーと CSP             |
 
 ## ライセンス
 
