@@ -146,7 +146,7 @@ nix develop -c bun run dev
 ## CI
 
 - `.github/actions/engine-wasm` がエンジンをビルドして `public/engine/` に置き、スモークテストを動かす
-- `deploy.yml`・`preview.yml` では、ビルドを `engine` ジョブで行い、`public/engine/` を artifact にしてデプロイのジョブに渡す。`engine` ジョブには environment も Secrets もない。ビルドは submodule や emsdk のイメージのコードを動かすので、Cloudflare のトークンを持つジョブでは動かさない。デプロイのジョブは artifact を置くだけで、エンジンの JS も動かさない
+- `deploy.yml`・`preview.yml` では、ビルドを `engine-build` ジョブで行い、`public/engine/` を artifact にしてデプロイのジョブに渡す。`engine-build` ジョブには environment も Secrets もない。ビルドは submodule や emsdk のイメージのコードを動かすので、Cloudflare のトークンを持つジョブでは動かさない。デプロイのジョブは artifact を置くだけで、エンジンの JS も動かさない
 - emsdk のイメージは Dockerfile でタグと digest（複数プラットフォームの index のもの）の両方で固定する。Dependabot は両方をいっしょに上げる
 - ビルドの結果は actions/cache に置く。キーは `build.sh --hash`（submodule のコミット・Dockerfile・パッチ・スクリプト・eval.json のハッシュ）。どれかが変われば作り直す
 - `engine.yml` は Dependabot を含むすべての PR でビルドとスモークテストを動かす（Dependabot の PR にはシークレットがないので、プレビューへのデプロイは動かない）
