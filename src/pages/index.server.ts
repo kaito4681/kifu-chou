@@ -2,10 +2,11 @@ import { HTTPException } from "hono/http-exception";
 import { defineHandler, defineHead, type InferProps } from "void";
 import { loginErrorMessage } from "../auth/login-error";
 import { sanitizeNextPath } from "../auth/next-path";
+import { listGames, PAGE_SIZE } from "../games/store";
 
 export type Props = InferProps<typeof loader>;
 
-export const loader = defineHandler((c) => {
+export const loader = defineHandler(async (c) => {
   const user = c.get("shared").auth.user;
   const next = sanitizeNextPath(c.req.query("next"));
   if (user && next) {
@@ -14,10 +15,25 @@ export const loader = defineHandler((c) => {
       throw new HTTPException(302, { res: c.redirect(target, 302) });
     }
   }
+  if (!user) {
+    return {
+      user,
+      loginError: loginErrorMessage(c.req.query("error")),
+      loggedOut: c.req.query("logged_out") !== undefined,
+      list: null,
+    };
+  }
+  // 最初のページは API を通さずに読む。続きはブラウザが GET /api/games で読む
+  const page = await listGames(user.id, { after: null, limit: PAGE_SIZE });
   return {
     user,
-    loginError: user ? null : loginErrorMessage(c.req.query("error")),
-    loggedOut: !user && c.req.query("logged_out") !== undefined,
+    loginError: null,
+    loggedOut: false,
+    list: {
+      ...page,
+      /** 日付の見出しで今年かどうかを見るための今の時刻 */
+      now: Date.now(),
+    },
   };
 });
 

@@ -59,7 +59,7 @@ const SAVE_ERROR_TEXT: Readonly<Record<string, string>> = {
   game_limit: "保存できる対局は 1 人 10,000 局までです。",
 };
 
-export function useSaveKif() {
+export function useSaveKif({ onSaved }: { onSaved?: () => Promise<void> } = {}) {
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   const [pasteOpen, setPasteOpen] = useState(false);
   // 古い読み取りや保存の結果で、新しい結果を上書きしないための番号
@@ -75,6 +75,7 @@ export function useSaveKif() {
       const saved = await fetch("/api/games", { method: "POST", body: { kif: text } });
       if (id !== run.current) return;
       setStatus({ kind: "saved", game: saved.game, askSide: saved.askSide });
+      await onSaved?.();
     } catch (e) {
       if (id !== run.current) return;
       setStatus(failedStatus(e));

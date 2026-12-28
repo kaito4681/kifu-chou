@@ -140,7 +140,7 @@
             "description": "前のページの nextCursor。読めなければ 400",
             "schema": {
               "type": "string",
-              "pattern": "^\\d{1,15}_[\\w-]{1,64}$"
+              "pattern": "^-?\\d{1,15}_[\\w-]{1,64}$"
             }
           }
         ],
