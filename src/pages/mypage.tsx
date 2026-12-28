@@ -120,7 +120,6 @@ function AddNameForm({ names }: { names: Names }) {
           name="name"
           value={form.value}
           onChange={(e) => form.setValue(e.target.value)}
-          maxLength={MAX_PLAYER_NAME_LENGTH}
           autoComplete="off"
           placeholder="例: shogi_taro"
           aria-invalid={form.error ? true : undefined}
@@ -255,7 +254,6 @@ function RenameForm({
             onKeyDown={(e) => {
               if (e.key === "Escape") onDone();
             }}
-            maxLength={MAX_PLAYER_NAME_LENGTH}
             autoComplete="off"
             // 変更を押したらすぐ書き直せるようにする
             autoFocus
