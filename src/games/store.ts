@@ -8,7 +8,7 @@ import { game } from "@schema";
 import { and, count, db, desc, eq, sql, type SQL } from "void/db";
 import { decodeCursor, encodeCursor } from "./cursor";
 import { cursorCondition, filterConditions, RESULT_CONDITION } from "./query";
-import type { GameFilter, GameListPage, GameStats, GameSummary, MySide } from "./types";
+import type { GameDetail, GameFilter, GameListPage, GameStats, GameSummary, MySide } from "./types";
 import type { GameMeta } from "../shogi/types";
 
 /** 1 人が保存できる対局の数の上限。1 局 10KB として 100MB ほど */
@@ -85,6 +85,14 @@ export async function listGames(
 export async function getGameSummary(userId: string, gameId: string): Promise<GameSummary | null> {
   const [row] = await db
     .select(summaryColumns)
+    .from(game)
+    .where(and(eq(game.id, gameId), eq(game.userId, userId)));
+  return row ?? null;
+}
+
+export async function getGameDetail(userId: string, gameId: string): Promise<GameDetail | null> {
+  const [row] = await db
+    .select({ ...summaryColumns, kif: game.kif })
     .from(game)
     .where(and(eq(game.id, gameId), eq(game.userId, userId)));
   return row ?? null;

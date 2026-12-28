@@ -12,6 +12,9 @@ export type GameSummary = Omit<GameMeta, "parserVersion"> & {
   mySideManual: boolean;
 };
 
+/** 詳細ページで使う対局の情報。KIF はブラウザで読む。 */
+export type GameDetail = GameSummary & { kif: string };
+
 /** どちらが自分かを聞くときの情報。 */
 export type SideQuestion = {
   /** 「この名前を保存する」を出すか。両方の名前が登録済みなら保存しても意味がないので出さない */

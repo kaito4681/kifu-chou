@@ -72,6 +72,16 @@ function normalize(text: string): string {
     .replace(/^([ \u3000]*\d+[ \u3000]+)時間切れ(?=\s|$)/gm, "$1切れ負け");
 }
 
+const TIMEOUT_LINE = /^[ \u3000]*\d+[ \u3000]+時間切れ(?=\s|$)/m;
+
+/**
+ * 時間切れの終局を、元の KIF でどう書いていたか。
+ * normalize が `時間切れ` を `切れ負け` に直して読むので、表示のときに元の語に戻すのに使う。
+ */
+export function timeoutWord(kif: string): "時間切れ" | "切れ負け" {
+  return TIMEOUT_LINE.test(kif) ? "時間切れ" : "切れ負け";
+}
+
 /** 指し手として書かれたのに tsshogi が読めず特殊な手にした行か。 */
 function looksLikeMove(move: SpecialMove): boolean {
   return move.type === "any" && /^[▲△]?(?:[１-９1-9][一二三四五六七八九]|同)/.test(move.name);
