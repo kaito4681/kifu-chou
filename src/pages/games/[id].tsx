@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { fetch } from "void/client";
 import { BackLink } from "../../components/BackLink";
+import { DeleteGame } from "../../components/game/DeleteGame";
 import { GameReplay } from "../../components/game/GameReplay";
 import { GameSummary } from "../../components/game/GameSummary";
 import { SidePrompt, sideErrorMessage } from "../../components/games/SidePrompt";
@@ -63,6 +64,7 @@ export default function GameDetailPage(props: Props) {
       )}
       {/* 対局を移ったときに手数や反転を持ち越さないよう、id ごとに作り直す */}
       <GameReplay key={game.id} game={game} />
+      <DeleteGame key={`delete-${game.id}`} gameId={game.id} />
     </div>
   );
 }

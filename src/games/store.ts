@@ -150,3 +150,12 @@ export async function insertGame(
     .returning(summaryColumns);
   return row ?? null;
 }
+
+/** 対局を消す。なければ false。 */
+export async function deleteGame(userId: string, gameId: string): Promise<boolean> {
+  const rows = await db
+    .delete(game)
+    .where(and(eq(game.id, gameId), eq(game.userId, userId)))
+    .returning({ id: game.id });
+  return rows.length > 0;
+}
