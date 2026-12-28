@@ -1,0 +1,108 @@
+import { playerName } from "@schema";
+import { db, sql } from "void/db";
+import { describe, expect, it } from "vitest";
+import { FORMAT_A_KIF, FORMAT_B_KIF, makeKif } from "../shogi/test-fixtures";
+import { useTestDb } from "../test/d1";
+import { saveKif } from "./save";
+import { getGameSummary, MAX_GAMES_PER_USER } from "./store";
+
+// FORMAT_A_KIF は 先手：ひよこ名人、後手：こねこ師範
+const USER = "user-1";
+const OTHER = "user-2";
+
+describe("saveKif", () => {
+  const t = useTestDb([USER, OTHER]);
+
+  async function addNames(userId: string, names: string[]) {
+    await t.run(() => db.insert(playerName).values(names.map((name) => ({ userId, name }))));
+  }
+
+  it("saves a game and decides my side from a registered name", async () => {
+    await addNames(USER, ["こねこ師範"]);
+    const outcome = await t.run(() => saveKif(USER, FORMAT_A_KIF));
+    expect(outcome.kind).toBe("saved");
+    if (outcome.kind !== "saved") return;
+    expect(outcome.askSide).toBeNull();
+    expect(outcome.game.mySide).toBe("gote");
+    expect(outcome.game).not.toHaveProperty("kif");
+    expect((await t.run(() => getGameSummary(USER, outcome.game.id)))?.senteName).toBe(
+      "ひよこ名人",
+    );
+  });
+
+  it("reports a game that is already saved", async () => {
+    const first = await t.run(() => saveKif(USER, FORMAT_A_KIF));
+    const second = await t.run(() => saveKif(USER, FORMAT_A_KIF));
+    expect(second.kind).toBe("duplicate");
+    if (first.kind === "saved" && second.kind === "duplicate") {
+      expect(second.game.id).toBe(first.game.id);
+    }
+  });
+
+  it("reports one save and one duplicate when the same game is saved twice at once", async () => {
+    const outcomes = await Promise.all([
+      t.run(() => saveKif(USER, FORMAT_A_KIF)),
+      t.run(() => saveKif(USER, FORMAT_A_KIF)),
+    ]);
+    expect(outcomes.map((o) => o.kind).sort()).toEqual(["duplicate", "saved"]);
+  });
+
+  it("lets another user save the same game separately", async () => {
+    const mine = await t.run(() => saveKif(USER, FORMAT_A_KIF));
+    const theirs = await t.run(() => saveKif(OTHER, FORMAT_A_KIF));
+    expect(theirs.kind).toBe("saved");
+    if (mine.kind === "saved" && theirs.kind === "saved") {
+      expect(theirs.game.id).not.toBe(mine.game.id);
+    }
+  });
+
+  it("rejects a broken record", async () => {
+    const outcome = await t.run(() => saveKif(USER, "これは棋譜ではない"));
+    expect(outcome).toEqual({ kind: "error", reason: "invalid_kif" });
+  });
+
+  it("rejects a record over the size limit", async () => {
+    const outcome = await t.run(() => saveKif(USER, makeKif({ moves: 3000, terminal: "投了" })));
+    expect(outcome).toEqual({ kind: "error", reason: "invalid_kif" });
+  });
+
+  it("saves with no side and asks when no name matches", async () => {
+    await addNames(USER, ["someone"]);
+    const outcome = await t.run(() => saveKif(USER, FORMAT_A_KIF));
+    expect(outcome.kind === "saved" && outcome.game.mySide).toBeNull();
+    expect(outcome.kind === "saved" && outcome.askSide).toEqual({ canRemember: true });
+  });
+
+  it("does not offer to remember names when both are already registered", async () => {
+    await addNames(USER, ["ひよこ名人", "こねこ師範"]);
+    const outcome = await t.run(() => saveKif(USER, FORMAT_A_KIF));
+    expect(outcome.kind === "saved" && outcome.askSide).toEqual({ canRemember: false });
+  });
+
+  it("does not use another user's names", async () => {
+    await addNames(OTHER, ["ひよこ名人"]);
+    const outcome = await t.run(() => saveKif(USER, FORMAT_A_KIF));
+    expect(outcome.kind === "saved" && outcome.game.mySide).toBeNull();
+  });
+
+  it("stops saving at the per-user limit but still reports saved games", async () => {
+    const saved = await t.run(() => saveKif(USER, FORMAT_A_KIF));
+    // 上限まで行を足す。中身は使わないので最小限の値で埋める
+    await t.run(async () => {
+      await db.run(sql`
+          WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ${MAX_GAMES_PER_USER - 1})
+          INSERT INTO game (id, userId, source, startedAt, timeControl, handicap, senteName, goteName,
+            resultReason, moveCount, movesHash, parserVersion, createdAt, kif)
+          SELECT 'filler-' || i, ${USER}, 'other', i, 'other', '平手', 'a', 'b', 'unknown', 0, 'h', 1, 0, ''
+          FROM n`);
+    });
+    expect(await t.run(() => saveKif(USER, FORMAT_B_KIF))).toMatchObject({
+      kind: "error",
+      reason: "game_limit",
+    });
+    const again = await t.run(() => saveKif(USER, FORMAT_A_KIF));
+    expect(again.kind).toBe("duplicate");
+    expect(saved.kind).toBe("saved");
+    expect(await t.run(() => saveKif(OTHER, FORMAT_B_KIF))).toMatchObject({ kind: "saved" });
+  }, 30_000);
+});

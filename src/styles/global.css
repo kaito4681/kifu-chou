@@ -65,7 +65,7 @@
   }
 
   a:hover {
-    color: var(--color-primary);
+    color: var(--color-primary-ink);
   }
 
   :focus-visible {
@@ -92,4 +92,22 @@
   border-radius: var(--radius-card);
   background-color: var(--color-surface);
   box-shadow: var(--shadow-card);
+}
+
+/* ページの見出し（一覧・マイページ） */
+@utility page-title {
+  font-size: clamp(1.3rem, 1rem + 1.5vw, 1.8rem);
+  font-weight: 700;
+}
+
+/* スマホで画面の下に貼り付ける帯（保存ボタン・再生の操作）。親の左右の余白（--gutter）まで広げる */
+@utility sticky-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  margin-inline: calc(var(--gutter) * -1);
+  border-top: 1px solid var(--color-line);
+  background-color: color-mix(in srgb, var(--color-bg) 92%, transparent);
+  padding: 0.6rem var(--gutter) calc(0.6rem + env(safe-area-inset-bottom, 0px));
+  backdrop-filter: blur(10px);
 }
