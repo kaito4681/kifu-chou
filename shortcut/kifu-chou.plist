@@ -702,6 +702,8 @@
 			<string>is.workflow.actions.notification</string>
 			<key>WFWorkflowActionParameters</key>
 			<dict>
+				<key>UUID</key>
+				<string>BED0021C-CC75-4662-87C0-9C7B46F5202B</string>
 				<key>WFNotificationActionBody</key>
 				<string>クリップボードに棋譜がありません。将棋ウォーズの棋譜解析でコピーしてください</string>
 				<key>WFNotificationActionTitle</key>
@@ -1428,6 +1430,8 @@
 			<string>is.workflow.actions.notification</string>
 			<key>WFWorkflowActionParameters</key>
 			<dict>
+				<key>UUID</key>
+				<string>6F905216-1AB5-4121-B546-F5B91E615C5D</string>
 				<key>WFNotificationActionBody</key>
 				<dict>
 					<key>Value</key>
