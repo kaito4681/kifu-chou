@@ -18,7 +18,11 @@ export function Landing({
 }) {
   return (
     <div className="pb-4">
-      <Hero banner={<LandingNotice loginError={loginError} loggedOut={loggedOut} />} />
+      {/* お知らせはどの region にも入れず、背景だけをヒーローと共有して途中で切れないようにする */}
+      <div className="bg-[radial-gradient(ellipse_at_70%_0%,var(--color-tint),transparent_70%)]">
+        <LandingNotice loginError={loginError} loggedOut={loggedOut} />
+        <Hero />
+      </div>
       <Features />
       <Steps />
       <Notes />
@@ -94,14 +98,9 @@ function JumpingIcon({ size }: { size: number }) {
   );
 }
 
-function Hero({ banner }: { banner: ReactNode }) {
+function Hero() {
   return (
-    <section
-      aria-labelledby="hero-title"
-      className="bg-[radial-gradient(ellipse_at_70%_0%,var(--color-tint),transparent_70%)]"
-    >
-      {/* お知らせもヒーローの背景の上に置き、背景が途中で切れないようにする */}
-      {banner}
+    <section aria-labelledby="hero-title">
       <div className="container-page grid items-center gap-8 pt-10 pb-12 md:grid-cols-[1.15fr_1fr] md:pt-16 md:pb-20">
         <div className="grid justify-items-center gap-4 text-center md:justify-items-start md:text-left">
           <div className="pt-6 md:hidden">
