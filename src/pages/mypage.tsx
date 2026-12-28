@@ -158,7 +158,15 @@ function NameRow({ id, name, names }: { id: string; name: string; names: Names }
         <span className="min-w-0 flex-1 font-extrabold break-all">{name}</span>
         {mode === "view" ? (
           <div className="flex gap-2">
-            <button type="button" className={ghostButton} onClick={() => setMode("edit")}>
+            <button
+              type="button"
+              className={ghostButton}
+              onClick={() => {
+                // 前に削除で失敗したときのエラーを残さない
+                setError(null);
+                setMode("edit");
+              }}
+            >
               変更
             </button>
             <button
