@@ -29,7 +29,7 @@ export default function UsagePage() {
       <h1 className="mt-2 page-title">使い方</h1>
 
       {!auth.user && (
-        <div className="mt-4 rounded-xl bg-tint px-4 py-3 text-[0.9rem] [word-break:auto-phrase]">
+        <div className="mt-4 card px-4 py-4 text-[0.9rem] [word-break:auto-phrase] md:px-6">
           <p>棋譜帳を使うには、Google でログインしてください。</p>
           <p className="mt-2">
             <button
