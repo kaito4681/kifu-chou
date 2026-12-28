@@ -12,6 +12,7 @@ erDiagram
     user ||--o{ session : "ログイン中の端末"
     user ||--o{ player_name : "自分の対局での名前"
     user ||--o{ game : "保存した対局"
+    user ||--o{ api_token : "API トークン"
 
     user {
         text id PK "アプリ内で使うのはこれだけ"
@@ -70,6 +71,19 @@ erDiagram
         integer createdAt
         text kif "原本。一覧では読まない"
     }
+    api_token {
+        text id PK
+        text userId FK
+        text name "例: iPhone のショートカット"
+        text tokenHash UK "トークンの SHA-256。トークンそのものは持たない"
+        text scopes "空白区切り。games:write / analysis"
+        integer createdAt
+        integer lastUsedAt "NULL 可。1 時間に 1 回まで書く"
+        integer limitWindowStart "10 分の区切りの始まり"
+        integer limitWindowCount
+        integer limitDayStart "日本時間の今日の始まり"
+        integer limitDayCount
+    }
 ```
 
 `verification`（ログイン途中の一時データ）は省略。外部キーはすべて `ON DELETE CASCADE`。
@@ -111,6 +125,15 @@ Better Auth が管理する。スキーマは Void が生成するので変え�
 | `kif`                    | KIF の原本                                                  |
 
 自分から見た勝ち負けは列に持たず、`winner` と `mySide` から求める。
+
+### `api_token`
+
+iPhone のショートカットや手元のツールが、Cookie の代わりに使うトークン（docs/api.md の「API トークン」）。
+
+- 1 人 5 個まで。トークンそのものは作ったときに 1 回だけ返し、ここには SHA-256 だけを入れる。認証では `tokenHash` で探す
+- `scopes` は許す操作。どの API を呼べるかは `src/tokens/scopes.ts` で決める
+- `lastUsedAt` は書き込みを減らすため、1 時間に 1 回までしか書き換えない
+- `limit*` は送る回数の制限（10 分に 10 回、1 日に 100 回）。別の表を作らず、この行で数える。1 回の UPDATE で数えると同時に上限を確かめる
 
 ## 設計の理由
 
