@@ -40,8 +40,8 @@ updates:
       prefix: chore
 
   # JavaScript dependencies (package.json / bun.lock).
-  # Minor and patch updates are grouped into one PR and merged automatically when CI passes
-  # (see .github/workflows/dependabot-merge.yml). Major updates get their own PRs.
+  # Minor and patch updates are grouped into one PR; major updates get their own PRs.
+  # Every PR is merged automatically when CI passes (see .github/workflows/dependabot-merge.yml).
   - package-ecosystem: bun
     directory: /
     schedule:
