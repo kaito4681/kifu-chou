@@ -228,6 +228,18 @@ describe("limitWrites", () => {
     expect(res.status).toBe(201);
   });
 
+  it("does not count oversized chunked bodies as saves", async () => {
+    const { hono } = app();
+    for (let i = 0; i < WEB_SAVES_PER_WINDOW; i++) {
+      const res = await t.run(async () =>
+        hono.request(chunked("/api/games", kifBody(SAVE_GAME_BODY_BYTES))),
+      );
+      expect(res.status).toBe(413);
+    }
+    const res = await t.run(async () => hono.request(chunked("/api/games", kifBody(10))));
+    expect(res.status).toBe(201);
+  });
+
   it("leaves requests with an API token to the token's own count", async () => {
     const { hono, seen } = app({ token: true });
     for (let i = 0; i < WEB_SAVES_PER_WINDOW + 5; i++) {

@@ -42,8 +42,13 @@ export function consumeWebSave(userId: string, now: number): Promise<RateLimitRe
  * Cookie で呼んだ POST /api/games の回数を数え、上限なら 429 の答えを返す。数えて通すなら null。
  * トークンで呼んだときは、01.shared.ts がトークンの回数として数え終えている。
  */
+/** Cookie で呼んだ POST /api/games（画面からの保存）か */
+function isWebSave(c: Context<CloudEnv>): boolean {
+  return c.req.method === "POST" && c.req.path === "/api/games" && !c.get("tokenRequest");
+}
+
 async function limitWebSaves(c: Context<CloudEnv>): Promise<Response | null> {
-  if (c.req.method !== "POST" || c.req.path !== "/api/games" || c.get("tokenRequest")) return null;
+  if (!isWebSave(c)) return null;
   const user = c.get("shared").auth.user;
   if (!user) return null;
   const limit = await consumeWebSave(user.id, Date.now());
@@ -63,6 +68,9 @@ export async function limitWrites(c: Context<CloudEnv>, next: Next): Promise<Res
   if (maxSize === null) return next();
   const limitBody = bodyLimit({ maxSize, onError: (c) => apiError(c, 413, "too_large") });
   return limitBody(c, async () => {
+    // Content-Length がない（chunked）ときは、bodyLimit は読んでいる途中で上限を知る。
+    // 数える前に本文を読み切り、大きすぎて 413 になる分を数えないようにする（読んだ本文は Hono が覚えていて、あとの json() が使う）
+    if (isWebSave(c) && c.req.header("content-length") === undefined) await c.req.arrayBuffer();
     const rejected = await limitWebSaves(c);
     if (rejected) {
       c.res = rejected;
