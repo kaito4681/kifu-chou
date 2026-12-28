@@ -1,3 +1,4 @@
+import { Link } from "@void/react";
 import { AppIcon } from "./AppIcon";
 
 function currentYear(): string {
@@ -16,6 +17,14 @@ export function Footer() {
             棋譜帳
           </span>
           <p className="mt-2">棋譜管理アプリ</p>
+          <nav aria-label="フッター" className="mt-1">
+            <Link
+              href="/usage"
+              className="-ml-1 inline-flex min-h-11 items-center px-1 font-extrabold text-ink-soft"
+            >
+              使い方
+            </Link>
+          </nav>
         </div>
         <div className="grid gap-0.5 text-[0.78rem] md:text-right">
           <p>

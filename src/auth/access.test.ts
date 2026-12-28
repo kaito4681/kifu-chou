@@ -4,9 +4,10 @@ import { describe, expect, it } from "vitest";
 import { decideAccess, isPublicPath } from "./access";
 
 describe("decideAccess", () => {
-  it("allows the top page, health check and auth endpoints without login", () => {
+  it("allows the top page, usage page, health check and auth endpoints without login", () => {
     for (const path of [
       "/",
+      "/usage",
       "/api/health",
       "/logout",
       "/api/auth/sign-in/social",
@@ -20,6 +21,13 @@ describe("decideAccess", () => {
     for (const path of ["/__void/ping", "/assets/index-abc123.js", "/favicon.ico"]) {
       expect(decideAccess({ path, search: "", loggedIn: false })).toEqual({ type: "allow" });
     }
+  });
+
+  it("keeps the shortcut setup page behind login", () => {
+    expect(decideAccess({ path: "/shortcut", search: "", loggedIn: false })).toEqual({
+      type: "redirect",
+      location: "/?next=%2Fshortcut",
+    });
   });
 
   it("redirects signed-out page requests to the top page with next", () => {
@@ -53,6 +61,8 @@ describe("decideAccess", () => {
       "/assetsx/a.js",
       "/__voidx/a",
       "/index.html",
+      "/usagex",
+      "/usage/x",
     ]) {
       expect(decideAccess({ path, search: "", loggedIn: false }).type).not.toBe("allow");
     }

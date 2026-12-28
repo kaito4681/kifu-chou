@@ -53,6 +53,11 @@ export default function ShortcutPage({ hasShortcutToken }: Props) {
           」を動かすと、棋譜帳に保存できます。背面タップに割り当てておくと、iPhone の背中を 3
           回たたくだけで送れます。
         </p>
+        <p>
+          <Link href="/usage" className="font-extrabold">
+            棋譜帳の使い方
+          </Link>
+        </p>
       </div>
 
       <div className="mt-4 rounded-xl bg-tint px-4 py-3 text-[0.9rem] [word-break:auto-phrase]">

@@ -1,9 +1,10 @@
+import { Link } from "@void/react";
 import { signInWithGoogle } from "../auth/client";
 import { AppIcon } from "../components/AppIcon";
 import { GameSearch } from "../components/games/GameFilters";
 import { GameList, ListStats, useGameList, type GameListData } from "../components/games/GameList";
 import { PasteDialog, SaveButton, SaveResult, useSaveKif } from "../components/games/SaveKif";
-import { notice, primaryButton } from "../components/ui";
+import { linkButton, notice, primaryButton } from "../components/ui";
 import { activeFilterCount } from "../games/filters";
 import type { Props } from "./index.server";
 
@@ -59,6 +60,9 @@ function Landing({ loginError, loggedOut }: { loginError: string | null; loggedO
         >
           Google でログイン
         </button>
+        <Link href="/usage" className={linkButton}>
+          使い方を見る
+        </Link>
       </div>
     </section>
   );
