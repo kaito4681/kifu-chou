@@ -14,3 +14,5 @@ dist/
 *.tsbuildinfo
 # void.config.ts のコメントを参照
 void.lock.json
+# tools/engine-wasm/build.sh の出力（CI でビルドする。docs/analysis.md）
+/public/engine/
