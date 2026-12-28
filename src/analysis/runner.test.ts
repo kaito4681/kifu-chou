@@ -16,11 +16,7 @@ class FakeEngine implements SearchEngine {
   calls: Call[] = [];
   stopsEarly = true;
   stops = 0;
-  search(
-    position: string,
-    movetimeMs: number,
-    onInfo?: (info: UsiInfo) => void,
-  ) {
+  search(position: string, movetimeMs: number, onInfo?: (info: UsiInfo) => void) {
     return new Promise<SearchResult>((resolve, reject) => {
       this.calls.push({ position, movetimeMs, onInfo, resolve, reject });
     });
@@ -58,9 +54,7 @@ const game = {
   moves: [null, "7g7f", "3c3d"],
 };
 
-function setup(
-  options: Partial<ConstructorParameters<typeof AnalysisRunner>[2]> = {},
-) {
+function setup(options: Partial<ConstructorParameters<typeof AnalysisRunner>[2]> = {}) {
   const engine = new FakeEngine();
   const snapshots: RunnerSnapshot[] = [];
   const runner = new AnalysisRunner(engine, game, {
@@ -82,9 +76,7 @@ describe("toPositionEval", () => {
       cp: 120,
       mate: null,
     });
-    expect(
-      toPositionEval({ ...result, score: { cp: null, mate: 3 } }, "gote").score,
-    ).toEqual({
+    expect(toPositionEval({ ...result, score: { cp: null, mate: 3 } }, "gote").score).toEqual({
       cp: null,
       mate: -3,
     });
@@ -345,11 +337,7 @@ describe("AnalysisRunner", () => {
     expect(engine.calls).toHaveLength(0);
     expect(last()?.passRunning).toBe(false);
     expect(last()?.verifying).toBeNull();
-    expect(last()?.deep.map((e) => e?.score?.cp ?? null)).toEqual([
-      0,
-      -20,
-      null,
-    ]);
+    expect(last()?.deep.map((e) => e?.score?.cp ?? null)).toEqual([0, -20, null]);
     expect(progress.mock.calls.at(-1)?.[0].complete).toBe(true);
   });
 
@@ -378,9 +366,7 @@ describe("AnalysisRunner", () => {
       bestmove: "7g7f",
     };
     expect(toPositionEval(result, "sente").pv).toEqual(["7g7f"]);
-    expect(
-      toPositionEval({ ...result, bestmove: "resign" }, "sente").pv,
-    ).toEqual([]);
+    expect(toPositionEval({ ...result, bestmove: "resign" }, "sente").pv).toEqual([]);
   });
 
   it("stops and reports errors from the engine", async () => {

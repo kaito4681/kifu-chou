@@ -107,17 +107,13 @@ export type RunnerOptions = {
 
 /** エンジンの結果（手番の側から見た値）を、先手から見た値の PositionEval にする */
 export function toPositionEval(
-  result:
-    | (Pick<SearchResult, "score" | "pv" | "depth"> & { bestmove?: string })
-    | UsiInfo,
+  result: (Pick<SearchResult, "score" | "pv" | "depth"> & { bestmove?: string }) | UsiInfo,
   sideToMove: Side,
 ): PositionEval {
   // 読み筋が出なかったときは、bestmove を最善手として残す（最善手と指した手を比べるのに使う）
   const bestmove = "bestmove" in result ? result.bestmove : undefined;
   const pv =
-    result.pv.length === 0 && bestmove && USI_MOVE_PATTERN.test(bestmove)
-      ? [bestmove]
-      : result.pv;
+    result.pv.length === 0 && bestmove && USI_MOVE_PATTERN.test(bestmove) ? [bestmove] : result.pv;
   return {
     score: result.score && toSentePov(result.score, sideToMove),
     pv,
@@ -153,10 +149,7 @@ export class AnalysisRunner {
     this.opts = opts;
     const n = game.positions.length;
     this.evals = Array.from({ length: n }, (_, i) => opts.initial?.[i] ?? null);
-    this.deep = Array.from(
-      { length: n },
-      (_, i) => opts.initialDeep?.[i] ?? null,
-    );
+    this.deep = Array.from({ length: n }, (_, i) => opts.initialDeep?.[i] ?? null);
     void this.loop();
   }
 
@@ -229,10 +222,7 @@ export class AnalysisRunner {
         : running?.kind === "position"
           ? targetKey(running.target)
           : null;
-    if (
-      runningKey !== null &&
-      (next === null || runningKey !== targetKey(next))
-    ) {
+    if (runningKey !== null && (next === null || runningKey !== targetKey(next))) {
       // stop が効かないエンジンでは時間まで読んだ結果が返るので、捨てずに使う
       if (this.engine.stopsEarly) this.stopped = running;
       this.engine.stop();
@@ -303,8 +293,7 @@ export class AnalysisRunner {
   }
 
   private progress() {
-    const complete =
-      !this.evals.includes(null) && this.plan().pending.length === 0;
+    const complete = !this.evals.includes(null) && this.plan().pending.length === 0;
     this.opts.onProgress?.({
       evals: [...this.evals],
       deep: [...this.deep],
@@ -351,14 +340,12 @@ export class AnalysisRunner {
     const value = toPositionEval(result, side);
     if (this.takeStopped(job)) {
       // 今の局面には出すが、保存も悪手の確かめにも使わない（またその局面に来たら読み直す）
-      if (this.isTarget(key))
-        this.current = { key, ply, eval: value, final: false };
+      if (this.isTarget(key)) this.current = { key, ply, eval: value, final: false };
       this.emit();
       return;
     }
     this.deep[ply] = value;
-    if (this.isTarget(key))
-      this.current = { key, ply, eval: value, final: true };
+    if (this.isTarget(key)) this.current = { key, ply, eval: value, final: true };
     this.progress();
     this.emit();
   }
@@ -396,8 +383,7 @@ export class AnalysisRunner {
     const value = toPositionEval(result, target.side);
     if (this.takeStopped(job)) {
       // 途中で切り上げた浅い結果なので覚えない（またその局面に来たら読み直す）
-      if (this.isTarget(key))
-        this.current = { key, ply: null, eval: value, final: false };
+      if (this.isTarget(key)) this.current = { key, ply: null, eval: value, final: false };
       this.emit();
       return;
     }
@@ -406,8 +392,7 @@ export class AnalysisRunner {
       const oldest = this.positions.keys().next().value;
       if (oldest !== undefined) this.positions.delete(oldest);
     }
-    if (this.isTarget(key))
-      this.current = { key, ply: null, eval: value, final: true };
+    if (this.isTarget(key)) this.current = { key, ply: null, eval: value, final: true };
     this.emit();
   }
 }
