@@ -7,6 +7,9 @@ name: Deploy
 on:
   push:
     branches: [main]
+  # Started by dependabot-merge.yml after it merges a Dependabot PR: a merge made with
+  # GITHUB_TOKEN does not trigger the push event above.
+  workflow_dispatch:
 
 permissions:
   contents: read

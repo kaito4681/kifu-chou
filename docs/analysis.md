@@ -159,7 +159,13 @@ nix develop -c bun run dev
 - `docker`: `tools/engine-wasm/Dockerfile` の `emscripten/emsdk` を新しい版に上げる PR
 
 どちらも `engine.yml` がエンジンを作り直してスモークテストを動かす。パッチが当たらない・ビルドできない・評価関数を読めないときは落ちるので、パッチを直すか PR を閉じる。
-マージすると engineId が変わるので、保存してあった結果は使われず、次の「解析する」で読み直す。
+
+マージは `.github/workflows/dependabot-merge.yml` が 6 時間ごとに行う（main の必須チェック `format`・`lint`・`typecheck`・`test`・`app-build`・`engine` がすべて通った PR だけ）。
+
+- `bun`（package.json）・`github-actions`・`docker`（emsdk）: マイナー・パッチの更新は、チェックが通ればマージする。メジャーの更新は人がマージする
+- `gitsubmodule`（やねうら王）: PR が開いてから 7 日（`GRACE_DAYS`）たってからマージする。やねうら王のコードは利用者のブラウザでアプリと同じオリジンで動くので、そのあいだに上流の差分を読み、気になれば PR を閉じる
+- GITHUB_TOKEN でマージすると main への push で workflow が動かないので、マージしたあとに `deploy.yml` を手動実行の形（workflow_dispatch）で動かす
+  マージすると engineId が変わるので、保存してあった結果は使われず、次の「解析する」で読み直す。
 
 上流の Makefile は emsdk 3.1.43 を前提にしている。新しい emsdk の PR が落ちたら、急がずに閉じてよい。
 
