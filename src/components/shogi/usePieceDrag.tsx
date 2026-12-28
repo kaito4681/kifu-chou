@@ -98,8 +98,10 @@ export function usePieceDrag<S>({
             end();
           },
           onPointerCancel: end,
+          // 指を離す前に捕まえが外れたら（つかんだ駒が消えたときなど）、落とさずにやめる。
+          // 指を離したときは onPointerUp で先に片付けるので、ここでは何もしない
           onLostPointerCapture: (e: ReactPointerEvent<HTMLElement>) => {
-            if (pending.current?.pointerId === e.pointerId && !pending.current.dragging) end();
+            if (pending.current?.pointerId === e.pointerId) end();
           },
         }
       : {};

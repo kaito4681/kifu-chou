@@ -10,7 +10,7 @@ import {
 import type { HandPieceType } from "../../shogi/play";
 import { colorOf, pieceLabel, sideOf } from "../../shogi/replay";
 import type { Side } from "../../shogi/types";
-import { dropValue, type PieceLook } from "../shogi/types";
+import { dropValue, isUpsideDown, type PieceLook } from "../shogi/types";
 import { button } from "../ui";
 import { handPieceName, type DragSource, type EditorState } from "./useGameBoard";
 
@@ -43,11 +43,14 @@ export type EditorActions = {
  */
 export function BoardEditor({
   editor,
+  flipped,
   actions,
   drag,
   consumeClick,
 }: {
   editor: EditorState;
+  /** 盤を反転しているか（駒箱の駒の向きを盤にそろえる） */
+  flipped: boolean;
   actions: EditorActions;
   drag: (source: DragSource, look: PieceLook, enabled: boolean) => object;
   consumeClick: () => boolean;
@@ -184,11 +187,8 @@ export function BoardEditor({
               selected.piece === piece &&
               selected.side === editor.placeSide;
             const source: DragSource = { kind: "box", piece, side: editor.placeSide };
-            const dragProps = drag(
-              source,
-              { label, promoted: false, upsideDown: editor.placeSide === "gote" },
-              count > 0,
-            );
+            const upsideDown = isUpsideDown(editor.placeSide, flipped);
+            const dragProps = drag(source, { label, promoted: false, upsideDown }, count > 0);
             return (
               <button
                 key={piece}
@@ -205,7 +205,7 @@ export function BoardEditor({
                 {...dragProps}
               >
                 <span
-                  className={`pointer-events-none koma h-9 w-8 text-[18px] ${editor.placeSide === "gote" ? "rotate-180" : ""}`}
+                  className={`pointer-events-none koma h-9 w-8 text-[18px] ${upsideDown ? "rotate-180" : ""}`}
                 >
                   <span className="pt-[10%]">{label}</span>
                 </span>

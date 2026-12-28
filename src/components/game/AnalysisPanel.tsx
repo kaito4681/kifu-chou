@@ -1,7 +1,7 @@
 import type { GraphData } from "../../analysis/graph";
 import { graphSummary } from "../../analysis/graph";
 import { targetKey } from "../../analysis/runner";
-import { describeScore, formatScore, MARK_LABEL, MARK_SYMBOL } from "../../analysis/score";
+import { describeScore, formatScoreCompact, MARK_LABEL, MARK_SYMBOL } from "../../analysis/score";
 import type { AnalysisView } from "../../analysis/useAnalysis";
 import { pvTextsOnLine } from "../../shogi/pv";
 import { ChevronLeftIcon, ChevronRightIcon } from "../icons";
@@ -22,12 +22,12 @@ export type PvPlayback = {
   index: number;
 };
 
-/** 読み筋の 1 手（押すとその手まで盤で見る） */
 /** 読み筋を出す手数。これより先は省く */
 export const PV_LIMIT = 12;
 
+/** 読み筋の 1 手（押すとその手まで盤で見る）。狭い画面では余白を詰めて 1 行に多く並べる */
 const pvChip =
-  "inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-lg px-1.5 font-heading text-[0.88rem] font-extrabold tabular-nums transition pointer-coarse:min-h-11";
+  "inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-lg px-1 font-heading text-[0.88rem] font-extrabold tabular-nums transition min-[400px]:px-1.5 pointer-coarse:min-h-11";
 
 /**
  * 解析（評価値のグラフ・今の局面の最善手と読み筋）。
@@ -57,7 +57,8 @@ export function AnalysisPanel({
   graphPly: number;
   /** 分岐を見ているなら、分岐した本譜の手数（グラフに印を付ける） */
   branchPly: number | null;
-  onSelect: (ply: number) => void;
+  /** グラフで押した手数に移る。null なら動かさない（盤面の編集中） */
+  onSelect: ((ply: number) => void) | null;
   /** 読み筋を盤で見ているなら、その状態 */
   pv: PvPlayback | null;
   onOpenPv: (moves: readonly string[], index: number) => void;
@@ -72,7 +73,8 @@ export function AnalysisPanel({
   // 今の局面は、じっくり読んだ結果（途中でも）を優先し、なければ（長く読んだ結果を優先して）全体の解析の結果を見せる
   const live = key !== null && current?.key === key ? current.eval : null;
   const shown = live ?? (ply !== null ? (graph?.evals[ply] ?? evals?.[ply] ?? null) : null);
-  const score = formatScore(shown?.score);
+  // 1 行に収めるため短く書く（詰みは `☗12手詰`。くわしい書き方は title と読み上げで伝える）
+  const score = formatScoreCompact(shown?.score);
   const pvMoves = (shown?.pv ?? []).slice(0, PV_LIMIT);
   const pvTexts = position && shown ? pvTextsOnLine(position.line, position.origin, pvMoves) : [];
   const pvTruncated = (shown?.pv.length ?? 0) > PV_LIMIT;
@@ -191,9 +193,12 @@ export function AnalysisPanel({
                     <span aria-hidden="true">▶</span> 読み筋を見る
                   </button>
                 </div>
-                {/* 読み筋の長さで下が動かないよう、12 手（4 行）が収まる高さを取っておく。スクロールはさせない */}
+                {/*
+                  読み筋の長さで下が動かないよう、12 手（4 行）が収まる高さに決めておく。
+                  手が長くて 5 行目にはみ出しても高さは変えず、スクロールもさせずに隠す
+                */}
                 <ol
-                  className="relative flex min-h-[9.5rem] flex-wrap content-start items-center gap-x-0.5 gap-y-0.5 text-ink pointer-coarse:min-h-[11.5rem]"
+                  className="relative flex h-[9.5rem] flex-wrap content-start items-center gap-x-0.5 gap-y-0.5 overflow-hidden text-ink pointer-coarse:h-[11.5rem]"
                   aria-labelledby="pv-label"
                 >
                   {pvTexts.length === 0 ? (

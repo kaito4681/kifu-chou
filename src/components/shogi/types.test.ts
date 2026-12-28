@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dropValue, parseDropTarget } from "./types";
+import { dropValue, isUpsideDown, parseDropTarget } from "./types";
 
 describe("drop targets", () => {
   it("round-trips through the data-drop attribute", () => {
@@ -18,5 +18,14 @@ describe("drop targets", () => {
     expect(parseDropTarget("square:x:5")).toBeNull();
     expect(parseDropTarget("hand:black")).toBeNull();
     expect(parseDropTarget("board")).toBeNull();
+  });
+});
+
+describe("piece orientation", () => {
+  it("draws the top side's pieces upside down and follows the board flip", () => {
+    expect(isUpsideDown("gote", false)).toBe(true);
+    expect(isUpsideDown("sente", false)).toBe(false);
+    expect(isUpsideDown("sente", true)).toBe(true);
+    expect(isUpsideDown("gote", true)).toBe(false);
   });
 });

@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  analysisSpot,
   closePv,
   discardVariation,
   goToMainPly,
   goToPvIndex,
   goToVariationIndex,
   INITIAL_VIEW,
+  isPlayableMainPly,
   openPv,
   playMove,
   resumeVariation,
@@ -192,5 +194,50 @@ describe("edited positions", () => {
   it("returns to the main line at the ply where editing started", () => {
     const v = startEditedVariation(goToMainPly(INITIAL_VIEW, main, 3), sfen, 3);
     expect(returnToMain(v)).toMatchObject({ mainPly: 3, inVariation: false });
+  });
+});
+
+describe("analysis spot", () => {
+  it("analyzes main line positions by ply", () => {
+    expect(analysisSpot(goToMainPly(INITIAL_VIEW, main, 2), main)).toEqual({
+      kind: "main",
+      ply: 2,
+    });
+  });
+
+  it("reuses the main line result for the branch point of an unedited variation", () => {
+    const branched = play(goToMainPly(INITIAL_VIEW, main, 2), "6g6f");
+    expect(analysisSpot(goToVariationIndex(branched, 0), main)).toEqual({ kind: "main", ply: 2 });
+    expect(analysisSpot(branched, main)).toEqual({
+      kind: "line",
+      line: { rootSfen: START, moves: ["7g7f", "3c3d", "6g6f"] },
+      n: 3,
+    });
+  });
+
+  it("analyzes the starting position of an edited variation as a line", () => {
+    const v = startEditedVariation(
+      goToMainPly(INITIAL_VIEW, main, 3),
+      "4k4/9/9/9/9/9/9/9/4K4 b G 1",
+      3,
+    );
+    expect(analysisSpot(v, main)).toMatchObject({ kind: "line", n: 0 });
+    const noKing = startEditedVariation(INITIAL_VIEW, "4k4/9/9/9/9/9/9/9/9 b G 1", 0);
+    expect(analysisSpot(noKing, main)).toEqual({ kind: "unavailable", reason: "no-kings" });
+  });
+
+  it("does not analyze the position after an illegal final move", () => {
+    // 反則で終わった対局（最後の手は指せない手）
+    const fouled = { rootSfen: START, moves: ["7g7f", "3c3d", "7f7d"] };
+    expect(isPlayableMainPly(fouled, 2)).toBe(true);
+    expect(isPlayableMainPly(fouled, 3)).toBe(false);
+    expect(analysisSpot(goToMainPly(INITIAL_VIEW, fouled, 3), fouled)).toEqual({
+      kind: "unavailable",
+      reason: "illegal",
+    });
+    expect(analysisSpot(goToMainPly(INITIAL_VIEW, fouled, 2), fouled)).toEqual({
+      kind: "main",
+      ply: 2,
+    });
   });
 });

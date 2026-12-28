@@ -6,12 +6,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { PieceType, Position, promotedPieceType, Square, standardPieceName } from "tsshogi";
 import type { CurrentTarget } from "../../analysis/runner";
 import {
+  analysisSpot,
   closePv,
   discardVariation,
   goToMainPly,
   goToPvIndex,
   goToVariationIndex,
   INITIAL_VIEW,
+  isPlayableMainPly,
   openPv,
   playMove,
   resumeVariation,
@@ -160,6 +162,17 @@ export function useGameBoard({
 
   const shown = useMemo(() => (main ? shownLine(view, main) : null), [view, main]);
 
+  // 盤で指せる局面か（反則で終わった対局の、反則手のあとの局面は指せない。board-view.ts の isPlayableMainPly）
+  const playable = useMemo(
+    () =>
+      editor !== null ||
+      view.inVariation ||
+      view.pv !== null ||
+      !main ||
+      isPlayableMainPly(main, view.mainPly),
+    [editor, view.inVariation, view.pv, main, view.mainPly],
+  );
+
   // 見ている局面（tsshogi）と、表示用のデータ
   const current = useMemo((): { position: Position; frame: Frame } | null => {
     if (editor) {
@@ -195,42 +208,32 @@ export function useGameBoard({
     if (editor) {
       return { ...base, target: null, unavailable: "編集中は解析を止めています", ply: null };
     }
-    if (!view.inVariation || !view.variation) {
-      return {
-        ...base,
-        target: { kind: "ply", ply: view.mainPly },
-        unavailable: null,
-        ply: view.mainPly,
-      };
+    const spot = analysisSpot(view, main);
+    if (spot.kind === "unavailable") {
+      const unavailable =
+        spot.reason === "illegal"
+          ? "反則の手のあとの局面は解析しません"
+          : "玉が両方ともそろっていない局面は解析しません";
+      return { ...base, target: null, unavailable, ply: null };
     }
-    const v = view.variation;
-    if (v.edited) {
-      const check = validateEdit(v.rootSfen);
-      if (!check.ok || !check.analyzable) {
-        return {
-          ...base,
-          target: null,
-          unavailable: "玉が両方ともそろっていない局面は解析しません",
-          ply: null,
-        };
-      }
+    if (spot.kind === "main") {
+      return { ...base, target: { kind: "ply", ply: spot.ply }, unavailable: null, ply: spot.ply };
     }
-    const line = variationLine(v);
-    const origin = v.base.length + v.index;
-    const at = playLine(line, origin).position;
+    const { line, n } = spot;
+    const at = playLine(line, n).position;
     return {
       line,
-      origin,
+      origin: n,
       target: {
         kind: "position",
         key: sfenKey(at.sfen),
-        position: lineUsiPosition(line, origin),
+        position: lineUsiPosition(line, n),
         side: sideOf(at.color),
       },
       unavailable: null,
       ply: null,
     };
-  }, [main, shown, editor, view.inVariation, view.variation, view.mainPly]);
+  }, [main, shown, editor, view]);
 
   // 盤で指す
   const targets = useMemo(() => {
@@ -406,21 +409,23 @@ export function useGameBoard({
     return isOwnPiece(position, toMoveSource(source));
   };
 
-  const interaction: BoardInteraction | null = current
-    ? {
-        selected: editor ? editSelectionOnBoard(editor.selected) : selected,
-        targets,
-        onTap: tap,
-        onTapHandArea: editor
-          ? (side) => {
-              if (editor.selected) editMove(editor.selected, { kind: "hand", side });
-            }
-          : undefined,
-        drag: (source, look: PieceLook) => drag.handlers(source, look, canDrag(source)),
-        consumeClick: drag.consumeClick,
-        editing: editor !== null,
-      }
-    : null;
+  // 指せない局面では、盤を押しても何もしない（指せる先の印も出さない）
+  const interaction: BoardInteraction | null =
+    current && playable
+      ? {
+          selected: editor ? editSelectionOnBoard(editor.selected) : selected,
+          targets,
+          onTap: tap,
+          onTapHandArea: editor
+            ? (side) => {
+                if (editor.selected) editMove(editor.selected, { kind: "hand", side });
+              }
+            : undefined,
+          drag: (source, look: PieceLook) => drag.handlers(source, look, canDrag(source)),
+          consumeClick: drag.consumeClick,
+          editing: editor !== null,
+        }
+      : null;
 
   const promotionPrompt: PromotionPrompt | null =
     promotion && position ? promptFor(position, promotion, commit) : null;
@@ -453,7 +458,7 @@ export function useGameBoard({
 
   const editorActions = {
     start: () => {
-      if (!position) return;
+      if (!position || !playable) return;
       const sfen = position.getSFEN(1);
       setPromotion(null);
       setSelected(null);
@@ -497,7 +502,11 @@ export function useGameBoard({
       if (editor) applyEdit(setSideToMove(editor.sfen, side));
     },
     setPlaceSide: (side: Side) => {
-      if (editor) setEditor({ ...editor, placeSide: side });
+      if (!editor) return;
+      // 駒箱の駒を選んでいたら、その駒も新しい持ち主で置くようにする（見た目と置く駒をそろえる）
+      const sel = editor.selected;
+      const selected = sel?.kind === "box" ? { ...sel, side } : sel;
+      setEditor({ ...editor, placeSide: side, selected });
     },
     changeHand: (side: Side, piece: HandPieceType, delta: 1 | -1) => {
       if (editor) {
@@ -510,13 +519,16 @@ export function useGameBoard({
     togglePromotion: () => {
       if (editor?.selected?.kind !== "square") return;
       const next = togglePromotion(editor.sfen, editor.selected.square);
-      if (next) setEditor({ ...editor, sfen: next, history: [...editor.history, editor.sfen] });
-      else notify("その駒は成れません");
+      if (next) {
+        setEditor({ ...editor, sfen: next, history: [...editor.history, editor.sfen], errors: [] });
+      } else notify("その駒は成れません");
     },
     flipOwner: () => {
       if (editor?.selected?.kind !== "square") return;
       const next = flipOwner(editor.sfen, editor.selected.square);
-      if (next) setEditor({ ...editor, sfen: next, history: [...editor.history, editor.sfen] });
+      if (next) {
+        setEditor({ ...editor, sfen: next, history: [...editor.history, editor.sfen], errors: [] });
+      }
     },
     toBox: () => {
       if (editor?.selected && editor.selected.kind !== "box") {
@@ -537,6 +549,8 @@ export function useGameBoard({
     shown,
     frame: current?.frame ?? null,
     position,
+    /** 盤で指したり編集を始めたりできる局面か（反則手のあとの局面は false） */
+    playable,
     interaction,
     promotionPrompt,
     shake,

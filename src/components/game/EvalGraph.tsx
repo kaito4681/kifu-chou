@@ -31,7 +31,7 @@ function areaPath(values: readonly (number | null)[]): string {
 
 /**
  * 評価値のグラフ（先手から見た値、±3000 で切る。詰みは端に描く）。悪手・疑問手には点を打つ。
- * 押した・なぞった位置の手数に移る。キーボードでは再生のボタンやスライダーで動かす。
+ * 押した・なぞった位置の手数に移る（onSelect がなければ動かさない）。キーボードでは再生のボタンやスライダーで動かす。
  */
 export function EvalGraph({
   data,
@@ -49,7 +49,8 @@ export function EvalGraph({
   ply: number;
   /** 分岐を見ているなら、分岐した手数（印を付ける） */
   branchPly?: number | null;
-  onSelect: (ply: number) => void;
+  /** 押した手数に移る。null なら押しても動かさない（盤面の編集中） */
+  onSelect: ((ply: number) => void) | null;
 }) {
   const ref = useRef<SVGSVGElement>(null);
   const id = useId();
@@ -60,7 +61,7 @@ export function EvalGraph({
 
   const select = (clientX: number) => {
     const rect = ref.current?.getBoundingClientRect();
-    if (!rect || rect.width === 0) return;
+    if (!onSelect || !rect || rect.width === 0) return;
     const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
     onSelect(Math.round(ratio * total));
   };
@@ -77,9 +78,10 @@ export function EvalGraph({
         viewBox={`0 0 ${width} ${HEIGHT}`}
         preserveAspectRatio="none"
         role="img"
-        aria-label={`${summary}${branchPly !== null ? `。${branchPly}手目から分岐しています` : ""}。グラフを押すと、その手数の局面に移ります`}
-        className="block h-28 w-full cursor-pointer touch-pan-y rounded-xl border-[1.5px] border-line-strong bg-surface sm:h-32"
+        aria-label={`${summary}${branchPly !== null ? `。${branchPly}手目から分岐しています` : ""}${onSelect ? "。グラフを押すと、その手数の局面に移ります" : ""}`}
+        className={`block h-28 w-full touch-pan-y ${onSelect ? "cursor-pointer" : ""} rounded-xl border-[1.5px] border-line-strong bg-surface sm:h-32`}
         onPointerDown={(e) => {
+          if (!onSelect) return;
           dragging.current = true;
           // 枠の外までなぞっても追えるようにする（捕まえられないときは押した位置だけで動かす）
           try {

@@ -206,6 +206,8 @@ export function GameReplay({
   const canBack = replay !== null && !editor && position.index > 0;
   const canForward = replay !== null && !editor && position.index < position.last;
   const returnLabel = view.pv && inVariation ? "分岐に戻る" : "本譜に戻る";
+  // 編集中は ← → と同じく手数を変えない（キャンセルしたら編集を始めた局面に戻るように）
+  const selectPly = editor ? null : nav.goToMainPly;
 
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-7">
@@ -359,7 +361,7 @@ export function GameReplay({
                 type="button"
                 className={ctrl}
                 onClick={board.editorActions.start}
-                disabled={!replay}
+                disabled={!replay || !board.playable}
                 aria-label="盤面を編集"
                 title="盤面を編集"
               >
@@ -372,6 +374,7 @@ export function GameReplay({
         {editor ? (
           <BoardEditor
             editor={editor}
+            flipped={flipped}
             actions={board.editorActions}
             drag={board.drag.handlers}
             consumeClick={board.drag.consumeClick}
@@ -439,7 +442,7 @@ export function GameReplay({
           position={board.analysis}
           graphPly={inVariation && variation ? variation.branchPly : ply}
           branchPly={variation && inVariation && !variation.edited ? variation.branchPly : null}
-          onSelect={nav.goToMainPly}
+          onSelect={selectPly}
           pv={view.pv ? { texts: board.pvTexts, index: view.pv.index } : null}
           onOpenPv={nav.openPv}
           onPvIndex={nav.goToPvIndex}
@@ -459,7 +462,7 @@ export function GameReplay({
               ply={0}
               text="開始局面"
               current={mode === "game" && ply === 0}
-              onSelect={nav.goToMainPly}
+              onSelect={selectPly}
             />
             {replay?.moves.map((m) => (
               <MoveRow
@@ -471,15 +474,16 @@ export function GameReplay({
                 shaded={m.side === "gote"}
                 mark={graph?.marks[m.ply] ?? null}
                 branch={variation !== null && !variation.edited && variation.branchPly === m.ply}
-                onSelect={nav.goToMainPly}
+                onSelect={selectPly}
               />
             ))}
             {replay?.ending && (
               <li>
                 <button
                   type="button"
-                  className={`${moveRow} hover:bg-tint`}
-                  onClick={() => nav.goToMainPly(total)}
+                  className={`${moveRow} enabled:hover:bg-tint disabled:cursor-default`}
+                  disabled={!selectPly}
+                  onClick={() => selectPly?.(total)}
                 >
                   <span className="text-right text-[0.78rem] text-ink-soft">{total + 1}</span>
                   <span className="text-[0.95rem] font-extrabold text-primary-ink">
@@ -545,20 +549,22 @@ function MoveRow({
   mark?: MoveMark | null;
   /** 覚えている分岐が、この手のあとから分かれているか */
   branch?: boolean;
-  onSelect: (ply: number) => void;
+  /** 押した手数に移る。null なら押せない（盤面の編集中） */
+  onSelect: ((ply: number) => void) | null;
 }) {
   return (
     <li data-ply={ply}>
       <button
         type="button"
         aria-current={current ? "step" : undefined}
-        onClick={() => onSelect(ply)}
-        className={`${moveRow} ${
+        disabled={!onSelect}
+        onClick={() => onSelect?.(ply)}
+        className={`${moveRow} disabled:cursor-default ${
           current
             ? "bg-primary text-on-primary"
             : shaded
-              ? "bg-tint/50 hover:bg-tint"
-              : "hover:bg-tint"
+              ? "bg-tint/50 enabled:hover:bg-tint"
+              : "enabled:hover:bg-tint"
         }`}
       >
         <span className={`text-right text-[0.78rem] ${current ? "opacity-85" : "text-ink-soft"}`}>

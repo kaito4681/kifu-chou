@@ -47,6 +47,15 @@ export function formatScore(score: Score | null | undefined): string | null {
   return score.cp > 0 ? `+${score.cp}` : String(score.cp);
 }
 
+/**
+ * 狭い欄向けの短い書き方。詰みは `☗12手詰`（☗ は先手勝ち、☖ は後手勝ち）、それ以外は formatScore と同じ。
+ * 点数がなければ null
+ */
+export function formatScoreCompact(score: Score | null | undefined): string | null {
+  if (!score || score.mate === null) return formatScore(score);
+  return `${score.mate > 0 ? "☗" : "☖"}${Math.abs(score.mate)}手詰`;
+}
+
 /** 読み上げ向けの書き方（`先手が123点よい`、`互角`）。点数がなければ null */
 export function describeScore(score: Score | null | undefined): string | null {
   if (!score) return null;

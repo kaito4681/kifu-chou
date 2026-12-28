@@ -11,7 +11,7 @@ import {
 } from "../../shogi/replay";
 import type { Side } from "../../shogi/types";
 import { MeTag } from "../games/bits";
-import { dropValue, type BoardSource, type PieceLook } from "./types";
+import { dropValue, topSide, type BoardSource, type PieceLook } from "./types";
 
 export type BoardPlayer = { name: string; rank: string | null; isMe: boolean };
 
@@ -111,7 +111,7 @@ export function ShogiBoard({
   tone = "game",
 }: Props) {
   const bottom: Side = flipped ? "gote" : "sente";
-  const top: Side = flipped ? "sente" : "gote";
+  const top: Side = topSide(flipped);
   // 180 度回すと、マスの並びも座標の並びもちょうど逆になる
   const order = flipped ? [...SQUARES.keys()].reverse() : [...SQUARES.keys()];
   const files = flipped ? FILE_DIGITS : [...FILE_DIGITS].reverse();

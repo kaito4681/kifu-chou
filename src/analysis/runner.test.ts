@@ -315,6 +315,24 @@ describe("AnalysisRunner", () => {
     expect(last()?.current?.eval?.score).toEqual({ cp: 30, mate: null });
   });
 
+  it("remembers a variation search that ran to time because the engine cannot stop early", async () => {
+    const { engine, runner, last } = setup();
+    engine.stopsEarly = false;
+    const a = {
+      kind: "position" as const,
+      key: "a",
+      position: "position startpos",
+      side: "sente" as const,
+    };
+    runner.setCurrent(a);
+    await flush();
+    runner.setCurrent(1);
+    runner.setCurrent(a);
+    await engine.finish(10);
+    expect(last()?.current).toMatchObject({ key: "position:a", final: true });
+    expect(engine.calls).toHaveLength(0);
+  });
+
   it("re-searches the positions around candidate marks for longer before finishing", async () => {
     const progress = vi.fn();
     const { engine, runner, last } = setup({ onProgress: progress });

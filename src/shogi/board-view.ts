@@ -6,6 +6,7 @@
  *   本譜に戻っても消さない（別の分岐を始めたときに置き換える）
  * - 読み筋: エンジンの読み筋を、本譜か分岐の今の局面から 1 手ずつ見る。閉じると元の局面に戻る
  */
+import { validateEdit } from "./editor";
 import { commonPrefixLength, isPrefix, playLine, type Line } from "./line";
 import { isLegalUsi } from "./play";
 
@@ -222,4 +223,41 @@ export function startEditedVariation(view: BoardView, sfen: string, branchPly: n
     inVariation: true,
     pv: null,
   };
+}
+
+/**
+ * 本譜の ply 手目までを決まりどおりに指せるか。
+ * 反則で終わった対局は最後の手が反則手のことがあり（kif.ts はそれを読み込む）、その手のあとの局面は
+ * 決まりどおりには作れない。そこでは盤で指すこと・編集・解析をしない（表示は本譜の再生のまま）。
+ */
+export function isPlayableMainPly(main: Line, ply: number): boolean {
+  return playLine(main, ply).played.length === ply;
+}
+
+/**
+ * 今の局面の解析で読む局面。
+ * - main: 本譜の ply 手目の局面（結果は全体の解析と共有する）
+ * - line: 分岐・編集した局面（line の n 手目まで指した局面）
+ * - unavailable: 読まない（illegal は反則手のあとの局面、no-kings は玉がそろっていない編集した局面）
+ */
+export type AnalysisSpot =
+  | { kind: "main"; ply: number }
+  | { kind: "line"; line: Line; n: number }
+  | { kind: "unavailable"; reason: "illegal" | "no-kings" };
+
+/** 見ている局面（読み筋を見ているときは、読んだ局面）のうち、解析で読む局面 */
+export function analysisSpot(view: BoardView, main: Line): AnalysisSpot {
+  const v = view.inVariation ? view.variation : null;
+  if (!v) {
+    return isPlayableMainPly(main, view.mainPly)
+      ? { kind: "main", ply: view.mainPly }
+      : { kind: "unavailable", reason: "illegal" };
+  }
+  // 本譜から分けた分岐の手前の局面は本譜の局面と同じなので、本譜の結果を使う
+  if (!v.edited && v.index === 0) return { kind: "main", ply: v.branchPly };
+  if (v.edited) {
+    const check = validateEdit(v.rootSfen);
+    if (!check.ok || !check.analyzable) return { kind: "unavailable", reason: "no-kings" };
+  }
+  return { kind: "line", line: variationLine(v), n: v.base.length + v.index };
 }

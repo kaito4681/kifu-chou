@@ -16,6 +16,16 @@ export type DropTarget =
 /** ドラッグ中に指に付いてくる駒の見た目 */
 export type PieceLook = { label: string; promoted: boolean; upsideDown: boolean };
 
+/** 盤の上側（相手側）に座る側。反転していなければ後手 */
+export function topSide(flipped: boolean): Side {
+  return flipped ? "sente" : "gote";
+}
+
+/** side の駒を逆さに描くか（盤の上側の駒は逆さ。盤上・持ち駒・駒箱でそろえる） */
+export function isUpsideDown(side: Side, flipped: boolean): boolean {
+  return side === topSide(flipped);
+}
+
 /** 落とし先を `data-drop` 属性の文字にする */
 export function dropValue(target: DropTarget): string {
   if (target.kind === "square") return `square:${target.square.file}:${target.square.rank}`;
