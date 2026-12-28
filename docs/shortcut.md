@@ -70,11 +70,20 @@
 
 ## 配る
 
-署名した `.shortcut` ファイルはプログラムからは作れないので、iCloud のリンクで配る。
+iCloud のリンクで配る。
 
 1. ショートカットを作る（上の「動作」のとおり）。自分のトークンはストレージにあり、共有するファイルには入らない
 2. 共有 →「iCloud リンクをコピー」
 3. `src/shortcut/config.ts` の `SHORTCUT_SHARE_URL` を新しいリンクにする。名前を変えたら `SHORTCUT_NAME` も合わせる（登録のリンクが名前で探す）
+4. 中身を `shortcut/kifu-chou.plist` に入れる（下の「ファイル」）
+
+### ファイル
+
+`shortcut/kifu-chou.plist` は、ショートカットの中身（署名していないもの）を読める XML にしたもの。変えたときの差分を Git で見るために置いている。トークンなどの秘密は入っていない。
+
+- 作り直したら、Mac で書き出したファイル（または iCloud リンクから取ったファイル）を XML にして置き換える: `plutil -convert xml1 -o shortcut/kifu-chou.plist <ファイル>`
+- このファイルから入れ直すときは、Mac で署名してから開く（iCloud にサインインした Mac でしかできない）:
+  `plutil -convert binary1 -o kifu-chou.shortcut shortcut/kifu-chou.plist` → `shortcuts sign --mode anyone --input kifu-chou.shortcut --output 棋譜帳に送る.shortcut`
 
 受け取る人の手順（`/shortcut` に載せている）:
 
