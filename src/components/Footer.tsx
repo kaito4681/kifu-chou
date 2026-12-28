@@ -16,7 +16,7 @@ export function Footer() {
             <AppIcon size={28} decorative className="shrink-0" />
             棋譜帳
           </span>
-          <p className="mt-2">棋譜管理アプリ</p>
+          <p className="mt-2">将棋ウォーズの棋譜を残すアプリ</p>
           <nav aria-label="フッター" className="mt-1">
             <Link
               href="/usage"
@@ -33,8 +33,10 @@ export function Footer() {
           </nav>
         </div>
         <div className="grid gap-0.5 text-[0.78rem] md:text-right">
-          <p>棋譜帳は非公式の個人制作物です。</p>
-          <p>「将棋ウォーズ」は HEROZ 株式会社の登録商標です。</p>
+          <p>
+            棋譜帳は個人が作った非公式のアプリで、HEROZ 株式会社・将棋ウォーズとは関係ありません。
+          </p>
+          <p>「将棋ウォーズ」は HEROZ 株式会社の商標または登録商標です。</p>
           <p>
             <small className="text-[smaller]" suppressHydrationWarning>
               © {currentYear()} 棋譜帳
