@@ -38,9 +38,27 @@ export function tokenResponseMessage(
     return body.error === "duplicate" ? `${message}${players(body)}` : message;
   }
   if (route === "POST /api/games" && status === 201) {
-    // どちらが自分か決まらなかったら、アプリで答えてもらう
-    const ask = body.askSide ? "。どちらが自分かはアプリで選んでください" : "";
+    // どちらが自分か決まらなかったら、対局のページで答えてもらう
+    const ask = body.askSide ? "。どちらが自分か登録してください" : "";
     return `保存しました${players(body)}${ask}`;
   }
   return null;
+}
+
+/**
+ * レスポンスの本文に足す、対局のページ（/games/<id>）の URL。ショートカットは、これを開くボタンを出す。
+ * 保存した（201）・保存済み（409）の POST /api/games だけ。足すものがなければ null
+ */
+export function tokenResponseGameUrl(
+  route: string | null,
+  status: number,
+  body: unknown,
+  requestUrl: string,
+): string | null {
+  if (route !== "POST /api/games" || !isRecord(body)) return null;
+  let id: unknown = null;
+  if (status === 201 && isRecord(body.game)) id = body.game.id;
+  if (status === 409 && body.error === "duplicate") id = body.gameId;
+  if (typeof id !== "string" || id === "") return null;
+  return new URL(`/games/${encodeURIComponent(id)}`, requestUrl).toString();
 }

@@ -136,7 +136,13 @@ export default function ShortcutPage({ hasShortcutToken }: Props) {
               を押す）。
             </li>
             <li>
-              <Ui>保存しました</Ui>と通知が出れば完了です。
+              <Ui>保存しました</Ui>と出れば完了です。<Ui>閉じる</Ui>で閉じ、
+              <Ui>ページを開く</Ui>で保存した対局を開けます。
+            </li>
+            <li>
+              どちらが自分か決まらなかったときは<Ui>登録する</Ui>
+              を選ぶと、対局のページが開きます。そこで答えてください（<Ui>あとで</Ui>
+              を選んでも、あとから対局のページで答えられます）。
             </li>
           </ol>
           <p className="text-ink-soft">

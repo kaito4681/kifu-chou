@@ -2,7 +2,7 @@ import { defineMiddleware } from "void";
 import { getUser } from "void/auth";
 import type { AppUser, SharedData } from "../shared";
 import { authorizeToken, usesTokenAuth } from "../tokens/auth";
-import { tokenResponseMessage } from "../tokens/messages";
+import { tokenResponseGameUrl, tokenResponseMessage } from "../tokens/messages";
 import { bearerToken } from "../tokens/token";
 
 // ログインしているユーザーを決める。`/api/*` に `Authorization: Bearer …` があればトークンだけで、
@@ -38,8 +38,9 @@ export default defineMiddleware(async (c, next) => {
   c.set("tokenRequest", { tokenId: decision.token.id, route: decision.route });
   await next();
 
-  // ショートカットが通知にそのまま出せるよう、JSON の本文に短い日本語の message を足す。
-  // message を足すのはエラーと POST /api/games の答えだけなので、ほかは本文を読まない（対局の本文は大きい）
+  // ショートカットがそのまま出せるよう、JSON の本文に短い日本語の message を足す。
+  // POST /api/games の保存した・保存済みには、対局のページの url も足す。
+  // 足すのはエラーと POST /api/games の答えだけなので、ほかは本文を読まない（対局の本文は大きい）
   if (c.res.status < 400 && decision.route !== "POST /api/games") return;
   if (!c.res.headers.get("content-type")?.includes("application/json")) return;
   const body: unknown = await c.res
@@ -47,8 +48,10 @@ export default defineMiddleware(async (c, next) => {
     .json()
     .catch(() => null);
   const message = tokenResponseMessage(decision.route, c.res.status, body);
-  if (message === null || typeof body !== "object" || body === null) return;
+  const url = tokenResponseGameUrl(decision.route, c.res.status, body, c.req.url);
+  if ((message === null && url === null) || typeof body !== "object" || body === null) return;
   const headers = new Headers(c.res.headers);
   headers.delete("content-length");
-  c.res = new Response(JSON.stringify({ ...body, message }), { status: c.res.status, headers });
+  const added = { ...(message === null ? {} : { message }), ...(url === null ? {} : { url }) };
+  c.res = new Response(JSON.stringify({ ...body, ...added }), { status: c.res.status, headers });
 });
