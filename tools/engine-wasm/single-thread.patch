@@ -41,9 +41,9 @@ index 8f506f69..5534f41d 100644
  		LDFLAGS += --pre-js wasm_pre.js
 +		# STRICT=1 empties INCOMING_MODULE_JS_API since Emscripten 3.1.46, so the glue
 +		# would ignore every Module property (even print/postRun set by wasm_pre.js).
-+		# List the ones wasm_pre.js and the callers (usi-worker.js, smoke-test.mjs) set.
++		# List the ones wasm_pre.js and the callers set (mainScriptUrlOrBlob: threaded build only).
 +		# onUsiLine needs no entry: wasm_pre.js reads it from Module itself.
-+		LDFLAGS += -s "INCOMING_MODULE_JS_API=['print','printErr','postRun','onAbort','locateFile','wasmBinary']"
++		LDFLAGS += -s "INCOMING_MODULE_JS_API=['print','printErr','postRun','onAbort','locateFile','wasmBinary','mainScriptUrlOrBlob']"
  		# LDFLAGS += --preload-file eval/nn.bin
  		LDFLAGS += -s MODULARIZE=1 -s EXPORT_NAME="$(EM_EXPORT_NAME)" -s ENVIRONMENT=web,worker,node
 -		LDFLAGS += -s PTHREAD_POOL_SIZE=32

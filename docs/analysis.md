@@ -163,7 +163,7 @@ nix develop -c bun run dev
 
 上流の Makefile は emsdk 3.1.43 を前提にしている（上流の README の版）。こちらは 7.0.5 でビルドし、パッチで次の 1 点を足して動かしている。新しい emsdk の PR が落ちたら、ChangeLog を見てパッチを直すか、急がずに閉じる。
 
-- **受け取る設定を明示する**: 上流は `-s STRICT=1` でリンクする。Emscripten 3.1.46 から STRICT は `INCOMING_MODULE_JS_API` を空にするので、`YaneuraOu({...})` に渡した設定も、`wasm_pre.js` が `Module` に置く `print`・`postRun` も読まれない（wasm をもう一度取りに行き、USI の返事も来ない）。パッチで `print`・`printErr`・`postRun`・`onAbort`・`locateFile`・`wasmBinary` を `INCOMING_MODULE_JS_API` に並べる。`usi-worker.js`・`smoke-test.mjs` で渡す設定を増やすときは、ここにも足す（`onUsiLine` は `wasm_pre.js` が `Module` から直接読むので要らない）
+- **受け取る設定を明示する**: 上流は `-s STRICT=1` でリンクする。Emscripten 3.1.46 から STRICT は `INCOMING_MODULE_JS_API` を空にするので、`YaneuraOu({...})` に渡した設定も、`wasm_pre.js` が `Module` に置く `print`・`postRun` も読まれない（wasm をもう一度取りに行き、USI の返事も来ない）。パッチで `print`・`printErr`・`postRun`・`onAbort`・`locateFile`・`wasmBinary`・`mainScriptUrlOrBlob` を `INCOMING_MODULE_JS_API` に並べる。この一覧はスレッド版にも効く（`mainScriptUrlOrBlob` はスレッド版の Worker の起動で読む。1 スレッド版では使わない）。`usi-worker.js`・`smoke-test.mjs` で渡す設定を増やすときは、ここにも足す（`onUsiLine` は `wasm_pre.js` が `Module` から直接読むので要らない）
 - 3.1.43 と比べて（同じやねうら王のコミット）: `go nodes` の結果（最善手・点数・深さ）は同じ、`go movetime 1000` の nps はほぼ同じ（±3%）。`yaneuraou.wasm` は約 1.0MB → 1.3MB（brotli で 247KB → 273KB）、`yaneuraou.js` は約 42KB → 34KB
 
 ### 評価関数（手で更新）
