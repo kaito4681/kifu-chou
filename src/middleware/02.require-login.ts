@@ -1,4 +1,5 @@
 import { defineMiddleware } from "void";
+import { apiError } from "../api/errors";
 import { decideAccess } from "../auth/access";
 
 export default defineMiddleware(async (c, next) => {
@@ -10,7 +11,7 @@ export default defineMiddleware(async (c, next) => {
     dev: import.meta.env.DEV,
   });
   if (decision.type === "unauthorized") {
-    return c.json({ error: "unauthorized" }, 401);
+    return apiError(c, 401, "unauthorized");
   }
   if (decision.type === "redirect") {
     const status = c.req.method === "GET" || c.req.method === "HEAD" ? 302 : 303;
