@@ -2,9 +2,10 @@ name: Dependabot merge
 
 # Merges Dependabot PRs whose required checks on main all pass, then starts the deploy.
 #
-#   - JavaScript dependencies (bun), GitHub Actions, the emsdk image (docker), including
-#     major updates.
+#   - JavaScript dependencies (bun) and the emsdk image (docker), including major updates.
 #   - The YaneuraOu submodule (vendor/YaneuraOu).
+# GitHub Actions updates are left for a person: they change .github/workflows/*.yml, and
+# GITHUB_TOKEN cannot merge workflow changes (it has no `workflows` permission).
 # Dependabot checks weekly and only proposes versions at least 7 days old (cooldown in
 # .github/dependabot.yml).
 #
@@ -50,8 +51,10 @@ jobs:
             case "$branch" in
               dependabot/submodules/*)
                 ;;
-              dependabot/bun/* | dependabot/npm_and_yarn/* | dependabot/github_actions/* | dependabot/docker/*)
+              dependabot/bun/* | dependabot/npm_and_yarn/* | dependabot/docker/*)
                 ;;
+              dependabot/github_actions/*)
+                echo "#$number: skip (GitHub Actions: GITHUB_TOKEN cannot merge workflow changes)"; continue ;;
               *)
                 echo "#$number: skip (unknown ecosystem $branch)"; continue ;;
             esac
@@ -59,8 +62,12 @@ jobs:
               echo "#$number: skip (required checks not all passing)"; continue
             fi
             echo "#$number: merging ($title)"
-            gh pr merge "$number" --squash
-            merged=$((merged + 1))
+            # One failed merge must not stop the PRs after it.
+            if gh pr merge "$number" --squash; then
+              merged=$((merged + 1))
+            else
+              echo "::warning::#$number: merge failed"
+            fi
           done < <(jq -c '.[]' <<<"$prs")
           echo "merged=$merged" >> "$GITHUB_ENV"
       - name: Deploy
