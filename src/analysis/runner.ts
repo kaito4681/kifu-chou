@@ -4,13 +4,17 @@
  * - 全体の解析（「解析する」）: 開始局面から順に、1 局面 PASS_MOVETIME_MS ずつ読む
  * - 今の局面の解析: 盤面の手数が変わったら、その局面を CURRENT_MOVETIME_MS 読む
  *
- * 今の局面の解析を先に行い、空いたら全体の解析を続ける（全体の途中でも、見ている局面の答えを早く出す）。
+ * - 悪手の確かめ: 全体の解析を読み終えたら、印の候補の手の前後の局面を CURRENT_MOVETIME_MS 読み直す（verify.ts）
+ *
+ * 今の局面の解析を先に行い、空いたら全体の解析・確かめを続ける（全体の途中でも、見ている局面の答えを早く出す）。
+ * 今の局面の解析と確かめは同じ時間で読むので、結果（deep）を共有する。
  * 点数はここで先手から見た値に直す。
  */
 import type { Side } from "../shogi/types";
 import type { SearchEngine } from "./engine";
 import { toSentePov, type Score } from "./score";
-import type { SearchResult, UsiInfo } from "./usi";
+import { USI_MOVE_PATTERN, type SearchResult, type UsiInfo } from "./usi";
+import { verificationPlan } from "./verify";
 
 /** 全体の解析で 1 局面に使う時間（ミリ秒） */
 export const PASS_MOVETIME_MS = 200;
@@ -35,7 +39,12 @@ export type CurrentEval = {
 export type RunnerSnapshot = {
   /** 全体の解析の結果。evals[n] は n 手指したあとの局面。まだなら null */
   evals: (PositionEval | null)[];
+  /** 長く（CURRENT_MOVETIME_MS）読んだ結果。deep[n] は n 手指したあとの局面。まだなら null */
+  deep: (PositionEval | null)[];
+  /** 全体の解析（確かめを含む）の途中か */
   passRunning: boolean;
+  /** 悪手を確かめている途中なら、確かめに要る局面の数と読み終えた数 */
+  verifying: { done: number; total: number } | null;
   /** 今の局面の解析。まだ何も読んでいなければ null */
   current: CurrentEval | null;
 };
@@ -45,6 +54,8 @@ export type RunnerGame = {
   positions: readonly string[];
   /** sides[n] は n 手指したあとの局面の手番 */
   sides: readonly Side[];
+  /** moves[n] は n 手目の指し手（USI。moves[0] は null） */
+  moves: readonly (string | null)[];
 };
 
 export type RunnerOptions = {
@@ -52,33 +63,45 @@ export type RunnerOptions = {
   currentMovetimeMs?: number;
   /** 前に保存した全体の解析の結果（あれば続きから読む） */
   initial?: readonly (PositionEval | null)[];
+  /** 前に保存した、長く読んだ結果 */
+  initialDeep?: readonly (PositionEval | null)[];
   onChange: (snapshot: RunnerSnapshot) => void;
-  /** 全体の解析で 1 局面読み終えるたびに呼ぶ（保存用） */
-  onPassProgress?: (evals: readonly (PositionEval | null)[], complete: boolean) => void;
+  /**
+   * 1 局面読み終えるたびに呼ぶ（保存用）。complete は、全体の解析と悪手の確かめをどちらも終えたか
+   */
+  onProgress?: (progress: {
+    evals: (PositionEval | null)[];
+    deep: (PositionEval | null)[];
+    complete: boolean;
+  }) => void;
   onError?: (error: unknown) => void;
 };
 
 /** エンジンの結果（手番の側から見た値）を、先手から見た値の PositionEval にする */
 export function toPositionEval(
-  result: Pick<SearchResult, "score" | "pv" | "depth"> | UsiInfo,
+  result: (Pick<SearchResult, "score" | "pv" | "depth"> & { bestmove?: string }) | UsiInfo,
   sideToMove: Side,
 ): PositionEval {
+  // 読み筋が出なかったときは、bestmove を最善手として残す（最善手と指した手を比べるのに使う）
+  const bestmove = "bestmove" in result ? result.bestmove : undefined;
+  const pv =
+    result.pv.length === 0 && bestmove && USI_MOVE_PATTERN.test(bestmove) ? [bestmove] : result.pv;
   return {
     score: result.score && toSentePov(result.score, sideToMove),
-    pv: result.pv,
+    pv,
     depth: result.depth,
   };
 }
 
-type Job = { kind: "pass" | "current"; ply: number };
+type Job = { kind: "pass" | "current" | "verify"; ply: number };
 
 export class AnalysisRunner {
   private readonly engine: SearchEngine;
   private readonly game: RunnerGame;
   private readonly opts: RunnerOptions;
   private readonly evals: (PositionEval | null)[];
-  /** 今の局面の解析の結果（手数ごと）。同じ局面に戻ったときは読み直さない */
-  private readonly currentResults = new Map<number, PositionEval>();
+  /** 長く読んだ結果（今の局面の解析と確かめ）。同じ局面に戻ったときは読み直さない */
+  private readonly deep: (PositionEval | null)[];
   private passRunning = false;
   private currentPly: number | null = null;
   private current: CurrentEval | null = null;
@@ -92,11 +115,33 @@ export class AnalysisRunner {
     this.opts = opts;
     const n = game.positions.length;
     this.evals = Array.from({ length: n }, (_, i) => opts.initial?.[i] ?? null);
+    this.deep = Array.from({ length: n }, (_, i) => opts.initialDeep?.[i] ?? null);
     void this.loop();
   }
 
   snapshot(): RunnerSnapshot {
-    return { evals: [...this.evals], passRunning: this.passRunning, current: this.current };
+    let verifying: RunnerSnapshot["verifying"] = null;
+    if (this.passRunning && !this.evals.includes(null)) {
+      const { needed, pending } = this.plan();
+      if (pending.length > 0)
+        verifying = { done: needed.length - pending.length, total: needed.length };
+    }
+    return {
+      evals: [...this.evals],
+      deep: [...this.deep],
+      passRunning: this.passRunning,
+      verifying,
+      current: this.current,
+    };
+  }
+
+  private plan() {
+    return verificationPlan({
+      pass: this.evals,
+      deep: this.deep,
+      sides: this.game.sides,
+      moves: this.game.moves,
+    });
   }
 
   /** 全体の解析を始める（読み終えた局面は飛ばす） */
@@ -121,7 +166,7 @@ export class AnalysisRunner {
     if (ply === null) {
       this.current = null;
     } else {
-      const done = this.currentResults.get(ply);
+      const done = this.deep[ply];
       this.current = done ? { ply, eval: done, final: true } : { ply, eval: null, final: false };
     }
     // 別の局面を読んでいたら早めに切り上げる（1 スレッド版では時間まで読む）
@@ -147,10 +192,12 @@ export class AnalysisRunner {
 
   private nextJob(): Job | null {
     const ply = this.currentPly;
-    if (ply !== null && !this.currentResults.has(ply)) return { kind: "current", ply };
+    if (ply !== null && !this.deep[ply]) return { kind: "current", ply };
     if (this.passRunning) {
       const next = this.evals.indexOf(null);
       if (next >= 0) return { kind: "pass", ply: next };
+      const verify = this.plan().pending[0];
+      if (verify !== undefined) return { kind: "verify", ply: verify };
       this.passRunning = false;
       this.emit();
     }
@@ -179,6 +226,11 @@ export class AnalysisRunner {
     }
   }
 
+  private progress() {
+    const complete = !this.evals.includes(null) && this.plan().pending.length === 0;
+    this.opts.onProgress?.({ evals: [...this.evals], deep: [...this.deep], complete });
+  }
+
   private async run({ kind, ply }: Job) {
     const side = this.game.sides[ply];
     const position = this.game.positions[ply];
@@ -189,11 +241,11 @@ export class AnalysisRunner {
       );
       if (this.disposed) return;
       this.evals[ply] = toPositionEval(result, side);
-      const complete = !this.evals.includes(null);
-      this.opts.onPassProgress?.([...this.evals], complete);
+      this.progress();
       this.emit();
       return;
     }
+    // 今の局面の解析と確かめ（同じ時間で読み、結果を共有する）
     const result = await this.engine.search(
       position,
       this.opts.currentMovetimeMs ?? CURRENT_MOVETIME_MS,
@@ -205,10 +257,9 @@ export class AnalysisRunner {
     );
     if (this.disposed) return;
     const value = toPositionEval(result, side);
-    this.currentResults.set(ply, value);
-    if (this.currentPly === ply) {
-      this.current = { ply, eval: value, final: true };
-      this.emit();
-    }
+    this.deep[ply] = value;
+    if (this.currentPly === ply) this.current = { ply, eval: value, final: true };
+    this.progress();
+    this.emit();
   }
 }

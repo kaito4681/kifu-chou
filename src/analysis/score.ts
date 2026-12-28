@@ -61,53 +61,73 @@ export function describeScore(score: Score | null | undefined): string | null {
 export type MoveMark = "blunder" | "dubious";
 
 export const MARK_LABEL: Record<MoveMark, string> = { blunder: "悪手", dubious: "疑問手" };
+/** 色だけに頼らないための記号（棋譜の注釈の書き方に合わせる） */
+export const MARK_SYMBOL: Record<MoveMark, string> = { blunder: "??", dubious: "?" };
 
-/** 指した側から見て、この点数以上悪くした手が悪手 */
-export const BLUNDER_LOSS = 300;
-/** 指した側から見て、この点数以上悪くした手が疑問手 */
-export const DUBIOUS_LOSS = 150;
-/** 指す前と後の点数が、どちらも同じ側にこれを超えているときは印を付けない（もう勝負がついている） */
-export const DECIDED_LIMIT = 2000;
-/** 損の計算で、詰みをこの点数とみなす */
-const MATE_AS_CP = 10000;
+/**
+ * 評価値を勝率に直すときの尺度。winRate(cp) = 1 / (1 + exp(-cp / WIN_RATE_SCALE))。
+ * 600 は将棋ソフトでよく使う値で、+600 点がおよそ勝率 73%、+1200 点がおよそ 88%。
+ */
+export const WIN_RATE_SCALE = 600;
+/** 指した側の勝率をこれ以上下げた手が悪手（0.20 = 20 ポイント。互角からおよそ -600 点） */
+export const BLUNDER_WIN_RATE_LOSS = 0.2;
+/** 指した側の勝率をこれ以上下げた手が疑問手（0.10 = 10 ポイント。互角からおよそ -300 点） */
+export const DUBIOUS_WIN_RATE_LOSS = 0.1;
 
-function asCp(score: Score): number {
-  if (score.mate !== null) return score.mate > 0 ? MATE_AS_CP : -MATE_AS_CP;
-  return score.cp;
+/**
+ * side から見た勝率（0〜1）。score は先手から見た値。詰ます側は 1、詰まされる側は 0。
+ * 大差の局面では点数が多少動いても勝率はほとんど動かないので、勝負がついた局面の揺れで印が付かない。
+ */
+export function winRate(score: Score, side: Side): number {
+  const sign = side === "sente" ? 1 : -1;
+  if (score.mate !== null) return sign * score.mate > 0 ? 1 : 0;
+  return 1 / (1 + Math.exp((-sign * score.cp) / WIN_RATE_SCALE));
 }
+
+/** 1 手の判定に使うもの。played は指した手、best は指す前の局面の最善手（どちらも USI） */
+export type MoveContext = { played?: string | null; best?: string | null };
 
 /**
  * 1 手の印。before は指す前、after は指したあとの局面の点数（どちらも先手から見た値）、mover は指した側。
- * 指した側から見て、どれだけ悪くなったか（損）で決める。点数が足りなければ null。
+ * 指した側から見て、勝率をどれだけ下げたか（損）で決める。点数が足りなければ null。
+ * 指した手が指す前の局面の最善手と同じなら、点数が揺れて下がって見えても印を付けない。
  */
 export function classifyMove(
   before: Score | null | undefined,
   after: Score | null | undefined,
   mover: Side,
+  { played, best }: MoveContext = {},
 ): MoveMark | null {
   if (!before || !after) return null;
-  const sign = mover === "sente" ? 1 : -1;
-  const b = sign * asCp(before);
-  const a = sign * asCp(after);
-  // 勝ちのまま・負けのままの手は、点数が動いても印を付けない（大差の局面の点数は揺れやすい）
-  if ((b > DECIDED_LIMIT && a > DECIDED_LIMIT) || (b < -DECIDED_LIMIT && a < -DECIDED_LIMIT)) {
-    return null;
-  }
-  const loss = b - a;
-  if (loss >= BLUNDER_LOSS) return "blunder";
-  if (loss >= DUBIOUS_LOSS) return "dubious";
+  if (played && best && played === best) return null;
+  const loss = winRate(before, mover) - winRate(after, mover);
+  if (loss >= BLUNDER_WIN_RATE_LOSS) return "blunder";
+  if (loss >= DUBIOUS_WIN_RATE_LOSS) return "dubious";
   return null;
 }
 
 /**
  * 全部の手の印。scores[n] は n 手指したあとの局面の点数（先手から見た値）、
  * sides[n] は n 手指したあとの局面の手番。marks[n] は n 手目の印（marks[0] は使わないので null）。
+ * moves[n] は n 手目の指し手、bests[n] は n 手指したあとの局面の最善手（どちらも USI。なくてもよい）。
  */
 export function classifyMoves(
   scores: readonly (Score | null | undefined)[],
   sides: readonly Side[],
+  {
+    moves,
+    bests,
+  }: {
+    moves?: readonly (string | null | undefined)[];
+    bests?: readonly (string | null | undefined)[];
+  } = {},
 ): (MoveMark | null)[] {
   return scores.map((after, n) =>
-    n === 0 ? null : classifyMove(scores[n - 1], after, sides[n - 1]),
+    n === 0
+      ? null
+      : classifyMove(scores[n - 1], after, sides[n - 1], {
+          played: moves?.[n],
+          best: bests?.[n - 1],
+        }),
   );
 }

@@ -32,9 +32,10 @@ export function AnalysisPanel({
   ply: number;
   onSelect: (ply: number) => void;
 }) {
-  const { engine, evals, current, passRunning } = view;
-  // 今の局面は、じっくり読んだ結果（途中でも）を優先し、なければ全体の解析の結果を見せる
-  const shown = (current?.ply === ply ? current.eval : null) ?? evals?.[ply] ?? null;
+  const { engine, evals, current, passRunning, verifying } = view;
+  // 今の局面は、じっくり読んだ結果（途中でも）を優先し、なければ（長く読んだ結果を優先して）全体の解析の結果を見せる
+  const shown =
+    (current?.ply === ply ? current.eval : null) ?? graph?.evals[ply] ?? evals?.[ply] ?? null;
   const score = formatScore(shown?.score);
   const pv = record && shown ? pvToText(record, ply, shown.pv) : [];
   const done = evals ? evals.filter((e) => e !== null).length : 0;
@@ -52,7 +53,7 @@ export function AnalysisPanel({
         </h2>
         {engine.status === "ready" && passRunning ? (
           <button type="button" className={button("secondary", "sm")} onClick={view.stopPass}>
-            止める（{done} / {total + 1}）
+            {verifying ? "止める" : `止める（${done} / ${total + 1}）`}
           </button>
         ) : (
           <button
@@ -125,14 +126,19 @@ export function AnalysisPanel({
             <span className="mr-1.5">読み筋</span>
             <span className="text-ink">{pv.length > 0 ? pv.join(" ") : "—"}</span>
           </p>
-          {graph && evals && (
+          {graph && (
             <EvalGraph
               data={graph}
-              summary={graphSummary(evals)}
+              summary={graphSummary(graph.evals)}
               total={total}
               ply={ply}
               onSelect={onSelect}
             />
+          )}
+          {verifying && (
+            <p aria-live="polite" className="text-[0.75rem] text-ink-soft">
+              悪手を確かめています（{verifying.done}/{verifying.total}）
+            </p>
           )}
         </>
       )}

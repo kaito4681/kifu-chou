@@ -5,9 +5,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { KifRecord } from "../shogi/kif";
 import type { Replay } from "../shogi/replay";
-import { usiPosition } from "../shogi/usi";
+import { usiMoves, usiPosition } from "../shogi/usi";
 import type { Side } from "../shogi/types";
-import { isUsable, loadCached, loadLatestForGame, saveCached, type CachedAnalysis } from "./cache";
+import {
+  CACHE_FORMAT,
+  isUsable,
+  loadCached,
+  loadLatestForGame,
+  saveCached,
+  type CachedAnalysis,
+} from "./cache";
 import type { LoadProgress, UsiEngine } from "./engine";
 import {
   AnalysisRunner,
@@ -30,13 +37,19 @@ export type AnalysisView = {
   engine: EngineState;
   /** 全体の解析の結果（evals[n] は n 手指したあとの局面）。何もなければ null */
   evals: (PositionEval | null)[] | null;
+  /** 長く読んだ結果（今の局面の解析・悪手の確かめ）。何もなければ null */
+  deep: (PositionEval | null)[] | null;
   /** 結果を出したエンジンの名前（保存してあった結果を見せているときも） */
   evalsLabel: string | null;
   passRunning: boolean;
+  /** 悪手を確かめている途中なら、その進み具合 */
+  verifying: RunnerSnapshot["verifying"];
   /** 今の局面の解析 */
   current: CurrentEval | null;
   /** sides[n] は n 手指したあとの局面の手番 */
   sides: Side[];
+  /** moves[n] は n 手目の指し手（USI。moves[0] は null） */
+  moves: (string | null)[];
   start: () => void;
   stopPass: () => void;
 };
@@ -69,7 +82,8 @@ export function useAnalysis({
     const positions = replay.frames.map((_, n) => usiPosition(record, n));
     // 手番は局面から決める（駒落ちは後手から指す）
     const sides = replay.frames.map((f) => f.toMove);
-    return { positions, sides };
+    const moves = [null, ...usiMoves(record)].slice(0, positions.length);
+    return { positions, sides, moves };
   }, [record, replay]);
 
   // 前に解析した結果があれば、エンジンを読み込まずに見せる
@@ -138,18 +152,19 @@ export function useAnalysis({
           movetimeMs: PASS_MOVETIME_MS,
         };
         const saved = await loadCached(key).catch(() => undefined);
-        const initial = isUsable(saved, { movesHash, positions: game.positions.length })
-          ? saved.evals
-          : undefined;
+        const usable = isUsable(saved, { movesHash, positions: game.positions.length });
         const runner = new AnalysisRunner(usi, game, {
-          initial,
+          initial: usable ? saved.evals : undefined,
+          initialDeep: usable ? saved.deep : undefined,
           onChange: setSnapshot,
-          onPassProgress: (evals, complete) => {
+          onProgress: ({ evals, deep, complete }) => {
             const r: CachedAnalysis = {
               ...key,
+              format: CACHE_FORMAT,
               movesHash,
               engineLabel: label,
-              evals: [...evals],
+              evals,
+              deep,
               complete,
               updatedAt: Date.now(),
             };
@@ -180,15 +195,20 @@ export function useAnalysis({
 
   const stopPass = () => runnerRef.current?.stopPass();
 
-  const fromRunner = snapshot && snapshot.evals.some((e) => e !== null);
+  const fromRunner =
+    snapshot && (snapshot.evals.some((e) => e !== null) || snapshot.deep.some((e) => e !== null));
+  const source = fromRunner ? snapshot : (cached ?? snapshot);
   return {
     engine,
-    evals: fromRunner ? snapshot.evals : (cached?.evals ?? (snapshot ? snapshot.evals : null)),
+    evals: source?.evals ?? null,
+    deep: source?.deep ?? null,
     evalsLabel:
       fromRunner && engine.status === "ready" ? engine.label : (cached?.engineLabel ?? null),
     passRunning: snapshot?.passRunning ?? false,
+    verifying: snapshot?.verifying ?? null,
     current: snapshot?.current ?? null,
     sides: game?.sides ?? [],
+    moves: game?.moves ?? [],
     start,
     stopPass,
   };

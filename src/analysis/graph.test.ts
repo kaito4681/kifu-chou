@@ -5,16 +5,28 @@ import { GRAPH_LIMIT } from "./score";
 
 const cp = (n: number): PositionEval => ({ score: { cp: n, mate: null }, pv: [], depth: 10 });
 const mate = (n: number): PositionEval => ({ score: { cp: null, mate: n }, pv: [], depth: 10 });
+const sides = ["sente", "gote", "sente", "gote"] as const;
+const moves = [null, "7g7f", "3c3d", "2g2f"];
 
 describe("graphData", () => {
   it("clamps values and keeps gaps for positions not analyzed yet", () => {
-    const data = graphData([cp(30), cp(5000), null, mate(-3)], ["sente", "gote", "sente", "gote"]);
+    const data = graphData({ pass: [cp(30), cp(5000), null, mate(-3)], deep: [], sides, moves });
     expect(data.values).toEqual([30, GRAPH_LIMIT, null, -GRAPH_LIMIT]);
   });
 
-  it("marks blunders from the mover's perspective", () => {
-    const data = graphData([cp(0), cp(-20), cp(400), cp(380)], ["sente", "gote", "sente", "gote"]);
-    expect(data.marks).toEqual([null, null, "blunder", null]);
+  it("prefers the longer search for values and marks", () => {
+    const pass = [cp(0), cp(-20), cp(700), cp(680)];
+    const data = graphData({ pass, deep: [null, cp(-30), cp(60), null], sides, moves });
+    expect(data.values).toEqual([0, -30, 60, 680]);
+    expect(data.evals[2]).toEqual(cp(60));
+    expect(data.marks).toEqual([null, null, null, null]);
+  });
+
+  it("shows only marks whose positions were both searched longer", () => {
+    const pass = [cp(0), cp(-20), cp(700), cp(680)];
+    expect(graphData({ pass, deep: [], sides, moves }).marks).toEqual([null, null, null, null]);
+    const deep = [null, cp(-20), cp(700), null];
+    expect(graphData({ pass, deep, sides, moves }).marks).toEqual([null, null, "blunder", null]);
   });
 });
 

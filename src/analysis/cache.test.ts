@@ -1,8 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { cacheKey, isUsable, pickLatest, type CachedAnalysis } from "./cache";
+import {
+  CACHE_FORMAT,
+  cacheKey,
+  isUsable,
+  KEY_PATH,
+  pickLatest,
+  type CachedAnalysis,
+} from "./cache";
 
 function record(overrides: Partial<CachedAnalysis> = {}): CachedAnalysis {
   return {
+    format: CACHE_FORMAT,
     gameId: "g1",
     engineId: "yaneuraou-abc-123",
     evalId: "tsuyouraou-11micro-20261001",
@@ -10,6 +18,7 @@ function record(overrides: Partial<CachedAnalysis> = {}): CachedAnalysis {
     movesHash: "h1",
     engineLabel: "やねうら王",
     evals: [null, null, null],
+    deep: [null, null, null],
     complete: false,
     updatedAt: 1,
     ...overrides,
@@ -19,6 +28,7 @@ function record(overrides: Partial<CachedAnalysis> = {}): CachedAnalysis {
 describe("cacheKey", () => {
   it("combines the game, engine, eval and time per position", () => {
     expect(cacheKey({ gameId: "g1", engineId: "e1", evalId: "v1", movetimeMs: 200 })).toEqual([
+      CACHE_FORMAT,
       "g1",
       "e1",
       "v1",
@@ -36,6 +46,25 @@ describe("cacheKey", () => {
       { ...base, movetimeMs: 1000 },
     ].map((k) => JSON.stringify(cacheKey(k)));
     expect(new Set(keys).size).toBe(keys.length);
+  });
+});
+
+describe("cache format", () => {
+  it("puts the format first in the key so results saved before verified marks are not reused", () => {
+    expect(CACHE_FORMAT).toBeGreaterThanOrEqual(2);
+    expect(KEY_PATH[0]).toBe("format");
+    expect(cacheKey({ gameId: "g1", engineId: "e1", evalId: "v1", movetimeMs: 200 })[0]).toBe(
+      CACHE_FORMAT,
+    );
+  });
+
+  it("rejects records of an older format or without deep results", () => {
+    const game = { movesHash: "h1", positions: 3 };
+    expect(isUsable(record({ format: 1 }), game)).toBe(false);
+    const { deep: _, ...withoutDeep } = record();
+    expect(isUsable(withoutDeep as CachedAnalysis, game)).toBe(false);
+    expect(isUsable(record({ deep: [null] }), game)).toBe(false);
+    expect(pickLatest([record({ format: 1 })], { ...game, movetimeMs: 200 })).toBeUndefined();
   });
 });
 

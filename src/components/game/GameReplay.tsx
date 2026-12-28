@@ -85,8 +85,11 @@ export function GameReplay({ game }: { game: GameDetail }) {
     replay,
     ply,
   });
-  const { evals, sides } = analysis;
-  const graph = useMemo(() => (evals ? graphData(evals, sides) : null), [evals, sides]);
+  const { evals, deep, sides, moves } = analysis;
+  const graph = useMemo(
+    () => (evals ? graphData({ pass: evals, deep: deep ?? [], sides, moves }) : null),
+    [evals, deep, sides, moves],
+  );
 
   useEffect(() => {
     // ボタンと同じく、棋譜を読み込むまで（読めなかったときも）手数を動かさない

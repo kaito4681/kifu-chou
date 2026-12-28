@@ -1,12 +1,18 @@
 /**
  * 解析結果をブラウザ（IndexedDB）に覚えておく。サーバーには送らない。
- * 対局 ID・エンジンの版・評価関数・1 局面の時間 が同じなら、同じ結果として使う。
+ * 保存の形式・対局 ID・エンジンの版・評価関数・1 局面の時間 が同じなら、同じ結果として使う。
  */
 import type { PositionEval } from "./runner";
 
 const DB_NAME = "kifu-analysis";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE = "analyses";
+
+/**
+ * 保存の形式。悪手の決め方や保存する中身を変えたら上げる（古い形式の結果は使わず、読み直す）。
+ * 1: 全体の解析だけ。2: 長く読んだ結果（deep）を足し、悪手を勝率で決めて確かめるようにした
+ */
+export const CACHE_FORMAT = 2;
 
 export type CacheKeyParts = {
   gameId: string;
@@ -16,23 +22,33 @@ export type CacheKeyParts = {
 };
 
 export type CachedAnalysis = CacheKeyParts & {
+  /** 保存の形式（CACHE_FORMAT） */
+  format: number;
   /** 指し手のハッシュ（GameMeta.movesHash）。棋譜が違えば使わない */
   movesHash: string;
   /** 表示用のエンジンの名前 */
   engineLabel: string;
   /** evals[n] は n 手指したあとの局面。まだ読んでいなければ null */
   evals: (PositionEval | null)[];
-  /** 全部の局面を読み終えたか */
+  /** 長く読んだ結果（今の局面の解析・悪手の確かめ）。deep[n] は n 手指したあとの局面 */
+  deep: (PositionEval | null)[];
+  /** 全部の局面を読み、悪手も確かめ終えたか */
   complete: boolean;
   /** 保存した日時（unix ミリ秒） */
   updatedAt: number;
 };
 
 /** IndexedDB のキー（keyPath の順に並べた配列） */
-export const KEY_PATH = ["gameId", "engineId", "evalId", "movetimeMs"] as const;
+export const KEY_PATH = ["format", "gameId", "engineId", "evalId", "movetimeMs"] as const;
 
 export function cacheKey({ gameId, engineId, evalId, movetimeMs }: CacheKeyParts) {
-  return [gameId, engineId, evalId, movetimeMs] as [string, string, string, number];
+  return [CACHE_FORMAT, gameId, engineId, evalId, movetimeMs] as [
+    number,
+    string,
+    string,
+    string,
+    number,
+  ];
 }
 
 /** 覚えておいた結果が、この棋譜に使えるか（手数と指し手が同じか） */
@@ -42,9 +58,12 @@ export function isUsable(
 ): record is CachedAnalysis {
   return (
     record !== undefined &&
+    record.format === CACHE_FORMAT &&
     record.movesHash === movesHash &&
     Array.isArray(record.evals) &&
-    record.evals.length === positions
+    record.evals.length === positions &&
+    Array.isArray(record.deep) &&
+    record.deep.length === positions
   );
 }
 
@@ -64,6 +83,8 @@ function openDb(): Promise<IDBDatabase> {
   dbPromise ??= new Promise<IDBDatabase>((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
+      // キーの形が変わったので、古い形式の結果は捨てて作り直す
+      if (req.result.objectStoreNames.contains(STORE)) req.result.deleteObjectStore(STORE);
       const store = req.result.createObjectStore(STORE, { keyPath: [...KEY_PATH] });
       store.createIndex("gameId", "gameId");
     };

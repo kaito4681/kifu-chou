@@ -1,27 +1,30 @@
 /**
  * 評価値のグラフに描くもの（点の値・悪手の印・読み上げ用の要約）。値はすべて先手から見た値。
  */
-import type { Side } from "../shogi/types";
 import type { PositionEval } from "./runner";
-import { classifyMoves, formatScore, graphValue, type MoveMark } from "./score";
+import { formatScore, graphValue, type MoveMark } from "./score";
+import { confirmedMarks, mergeEvals, type MarkInput } from "./verify";
 
 export type GraphData = {
   /** values[n] は n 手指したあとの局面の値（±GRAPH_LIMIT で切る）。まだなら null */
   values: (number | null)[];
-  /** marks[n] は n 手目の印 */
+  /** marks[n] は n 手目の印（確かめ終えたものだけ） */
   marks: (MoveMark | null)[];
+  /** evals[n] は n 手指したあとの局面の結果（長く読んだ結果を優先する） */
+  evals: (PositionEval | null)[];
 };
 
 /**
- * evals は全体の解析の結果、sides[n] は n 手指したあとの局面の手番。
- * 途中までの解析でも、読み終えた局面どうしの間だけで印を付ける。
+ * 全体の解析の結果（pass）と長く読んだ結果（deep）から作る。局面ごとに長く読んだ結果を優先する。
+ * 印は、指す前と後の局面をどちらも長く読んだ手にだけ付ける（verify.ts）。
  */
-export function graphData(
-  evals: readonly (PositionEval | null | undefined)[],
-  sides: readonly Side[],
-): GraphData {
-  const scores = evals.map((e) => e?.score ?? null);
-  return { values: scores.map((s) => graphValue(s)), marks: classifyMoves(scores, sides) };
+export function graphData(input: MarkInput): GraphData {
+  const evals = mergeEvals(input.pass, input.deep);
+  return {
+    values: evals.map((e) => graphValue(e?.score)),
+    marks: confirmedMarks(input),
+    evals,
+  };
 }
 
 /** グラフの代わりに読む要約（一番よかった手数と悪かった手数） */
