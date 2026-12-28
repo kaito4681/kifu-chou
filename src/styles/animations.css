@@ -1,6 +1,7 @@
 @theme {
-  --animate-jump: jump 1.6s infinite;
-  --animate-jump-shadow: jump-shadow 1.6s infinite;
+  /* トップページで跳ねるアイコン。動き続けないよう、3 回跳ねたら止める */
+  --animate-jump: jump 1.6s 3;
+  --animate-jump-shadow: jump-shadow 1.6s 3;
   --animate-hop: hop 0.5s;
   /* 盤で指せない手を指そうとしたときに、盤を小さく揺らす */
   --animate-shake: shake 0.4s;

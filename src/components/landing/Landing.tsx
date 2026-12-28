@@ -18,30 +18,45 @@ export function Landing({
 }) {
   return (
     <div className="pb-4">
-      {(loginError || loggedOut) && (
-        <div className="container-page max-w-205 pt-6">
-          {loginError ? (
-            <p
-              role="alert"
-              className={`px-4 py-3 text-center font-extrabold text-primary-ink ${notice.error}`}
-            >
-              {loginError}
-            </p>
-          ) : (
-            <p
-              role="status"
-              className={`px-4 py-3 text-center font-extrabold text-ink-soft ${notice.info}`}
-            >
-              ログアウトしました。
-            </p>
-          )}
-        </div>
-      )}
-      <Hero />
+      {/* お知らせはどの region にも入れず、背景だけをヒーローと共有して途中で切れないようにする */}
+      <div className="bg-[radial-gradient(ellipse_at_70%_0%,var(--color-tint),transparent_70%)]">
+        <LandingNotice loginError={loginError} loggedOut={loggedOut} />
+        <Hero />
+      </div>
       <Features />
       <Steps />
       <Notes />
       <Closing />
+    </div>
+  );
+}
+
+/** ログインに失敗したときと、ログアウトしたときのお知らせ */
+function LandingNotice({
+  loginError,
+  loggedOut,
+}: {
+  loginError: string | null;
+  loggedOut: boolean;
+}) {
+  if (!loginError && !loggedOut) return null;
+  return (
+    <div className="container-page max-w-205 pt-6">
+      {loginError ? (
+        <p
+          role="alert"
+          className={`px-4 py-3 text-center font-extrabold text-primary-ink ${notice.error}`}
+        >
+          {loginError}
+        </p>
+      ) : (
+        <p
+          role="status"
+          className={`px-4 py-3 text-center font-extrabold text-ink-soft ${notice.info}`}
+        >
+          ログアウトしました。
+        </p>
+      )}
     </div>
   );
 }
@@ -51,6 +66,18 @@ function LoginButton() {
     <button type="button" className={primaryButton} onClick={() => void signInWithGoogle()}>
       Google でログイン
     </button>
+  );
+}
+
+/** ログインと使い方への案内。ヒーローと最後の呼びかけで同じものを出す */
+function CtaButtons({ className }: { className: string }) {
+  return (
+    <div className={`flex flex-wrap items-center justify-center gap-3 ${className}`}>
+      <LoginButton />
+      <Link href="/usage" className={button("secondary")}>
+        使い方を見る
+      </Link>
+    </div>
   );
 }
 
@@ -73,10 +100,7 @@ function JumpingIcon({ size }: { size: number }) {
 
 function Hero() {
   return (
-    <section
-      aria-labelledby="hero-title"
-      className="bg-[radial-gradient(ellipse_at_70%_0%,var(--color-tint),transparent_70%)]"
-    >
+    <section aria-labelledby="hero-title">
       <div className="container-page grid items-center gap-8 pt-10 pb-12 md:grid-cols-[1.15fr_1fr] md:pt-16 md:pb-20">
         <div className="grid justify-items-center gap-4 text-center md:justify-items-start md:text-left">
           <div className="pt-6 md:hidden">
@@ -93,12 +117,7 @@ function Hero() {
           <p className="max-w-[30em] [word-break:auto-phrase] text-ink-soft">
             棋譜帳は、将棋ウォーズの棋譜を保存して、一覧で探し、盤で見返すためのアプリです。どこで悪くなったかも、ブラウザの中で解析できます。
           </p>
-          <div className="mt-2 flex flex-wrap items-center justify-center gap-3 md:justify-start">
-            <LoginButton />
-            <Link href="/usage" className={button("secondary")}>
-              使い方を見る
-            </Link>
-          </div>
+          <CtaButtons className="mt-2 md:justify-start" />
           <p className="text-[0.85rem] text-ink-soft">
             無料です。保存した棋譜は、ほかの利用者には見えません。
           </p>
@@ -265,7 +284,8 @@ function Steps() {
         <SectionHeading id="steps-title" kicker="はじめかた">
           3 ステップで始められます
         </SectionHeading>
-        <ol className="mt-8 grid gap-4 md:mt-10 md:grid-cols-3">
+        {/* list-style: none だと Safari の VoiceOver がリストとして読まないので、役割を明示する */}
+        <ol role="list" className="mt-8 grid gap-4 md:mt-10 md:grid-cols-3">
           {STEPS.map((s, i) => (
             <li key={s.title} className="card px-5 py-5">
               <span
@@ -274,6 +294,7 @@ function Steps() {
               >
                 {i + 1}
               </span>
+              {/* 見た目の番号は aria-hidden なので、見出しで移動しても何番目か分かるよう読み上げ用に入れる */}
               <h3 className="mt-3 text-[1.05rem] font-black">
                 <span className="sr-only">{i + 1}. </span>
                 {s.title}
@@ -345,12 +366,7 @@ function Closing() {
         <p className="[word-break:auto-phrase] text-ink-soft">
           ログインしたら、棋譜をコピーして保存してみてください。
         </p>
-        <div className="mt-1 flex flex-wrap items-center justify-center gap-3">
-          <LoginButton />
-          <Link href="/usage" className={button("secondary")}>
-            使い方を見る
-          </Link>
-        </div>
+        <CtaButtons className="mt-1" />
       </div>
     </section>
   );
