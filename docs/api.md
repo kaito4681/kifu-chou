@@ -19,7 +19,9 @@ docker run --rm -p 8080:8080 -e SWAGGER_JSON=/spec/openapi.json -v "$PWD/docs:/s
 
 - Better Auth の Cookie のセッションで見分ける（Google でログイン）。トークンを API に渡す仕組みは作らない
 - ログインしていないと `401 {"error":"unauthorized"}`。ログインなしで呼べるのは `GET /api/health` と `/api/auth/*`
-- `GET` 以外で `/api/*` を呼ぶときは、`Origin` ヘッダーが同じオリジンでなければ `403 {"error":"forbidden_origin"}`（CSRF 対策）。`/api/auth/*` は Better Auth が自分で確かめるので除く
+- `GET` 以外で `/api/*` を呼ぶときは、`Origin` ヘッダーが同じオリジンでなければ断る（CSRF 対策）。`/api/auth/*` は Better Auth が自分で確かめるので除く
+  - ログインしていて `Origin` がない・違うときは `403 {"error":"forbidden_origin"}`
+  - 他のオリジンからの書き込みでは、Cookie が送られない・読まれないことが多く、そのときはログインしていないのと同じ 401 になる
 - 先にログインを確かめるので、ログインしていなければ `Origin` に関係なく 401
 - どの API も自分のデータだけを読み書きする。他人の対局や名前は、ないものと同じく 404 にする（あるかどうかを知らせない）
 
@@ -30,17 +32,19 @@ docker run --rm -p 8080:8080 -e SWAGGER_JSON=/spec/openapi.json -v "$PWD/docs:/s
 ```
 
 - `error` は短い英語のコード。画面はコードを見て日本語の文言を出す。文言は画面側で持つ
-- 重複のときだけ、保存済みの対局の ID も返す（`{ "error": "duplicate", "gameId": "…" }`）
+- 次のエラーだけ、画面が詳しく案内できるよう項目を足す
+  - `duplicate`: 保存済みの対局の ID と、一覧と同じ形の対局（`{ "error": "duplicate", "gameId": "…", "game": GameSummary }`）
+  - `invalid_kif`: 読めなかった理由と、関わる手数（`{ "error": "invalid_kif", "reason": "illegal_move", "ply": 12 }`）
 
 | status | `error`            | いつ                                                            |
 | ------ | ------------------ | --------------------------------------------------------------- |
 | 400    | `invalid_request`  | JSON が読めない、必須の項目がない、型が違う、`after` が読めない |
 | 401    | `unauthorized`     | ログインしていない                                              |
-| 403    | `forbidden_origin` | 書き込みで `Origin` が違う                                      |
+| 403    | `forbidden_origin` | ログインしていて、書き込みで `Origin` がない・違う              |
 | 404    | `not_found`        | 対局・名前がない（他人のものも含む）                            |
 | 409    | `duplicate`        | 同じ対局が保存済み                                              |
 | 409    | `name_duplicate`   | 同じ名前が登録済み                                              |
-| 422    | `invalid_kif`      | KIF が読めない（64KB を超える、開始日時や名前がない など）      |
+| 422    | `invalid_kif`      | KIF が読めない（理由は `reason`。下の「棋譜の保存」）           |
 | 422    | `game_limit`       | 保存できる対局の数（1 人 10,000 局）を超える                    |
 | 422    | `name_empty`       | 名前が空（前後の空白を除いたあと）                              |
 | 422    | `name_too_long`    | 名前が 50 文字を超える                                          |
@@ -77,10 +81,22 @@ docker run --rm -p 8080:8080 -e SWAGGER_JSON=/spec/openapi.json -v "$PWD/docs:/s
 ## 棋譜の保存（`POST /api/games`）
 
 - 本文は `{ "kif": "…" }`。読み取りはサーバーで行う
-- 同じ対局（開始日時と指し手のハッシュが同じ）が保存済みなら、保存せず `409 {"error":"duplicate","gameId":"…"}`。画面はその対局へ案内する
+- 同じ対局（開始日時と指し手のハッシュが同じ）が保存済みなら、保存せず `409 {"error":"duplicate","gameId":"…","game":{…}}`。画面は対局者と日時を見せて、その対局へ案内する
+- KIF が読めなければ `422 {"error":"invalid_kif","reason":"…"}`。手数に関わる理由では `ply`（何手目か）も付く。文言は画面が持つ
 - 保存できたら `201 { game, askSide }`
 - 登録した名前でどちらが自分か決まらなければ、`mySide: null` で保存し、`askSide: { canRemember }` を返す。決まれば `askSide: null`
 - `canRemember` が false なら「この名前を保存する」を出さない（先手・後手の両方の名前が登録済みのとき）
+
+`invalid_kif` の `reason`:
+
+| `reason`             | いつ                     | `ply`            |
+| -------------------- | ------------------------ | ---------------- |
+| `too_large`          | UTF-8 で 64KB を超える   | なし             |
+| `unreadable`         | KIF として読めない       | 途中の手なら付く |
+| `no_moves`           | 指し手がない             | なし             |
+| `illegal_move`       | 指せない手がある         | 付く             |
+| `missing_started_at` | 開始日時がない・読めない | なし             |
+| `missing_player`     | 先手か後手の名前がない   | なし             |
 
 ## どちらが自分か（`PUT /api/games/{id}/side`）
 

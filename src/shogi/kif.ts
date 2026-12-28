@@ -34,7 +34,7 @@ export type KifParseError = {
   code: KifParseErrorCode;
   /** 利用者向けの日本語のメッセージ */
   message: string;
-  /** illegal_move のときの手数 */
+  /** illegal_move と、途中の指し手が読めなかった invalid_kif のときの手数 */
   ply?: number;
 };
 
@@ -107,7 +107,7 @@ export async function parseKif(text: string): Promise<ParseKifResult> {
   // 開始局面も特殊な手（start）として入っているので、それ以外の特殊な手を終局として扱う
   const ending = !last || last instanceof Move || last.type === "start" ? null : last;
   if (ending && looksLikeMove(ending)) {
-    return fail("invalid_kif", `${nodes.length - 1}手目を読めませんでした`);
+    return fail("invalid_kif", `${nodes.length - 1}手目を読めませんでした`, nodes.length - 1);
   }
   if (moves.length === 0) {
     const isEmpty = [...record.metadata.standardMetadataKeys].length === 0;

@@ -1,5 +1,7 @@
 import { signInWithGoogle } from "../auth/client";
 import { AppIcon } from "../components/AppIcon";
+import { PasteDialog, SaveButton, SaveResult, useSaveKif } from "../components/games/SaveKif";
+import { notice, primaryButton } from "../components/ui";
 import type { Props } from "./index.server";
 
 export default function HomePage({ user, loginError, loggedOut }: Props) {
@@ -12,7 +14,7 @@ function Landing({ loginError, loggedOut }: { loginError: string | null; loggedO
       {loginError && (
         <p
           role="alert"
-          className="mb-6 rounded-[14px] border border-primary bg-primary-soft px-4 py-3 text-center font-extrabold text-primary"
+          className={`mb-6 px-4 py-3 text-center font-extrabold text-primary-ink ${notice.error}`}
         >
           {loginError}
         </p>
@@ -20,7 +22,7 @@ function Landing({ loginError, loggedOut }: { loginError: string | null; loggedO
       {loggedOut && !loginError && (
         <p
           role="status"
-          className="mb-6 rounded-[14px] border border-line bg-surface px-4 py-3 text-center font-extrabold text-ink-soft"
+          className={`mb-6 px-4 py-3 text-center font-extrabold text-ink-soft ${notice.info}`}
         >
           ログアウトしました。
         </p>
@@ -34,7 +36,7 @@ function Landing({ loginError, loggedOut }: { loginError: string | null; loggedO
           />
           <div className="-mt-3 h-5 w-30 -translate-x-1.5 rounded-[50%] bg-[radial-gradient(closest-side,var(--color-ground-shadow)_40%,transparent)] motion-safe:animate-jump-shadow" />
         </div>
-        <p className="mt-2 rounded-full bg-primary-soft px-3 py-0.5 font-heading text-[0.85rem] font-black tracking-widest text-primary">
+        <p className="mt-2 rounded-full bg-primary-soft px-3 py-0.5 font-heading text-[0.85rem] font-black tracking-widest text-primary-ink">
           開発中
         </p>
         <h1 className="text-[clamp(1.4rem,1rem+2vw,2rem)] font-bold">棋譜管理アプリ</h1>
@@ -45,7 +47,7 @@ function Landing({ loginError, loggedOut }: { loginError: string | null; loggedO
         </p>
         <button
           type="button"
-          className="mt-4 inline-flex min-h-11 cursor-pointer items-center justify-center rounded-full bg-primary px-6 py-2 font-heading font-black text-on-primary transition hover:bg-primary-hover"
+          className={`${primaryButton} mt-4`}
           onClick={() => void signInWithGoogle()}
         >
           Google でログイン
@@ -56,14 +58,26 @@ function Landing({ loginError, loggedOut }: { loginError: string | null; loggedO
 }
 
 function GameList() {
+  const save = useSaveKif();
   return (
-    <section className="container-page max-w-205 pt-12 pb-8">
-      <h1 className="text-[clamp(1.3rem,1rem+1.5vw,1.8rem)] font-bold">棋譜一覧</h1>
+    <section className="container-page max-w-205 pt-8 md:pt-12">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="page-title">棋譜一覧</h1>
+        <div className="hidden md:block">
+          <SaveButton save={save} />
+        </div>
+      </div>
+      <SaveResult save={save} />
+      <PasteDialog save={save} />
       <div className="mt-6 grid justify-items-center gap-3 card px-6 py-12 text-center">
         <AppIcon size={96} decorative />
         <p className="max-w-[34em] [word-break:auto-phrase] text-ink-soft">
           ここに保存した棋譜の一覧を表示する予定です（準備中）。
         </p>
+      </div>
+      {/* スマホでは親指で押せるよう、画面の下に置く。一覧の終わりでは本文の後ろに収まる */}
+      <div className="sticky-bar mt-6 md:hidden">
+        <SaveButton save={save} className="w-full" />
       </div>
     </section>
   );

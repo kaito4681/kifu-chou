@@ -3,7 +3,7 @@
   "info": {
     "title": "棋譜帳 API",
     "version": "0.1.0",
-    "description": "棋譜帳のブラウザ向け API。設計の方針は docs/api.md を見る。\n\n- ログインは Better Auth の Cookie のセッション。ログインしていないと 401 `{\"error\":\"unauthorized\"}`\n- GET 以外は Origin ヘッダーが同じオリジンでなければ 403 `{\"error\":\"forbidden_origin\"}`（`/api/auth/*` は除く）\n- エラーは `{\"error\": \"<短い英語のコード>\"}`。文言は画面が持つ\n- 日時は unix ミリ秒"
+    "description": "棋譜帳のブラウザ向け API。設計の方針は docs/api.md を見る。\n\n- ログインは Better Auth の Cookie のセッション。ログインしていないと 401 `{\"error\":\"unauthorized\"}`\n- GET 以外は Origin ヘッダーが同じオリジンでなければ断る（`/api/auth/*` は除く）。ログインしていれば 403 `{\"error\":\"forbidden_origin\"}`。他のオリジンからの書き込みでは Cookie が送られない・読まれないことが多く、そのときは 401\n- エラーは `{\"error\": \"<短い英語のコード>\"}`。文言は画面が持つ\n- 日時は unix ミリ秒"
   },
   "servers": [
     {
@@ -196,7 +196,7 @@
         "tags": ["games"],
         "operationId": "saveGame",
         "summary": "KIF を保存する",
-        "description": "同じ対局（開始日時と指し手のハッシュが同じ）が保存済みなら保存せず 409。登録した名前でどちらが自分か決まらなければ mySide = null で保存し、askSide を返す。",
+        "description": "同じ対局（開始日時と指し手のハッシュが同じ）が保存済みなら保存せず 409。登録した名前でどちらが自分か決まらなければ mySide = null で保存し、askSide を返す。 KIF が読めなければ 422 invalid_kif と理由（reason、手数に関わるときは ply）。",
         "requestBody": {
           "required": true,
           "content": {
@@ -208,8 +208,7 @@
                 "properties": {
                   "kif": {
                     "type": "string",
-                    "maxLength": 262144,
-                    "description": "KIF の本文。UTF-8 で 64KB を超えると invalid_kif。桁違いに大きいもの（256K 文字超）は 400"
+                    "description": "KIF の本文。UTF-8 で 64KB を超えると、どれだけ大きくても 422 invalid_kif（reason: too_large）"
                   }
                 }
               }
@@ -268,20 +267,56 @@
                 },
                 "example": {
                   "error": "duplicate",
-                  "gameId": "0b6f1c2e-8d4a-4f1e-9c3b-2a7d5e9f1a24"
+                  "gameId": "0b6f1c2e-8d4a-4f1e-9c3b-2a7d5e9f1a24",
+                  "game": {
+                    "id": "0b6f1c2e-8d4a-4f1e-9c3b-2a7d5e9f1a24",
+                    "source": "shogiwars",
+                    "startedAt": 1766880000000,
+                    "endedAt": 1766880900000,
+                    "timeControl": "10m",
+                    "handicap": "平手",
+                    "senteName": "sample_player",
+                    "senteRank": "3級",
+                    "goteName": "rival_123",
+                    "goteRank": "2級",
+                    "winner": "sente",
+                    "resultReason": "resign",
+                    "moveCount": 97,
+                    "movesHash": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+                    "mySide": "sente",
+                    "mySideManual": false
+                  }
                 }
               }
             }
           },
           "422": {
-            "description": "保存できない。invalid_kif（KIF が読めない）、game_limit（1 人 10,000 局を超える）",
+            "description": "保存できない。invalid_kif（KIF が読めない。理由は reason）、game_limit（1 人 10,000 局を超える）",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidKifError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  ]
                 },
-                "example": {
-                  "error": "invalid_kif"
+                "examples": {
+                  "invalid_kif": {
+                    "value": {
+                      "error": "invalid_kif",
+                      "reason": "illegal_move",
+                      "ply": 12
+                    }
+                  },
+                  "game_limit": {
+                    "value": {
+                      "error": "game_limit"
+                    }
+                  }
                 }
               }
             }
@@ -635,7 +670,7 @@
         }
       },
       "ForbiddenOrigin": {
-        "description": "Origin ヘッダーが同じオリジンでない",
+        "description": "ログインしていて、Origin ヘッダーがない・同じオリジンでない（Cookie が読まれなければ 401 になる）",
         "content": {
           "application/json": {
             "schema": {
@@ -700,7 +735,7 @@
       },
       "DuplicateError": {
         "type": "object",
-        "required": ["error", "gameId"],
+        "required": ["error", "gameId", "game"],
         "properties": {
           "error": {
             "const": "duplicate"
@@ -708,6 +743,10 @@
           "gameId": {
             "type": "string",
             "description": "保存済みの対局の ID"
+          },
+          "game": {
+            "$ref": "#/components/schemas/GameSummary",
+            "description": "保存済みの対局（一覧と同じ形）。画面が対局者と日時を見せる"
           }
         }
       },
@@ -1035,6 +1074,35 @@
             "type": "string",
             "maxLength": 200,
             "description": "前後の空白を除いて保存する。除いたあと 1〜50 文字（見た目の文字数）。200 文字を超える入力は 400"
+          }
+        }
+      },
+      "InvalidKifReason": {
+        "type": "string",
+        "enum": [
+          "too_large",
+          "unreadable",
+          "no_moves",
+          "illegal_move",
+          "missing_started_at",
+          "missing_player"
+        ],
+        "description": "KIF を読めなかった理由。too_large = 64KB を超える、unreadable = KIF として読めない（途中の手なら ply が付く）、no_moves = 指し手がない、illegal_move = ply 手目が指せない手、missing_started_at = 開始日時がない、missing_player = 先手か後手の名前がない"
+      },
+      "InvalidKifError": {
+        "type": "object",
+        "required": ["error", "reason"],
+        "properties": {
+          "error": {
+            "const": "invalid_kif"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/InvalidKifReason"
+          },
+          "ply": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "関わる手数（何手目か）。illegal_move と、途中の手が読めない unreadable のときだけ"
           }
         }
       }

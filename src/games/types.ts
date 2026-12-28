@@ -1,0 +1,46 @@
+import type { MySide as StoredMySide } from "../db/schema";
+import type { GameMeta } from "../shogi/types";
+
+/** 自分の側。他人の対局なら "none"、まだ答えていなければ null（docs/database.md の game.mySide）。 */
+export type MySide = StoredMySide | null;
+
+/** 一覧の 1 行に使う対局の情報（KIF の原本は持たない）。 */
+export type GameSummary = Omit<GameMeta, "parserVersion"> & {
+  id: string;
+  mySide: MySide;
+  /** 手で選んだ答えか。名前を変えたときの決め直しで上書きしない */
+  mySideManual: boolean;
+};
+
+/** どちらが自分かを聞くときの情報。 */
+export type SideQuestion = {
+  /** 「この名前を保存する」を出すか。両方の名前が登録済みなら保存しても意味がないので出さない */
+  canRemember: boolean;
+};
+
+/**
+ * KIF を読めなかった理由。API の `reason` の値（docs/api.md）。
+ * - too_large: 64KB を超える
+ * - unreadable: KIF として読めない（ply があれば、その手目の指し手が読めない）
+ * - no_moves: 指し手がない
+ * - illegal_move: ply 手目が指せない手
+ * - missing_started_at: 開始日時がない
+ * - missing_player: 先手か後手の名前がない
+ */
+export type InvalidKifReason =
+  | "too_large"
+  | "unreadable"
+  | "no_moves"
+  | "illegal_move"
+  | "missing_started_at"
+  | "missing_player";
+
+/** KIF を読めなかったときに返す中身。ply は手数に関わる理由のときだけ付く */
+export type InvalidKif = { reason: InvalidKifReason; ply?: number };
+
+/** 棋譜を保存した結果。 */
+export type SaveOutcome =
+  | { kind: "saved"; game: GameSummary; askSide: SideQuestion | null }
+  | { kind: "duplicate"; game: GameSummary }
+  | { kind: "invalid_kif"; detail: InvalidKif }
+  | { kind: "game_limit" };
