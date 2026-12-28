@@ -6,6 +6,10 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    # Only propose upstream commits that are at least 30 days old, so a bad upstream change
+    # has time to be noticed before it reaches users. PRs that pass CI are merged right away.
+    cooldown:
+      default-days: 30
     commit-message:
       prefix: chore
 

@@ -3,10 +3,9 @@ name: Dependabot merge
 # Merges Dependabot PRs whose required checks on main all pass, then starts the deploy.
 #
 #   - JavaScript dependencies (bun), GitHub Actions, the emsdk image (docker):
-#     minor and patch updates, as soon as the checks pass.
-#   - The YaneuraOu submodule (vendor/YaneuraOu): after a grace period of GRACE_DAYS days
-#     since the PR was opened, so there is time to read the upstream diff or close the PR.
-#     Its code runs in the user's browser on the app's origin.
+#     minor and patch updates.
+#   - The YaneuraOu submodule (vendor/YaneuraOu). Dependabot only proposes upstream commits
+#     that are at least 30 days old (cooldown in .github/dependabot.yml).
 #   - Major updates are never merged here; a person merges them.
 #
 # The required checks come from the main branch ruleset (format, lint, typecheck, test,
@@ -27,9 +26,6 @@ concurrency:
   group: dependabot-merge
   cancel-in-progress: false
 
-env:
-  GRACE_DAYS: "7"
-
 jobs:
   merge:
     runs-on: ubuntu-latest
@@ -40,25 +36,20 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          now=$(date -u +%s)
           merged=0
           prs=$(gh pr list --author app/dependabot --state open --limit 50 \
-            --json number,headRefName,title,createdAt,isDraft,mergeable)
+            --json number,headRefName,title,isDraft,mergeable)
           while read -r pr; do
             [ -z "$pr" ] && continue
             number=$(jq -r .number <<<"$pr")
             branch=$(jq -r .headRefName <<<"$pr")
             title=$(jq -r .title <<<"$pr")
-            created=$(date -u -d "$(jq -r .createdAt <<<"$pr")" +%s)
-            age_days=$(( (now - created) / 86400 ))
             if [ "$(jq -r .isDraft <<<"$pr")" = "true" ] || [ "$(jq -r .mergeable <<<"$pr")" != "MERGEABLE" ]; then
               echo "#$number: skip (draft or not mergeable)"; continue
             fi
             case "$branch" in
               dependabot/submodules/*)
-                if [ "$age_days" -lt "$GRACE_DAYS" ]; then
-                  echo "#$number: skip (submodule, open for ${age_days}d < ${GRACE_DAYS}d)"; continue
-                fi ;;
+                ;;
               dependabot/bun/* | dependabot/npm_and_yarn/* | dependabot/github_actions/* | dependabot/docker/*)
                 # "from 1.2.3 to 2.0.0" in the title: compare the major numbers (groups only hold minor/patch).
                 from=$(sed -nE 's/.* from v?([0-9]+)\..* to v?([0-9]+)\..*/\1/p' <<<"$title")

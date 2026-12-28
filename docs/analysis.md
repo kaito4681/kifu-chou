@@ -163,7 +163,7 @@ nix develop -c bun run dev
 マージは `.github/workflows/dependabot-merge.yml` が 6 時間ごとに行う（main の必須チェック `format`・`lint`・`typecheck`・`test`・`app-build`・`engine` がすべて通った PR だけ）。
 
 - `bun`（package.json）・`github-actions`・`docker`（emsdk）: マイナー・パッチの更新は、チェックが通ればマージする。メジャーの更新は人がマージする
-- `gitsubmodule`（やねうら王）: PR が開いてから 7 日（`GRACE_DAYS`）たってからマージする。やねうら王のコードは利用者のブラウザでアプリと同じオリジンで動くので、そのあいだに上流の差分を読み、気になれば PR を閉じる
+- `gitsubmodule`（やねうら王）: Dependabot は 30 日以上前の上流のコミットだけを PR にする（`.github/dependabot.yml` の `cooldown`）。やねうら王のコードは利用者のブラウザでアプリと同じオリジンで動くので、新しすぎる変更は入れない。PR はチェックが通ればすぐマージする
 - GITHUB_TOKEN でマージすると main への push で workflow が動かないので、マージしたあとに `deploy.yml` を手動実行の形（workflow_dispatch）で動かす
   マージすると engineId が変わるので、保存してあった結果は使われず、次の「解析する」で読み直す。
 
