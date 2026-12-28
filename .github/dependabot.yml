@@ -1,0 +1,28 @@
+version: 2
+updates:
+  # YaneuraOu source used for the browser analysis engine (vendor/YaneuraOu).
+  # The Engine workflow rebuilds and smoke-tests the engine on each update.
+  - package-ecosystem: gitsubmodule
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: chore
+
+  # Emscripten toolchain image (tools/engine-wasm/Dockerfile).
+  - package-ecosystem: docker
+    directory: /tools/engine-wasm
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: chore
+
+  # Actions pinned by commit SHA in workflows and composite actions.
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /.github/actions/*
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: chore
