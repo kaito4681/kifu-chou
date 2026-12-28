@@ -66,13 +66,14 @@ bun run build
 
 棋譜帳のコードは [MIT License](./LICENSE) で公開する。ただし、次のものは別のライセンスに従う。
 
-| 対象                                                                       | ライセンス                                  |
-| -------------------------------------------------------------------------- | ------------------------------------------- |
-| `vendor/YaneuraOu`（submodule）                                            | GPL-3.0                                     |
-| `tools/engine-wasm/single-thread.patch`                                    | GPL-3.0                                     |
-| `tools/engine-wasm/usi-worker.js`                                          | GPL-3.0-or-later                            |
-| ビルドしたエンジン（`public/engine/` の `yaneuraou.js`・`yaneuraou.wasm`） | GPL-3.0                                     |
-| 評価関数 つようら王11micro（`nn.bin`・`progress.bin`、ビルドのときに取得） | MIT（Copyright (c) 2026 YaneuraOu project） |
+| 対象                                                                         | ライセンス                                  |
+| ---------------------------------------------------------------------------- | ------------------------------------------- |
+| `vendor/YaneuraOu`（submodule）                                              | GPL-3.0                                     |
+| `tools/engine-wasm/single-thread.patch`                                      | GPL-3.0                                     |
+| `tools/engine-wasm/usi-worker.js`                                            | GPL-3.0-or-later                            |
+| ビルドしたエンジン（`public/engine/` の `yaneuraou.js`・`yaneuraou.wasm`）   | GPL-3.0                                     |
+| 評価関数 つようら王11micro（`nn.bin`・`progress.bin`、ビルドのときに取得）   | MIT（Copyright (c) 2026 YaneuraOu project） |
+| `public/licenses/` のライセンス文（`GPL-3.0.txt`・`tsuyouraou-11micro.txt`） | それぞれの著作者の条件                      |
 
 ライセンスの表記と全文は、アプリの `/licenses` にある。
 

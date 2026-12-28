@@ -33,3 +33,5 @@ Exceptions: the following parts are NOT covered by the MIT License above.
   public/licenses/GPL-3.0.txt.
 - The evaluation function Tsuyouraou 11micro (nn.bin, progress.bin, downloaded
   at build time): MIT, Copyright (c) 2026 YaneuraOu project.
+- The license texts under public/licenses/ (GPL-3.0.txt, tsuyouraou-11micro.txt):
+  each follows the terms set by its own authors.
