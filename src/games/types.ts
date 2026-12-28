@@ -44,3 +44,22 @@ export type SaveOutcome =
   | { kind: "duplicate"; game: GameSummary }
   | { kind: "invalid_kif"; detail: InvalidKif }
   | { kind: "game_limit" };
+
+/** 自分から見た結果。 */
+export type ResultFilter = "win" | "loss" | "draw" | "unknown";
+
+/** 一覧の対局の数と勝敗（ページ分けの前の全体）。 */
+export type GameStats = {
+  total: number;
+  win: number;
+  loss: number;
+  draw: number;
+};
+
+export type GameListPage = {
+  games: GameSummary[];
+  /** 続きを読むときに `after` に渡す値。続きがなければ null */
+  nextCursor: string | null;
+  /** 対局の数と勝敗。続きのページ（after あり）では数え直さないので null */
+  stats: GameStats | null;
+};

@@ -5,8 +5,10 @@
  * 一覧では KIF の原本（`kif` 列）を読まない。
  */
 import { game } from "@schema";
-import { and, count, db, eq } from "void/db";
-import type { GameSummary, MySide } from "./types";
+import { and, count, db, desc, eq, sql, type SQL } from "void/db";
+import { decodeCursor, encodeCursor } from "./cursor";
+import { cursorCondition, RESULT_CONDITION } from "./query";
+import type { GameListPage, GameStats, GameSummary, MySide } from "./types";
 import type { GameMeta } from "../shogi/types";
 
 /** 1 人が保存できる対局の数の上限。1 局 10KB として 100MB ほど */
@@ -31,6 +33,53 @@ const summaryColumns = {
   mySide: game.mySide,
   mySideManual: game.mySideManual,
 };
+
+/** 一覧で一度に返す対局の数 */
+export const PAGE_SIZE = 20;
+
+function countWhere(condition: SQL) {
+  return sql<number>`coalesce(sum(CASE WHEN ${condition} THEN 1 ELSE 0 END), 0)`;
+}
+
+/** 新しい順（開始日時、同じなら ID の降順）に、after の続きから limit 局を返す。 */
+export async function listGames(
+  userId: string,
+  page: { after: string | null; limit: number },
+): Promise<GameListPage> {
+  const where = eq(game.userId, userId);
+  const after = decodeCursor(page.after);
+  const pageQuery = db
+    .select(summaryColumns)
+    .from(game)
+    .where(after ? and(where, cursorCondition(after)) : where)
+    .orderBy(desc(game.startedAt), desc(game.id))
+    // 1 局多く読んで、続きがあるかを見る
+    .limit(page.limit + 1);
+  const toPage = (rows: GameSummary[], stats: GameStats | null): GameListPage => {
+    const games = rows.slice(0, page.limit);
+    const last = games.at(-1);
+    return {
+      games,
+      nextCursor: rows.length > page.limit && last ? encodeCursor(last) : null,
+      stats,
+    };
+  };
+  // 集計は対局をすべて読むので、続きのページでは数え直さない（画面は最初のページの値を使う）
+  if (after) return toPage(await pageQuery, null);
+  const [rows, [stats]] = await db.batch([
+    pageQuery,
+    db
+      .select({
+        total: count(),
+        win: countWhere(RESULT_CONDITION.win),
+        loss: countWhere(RESULT_CONDITION.loss),
+        draw: countWhere(RESULT_CONDITION.draw),
+      })
+      .from(game)
+      .where(where),
+  ]);
+  return toPage(rows, stats ?? { total: 0, win: 0, loss: 0, draw: 0 });
+}
 
 export async function getGameSummary(userId: string, gameId: string): Promise<GameSummary | null> {
   const [row] = await db

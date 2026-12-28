@@ -1,11 +1,17 @@
 import { signInWithGoogle } from "../auth/client";
 import { AppIcon } from "../components/AppIcon";
+import { GameList, ListStats, useGameList, type GameListData } from "../components/games/GameList";
 import { PasteDialog, SaveButton, SaveResult, useSaveKif } from "../components/games/SaveKif";
 import { notice, primaryButton } from "../components/ui";
 import type { Props } from "./index.server";
 
-export default function HomePage({ user, loginError, loggedOut }: Props) {
-  return user ? <GameList /> : <Landing loginError={loginError} loggedOut={loggedOut} />;
+export default function HomePage({ user, loginError, loggedOut, list }: Props) {
+  return user && list ? (
+    // loader が読み直したら（同じページへ移ったときなど）、読んだ続きを捨てて最初からにする
+    <Games key={list.now} data={list} />
+  ) : (
+    <Landing loginError={loginError} loggedOut={loggedOut} />
+  );
 }
 
 function Landing({ loginError, loggedOut }: { loginError: string | null; loggedOut: boolean }) {
@@ -57,8 +63,9 @@ function Landing({ loginError, loggedOut }: { loginError: string | null; loggedO
   );
 }
 
-function GameList() {
-  const save = useSaveKif();
+function Games({ data }: { data: GameListData }) {
+  const list = useGameList(data);
+  const save = useSaveKif({ onSaved: list.reload });
   return (
     <section className="container-page max-w-205 pt-8 md:pt-12">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -69,12 +76,12 @@ function GameList() {
       </div>
       <SaveResult save={save} />
       <PasteDialog save={save} />
-      <div className="mt-6 grid justify-items-center gap-3 card px-6 py-12 text-center">
-        <AppIcon size={96} decorative />
-        <p className="max-w-[34em] [word-break:auto-phrase] text-ink-soft">
-          ここに保存した棋譜の一覧を表示する予定です（準備中）。
-        </p>
-      </div>
+      {list.stats && list.stats.total > 0 && (
+        <div className="mt-4">
+          <ListStats stats={list.stats} />
+        </div>
+      )}
+      <GameList list={list} justSavedId={save.savedId} />
       {/* スマホでは親指で押せるよう、画面の下に置く。一覧の終わりでは本文の後ろに収まる */}
       <div className="sticky-bar mt-6 md:hidden">
         <SaveButton save={save} className="w-full" />
