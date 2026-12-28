@@ -48,23 +48,31 @@ function useDetail(props: Props) {
 export default function GameDetailPage(props: Props) {
   const { game, askSide, answer } = useDetail(props);
   return (
-    <div className="container-page pt-4 pb-8 md:pt-6">
-      <BackLink />
-      <GameSummary game={game} />
-      {askSide && (
-        <SidePrompt
-          // 別の対局に移ったときに、選んだ答えを持ち越さない（GameReplay の key と重ならないようにする）
-          key={`side-${game.id}`}
-          game={game}
-          question={askSide}
-          className="mb-4 md:mb-6"
-          framed
-          onAnswer={answer}
-        />
-      )}
+    // スマホでは盤を一番上に出し、対局の情報と一覧へ戻るリンクは棋譜の下に回す
+    // （ヘッダーのすぐ下から盤を置き、盤と再生の操作を 1 画面に収める）
+    <div className="container-page flex flex-col pt-1 pb-8 md:pt-6">
+      <BackLink className="max-md:order-3 max-md:mt-3" />
+      <GameSummary game={game} className="max-md:order-2 max-md:mt-5 max-md:mb-0" />
       {/* 対局を移ったときに手数や反転を持ち越さないよう、id ごとに作り直す */}
-      <GameReplay key={game.id} game={game} />
-      <DeleteGame key={`delete-${game.id}`} gameId={game.id} />
+      <GameReplay
+        key={game.id}
+        game={game}
+        // どちらが自分かの問い合わせは、盤を押し下げないよう、右の列（スマホでは盤と再生の操作の下）の一番上に出す
+        aside={
+          askSide && (
+            <SidePrompt
+              // 別の対局に移ったときに、選んだ答えを持ち越さない（GameReplay の key と重ならないようにする）
+              key={`side-${game.id}`}
+              game={game}
+              question={askSide}
+              className=""
+              framed
+              onAnswer={answer}
+            />
+          )
+        }
+      />
+      <DeleteGame key={`delete-${game.id}`} gameId={game.id} className="max-md:order-4" />
     </div>
   );
 }

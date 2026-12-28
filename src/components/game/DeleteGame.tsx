@@ -12,7 +12,7 @@ const DELETE_ERROR_TEXT: Readonly<Record<string, string>> = {
  * 対局を消すボタン。押し間違えないよう、ページの中で「削除しますか？」と確かめてから消す。
  * 消したら一覧へ戻る。
  */
-export function DeleteGame({ gameId }: { gameId: string }) {
+export function DeleteGame({ gameId, className = "" }: { gameId: string; className?: string }) {
   const router = useRouter();
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -33,7 +33,7 @@ export function DeleteGame({ gameId }: { gameId: string }) {
   };
 
   return (
-    <div className="mt-8 border-t border-line pt-4">
+    <div className={`mt-8 border-t border-line pt-4 ${className}`}>
       {confirming ? (
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label="削除の確認">
           <span className="text-[0.9rem] font-bold">この対局を削除しますか？元に戻せません。</span>

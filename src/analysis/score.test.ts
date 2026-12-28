@@ -6,6 +6,7 @@ import {
   describeScore,
   DUBIOUS_WIN_RATE_LOSS,
   formatScore,
+  formatScoreCompact,
   graphValue,
   GRAPH_LIMIT,
   sideToMoveOfSfen,
@@ -66,6 +67,13 @@ describe("formatScore and describeScore", () => {
     expect(describeScore(cp(-45))).toBe("後手が45点よい");
     expect(describeScore(cp(0))).toBe("互角");
     expect(describeScore(mate(7))).toBe("先手の勝ち（7手で詰み）");
+  });
+
+  it("writes mates compactly for narrow rows and keeps points as they are", () => {
+    expect(formatScoreCompact(mate(12))).toBe("☗12手詰");
+    expect(formatScoreCompact(mate(-3))).toBe("☖3手詰");
+    expect(formatScoreCompact(cp(-45))).toBe("-45");
+    expect(formatScoreCompact(null)).toBeNull();
   });
 });
 

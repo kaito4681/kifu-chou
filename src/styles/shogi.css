@@ -58,3 +58,22 @@
     background: var(--color-surface);
   }
 }
+
+/*
+ * 盤（持ち駒の欄と座標を含む）の幅。画面の幅いっぱいまで使うが、盤と持ち駒と再生の操作が
+ * 1 画面に収まるよう、画面の高さからも決める。盤の縦は横のおよそ 1.1 倍（マスが 1:1.1）。
+ * --board-reserve は、盤の縦（横 × 1.1）のほかに縦に要る高さ:
+ * - スマホ: ヘッダー（60px）・上の余白・下に貼り付ける再生の操作（約 111px）・持ち駒の欄と座標（約 108px）
+ * - 広い画面: 盤を貼り付ける位置（76px）・再生のボタン（約 98px）・持ち駒の欄と座標
+ *   （スライダーは画面の外にはみ出してもよい）
+ * 横向きのスマホのように低い画面でも、小さくなりすぎないよう 16rem は残す。
+ */
+@utility board-fit {
+  --board-reserve: calc(290px + env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px));
+  max-width: max(16rem, min(36rem, calc((100dvh - var(--board-reserve)) / 1.1)));
+  margin-inline: auto;
+
+  @media (width >= 45rem) {
+    --board-reserve: 300px;
+  }
+}

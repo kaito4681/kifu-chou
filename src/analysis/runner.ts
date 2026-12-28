@@ -3,6 +3,7 @@
  *
  * - 全体の解析（「解析する」）: 開始局面から順に、1 局面 PASS_MOVETIME_MS ずつ読む
  * - 今の局面の解析: 盤面の手数が変わったら、その局面を CURRENT_MOVETIME_MS 読む
+ *   （分岐・編集した局面も読む。その結果は対局の結果と混ぜず、このページを開いている間だけ覚えておく）
  *
  * - 悪手の確かめ: 全体の解析を読み終えたら、印の候補の手の前後の局面を CURRENT_MOVETIME_MS 読み直す（verify.ts）
  *
@@ -29,8 +30,35 @@ export type PositionEval = {
   depth: number | null;
 };
 
+/**
+ * 今の局面の解析で読む局面。
+ * - ply: 本譜の ply 手指したあとの局面（結果は全体の解析と共有し、保存する）
+ * - position: 分岐や編集した局面。key（SFEN など）で見分け、結果は保存しない
+ */
+export type CurrentTarget =
+  | { kind: "ply"; ply: number }
+  | {
+      kind: "position";
+      key: string;
+      /** USI の position コマンド */
+      position: string;
+      /** 手番（点数を先手から見た値に直すのに使う） */
+      side: Side;
+    };
+
+/** 今の局面の解析の対象を見分ける文字（本譜は `ply:12`、それ以外は対象の key） */
+export function targetKey(target: CurrentTarget): string {
+  return target.kind === "ply" ? `ply:${target.ply}` : `position:${target.key}`;
+}
+
+/** 分岐・編集した局面の結果を覚えておく数（古いものから捨てる） */
+const POSITION_CACHE_LIMIT = 500;
+
 export type CurrentEval = {
-  ply: number;
+  /** 読んでいる対象（targetKey） */
+  key: string;
+  /** 本譜の局面なら手数、分岐・編集した局面なら null */
+  ply: number | null;
   eval: PositionEval | null;
   /** 読み終えたか（false なら読んでいる途中の値） */
   final: boolean;
@@ -93,7 +121,9 @@ export function toPositionEval(
   };
 }
 
-type Job = { kind: "pass" | "current" | "verify"; ply: number };
+type Job =
+  | { kind: "pass" | "current" | "verify"; ply: number }
+  | { kind: "position"; target: Extract<CurrentTarget, { kind: "position" }> };
 
 export class AnalysisRunner {
   private readonly engine: SearchEngine;
@@ -103,7 +133,9 @@ export class AnalysisRunner {
   /** 長く読んだ結果（今の局面の解析と確かめ）。同じ局面に戻ったときは読み直さない */
   private readonly deep: (PositionEval | null)[];
   private passRunning = false;
-  private currentPly: number | null = null;
+  private target: CurrentTarget | null = null;
+  /** 分岐・編集した局面を長く読んだ結果（key ごと。保存しない） */
+  private readonly positions = new Map<string, PositionEval>();
   private current: CurrentEval | null = null;
   private running: Job | null = null;
   private wake: (() => void) | null = null;
@@ -126,7 +158,10 @@ export class AnalysisRunner {
     if (this.passRunning && !this.evals.includes(null)) {
       const { needed, pending } = this.plan();
       if (pending.length > 0)
-        verifying = { done: needed.length - pending.length, total: needed.length };
+        verifying = {
+          done: needed.length - pending.length,
+          total: needed.length,
+        };
     }
     return {
       evals: [...this.evals],
@@ -161,24 +196,45 @@ export class AnalysisRunner {
     this.emit();
   }
 
-  /** 見ている局面を変える。null なら今の局面の解析をしない */
-  setCurrent(ply: number | null): void {
+  /**
+   * 見ている局面を変える。数なら本譜の手数。null なら今の局面の解析をしない
+   */
+  setCurrent(target: CurrentTarget | number | null): void {
     if (this.disposed) return;
-    this.currentPly = ply;
-    if (ply === null) {
+    const next: CurrentTarget | null =
+      typeof target === "number" ? { kind: "ply", ply: target } : target;
+    this.target = next;
+    if (next === null) {
       this.current = null;
     } else {
-      const done = this.deep[ply];
-      this.current = done ? { ply, eval: done, final: true } : { ply, eval: null, final: false };
+      const done = this.lookup(next);
+      const key = targetKey(next);
+      const ply = next.kind === "ply" ? next.ply : null;
+      this.current = done
+        ? { key, ply, eval: done, final: true }
+        : { key, ply, eval: null, final: false };
     }
     // 別の局面を読んでいたら早めに切り上げる（1 スレッド版では時間まで読む）
-    if (this.running?.kind === "current" && this.running.ply !== ply) {
+    const running = this.running;
+    const runningKey =
+      running?.kind === "current"
+        ? `ply:${running.ply}`
+        : running?.kind === "position"
+          ? targetKey(running.target)
+          : null;
+    if (runningKey !== null && (next === null || runningKey !== targetKey(next))) {
       // stop が効かないエンジンでは時間まで読んだ結果が返るので、捨てずに使う
-      if (this.engine.stopsEarly) this.stopped = this.running;
+      if (this.engine.stopsEarly) this.stopped = running;
       this.engine.stop();
     }
     this.emit();
     this.kick();
+  }
+
+  /** 長く読み終えた結果（なければ null） */
+  private lookup(target: CurrentTarget): PositionEval | null {
+    if (target.kind === "ply") return this.deep[target.ply] ?? null;
+    return this.positions.get(target.key) ?? null;
   }
 
   dispose(): void {
@@ -197,8 +253,12 @@ export class AnalysisRunner {
   }
 
   private nextJob(): Job | null {
-    const ply = this.currentPly;
-    if (ply !== null && !this.deep[ply]) return { kind: "current", ply };
+    const target = this.target;
+    if (target && !this.lookup(target)) {
+      return target.kind === "ply"
+        ? { kind: "current", ply: target.ply }
+        : { kind: "position", target };
+    }
     if (this.passRunning) {
       const next = this.evals.indexOf(null);
       if (next >= 0) return { kind: "pass", ply: next };
@@ -234,10 +294,19 @@ export class AnalysisRunner {
 
   private progress() {
     const complete = !this.evals.includes(null) && this.plan().pending.length === 0;
-    this.opts.onProgress?.({ evals: [...this.evals], deep: [...this.deep], complete });
+    this.opts.onProgress?.({
+      evals: [...this.evals],
+      deep: [...this.deep],
+      complete,
+    });
   }
 
-  private async run({ kind, ply }: Job) {
+  private async run(job: Job) {
+    if (job.kind === "position") {
+      await this.runPosition(job);
+      return;
+    }
+    const { kind, ply } = job;
     const side = this.game.sides[ply];
     const position = this.game.positions[ply];
     if (kind === "pass") {
@@ -252,28 +321,78 @@ export class AnalysisRunner {
       return;
     }
     // 今の局面の解析と確かめ（同じ時間で読み、結果を共有する）
+    const key = `ply:${ply}`;
     const result = await this.engine.search(
       position,
       this.opts.currentMovetimeMs ?? CURRENT_MOVETIME_MS,
       (info) => {
-        if (this.disposed || this.currentPly !== ply) return;
-        this.current = { ply, eval: toPositionEval(info, side), final: false };
+        if (this.disposed || !this.isTarget(key)) return;
+        this.current = {
+          key,
+          ply,
+          eval: toPositionEval(info, side),
+          final: false,
+        };
         this.emit();
       },
     );
     if (this.disposed) return;
     const value = toPositionEval(result, side);
-    const wasStopped = this.stopped !== null && this.stopped.ply === ply;
-    this.stopped = null;
-    if (wasStopped) {
+    if (this.takeStopped(job)) {
       // 今の局面には出すが、保存も悪手の確かめにも使わない（またその局面に来たら読み直す）
-      if (this.currentPly === ply) this.current = { ply, eval: value, final: false };
+      if (this.isTarget(key)) this.current = { key, ply, eval: value, final: false };
       this.emit();
       return;
     }
     this.deep[ply] = value;
-    if (this.currentPly === ply) this.current = { ply, eval: value, final: true };
+    if (this.isTarget(key)) this.current = { key, ply, eval: value, final: true };
     this.progress();
+    this.emit();
+  }
+
+  /** job が stop を送った読みだったか（確かめたら忘れる） */
+  private takeStopped(job: Job): boolean {
+    const stopped = this.stopped === job;
+    this.stopped = null;
+    return stopped;
+  }
+
+  private isTarget(key: string): boolean {
+    return this.target !== null && targetKey(this.target) === key;
+  }
+
+  /** 分岐・編集した局面を読む（結果はこのページを開いている間だけ覚えておく） */
+  private async runPosition(job: Extract<Job, { kind: "position" }>) {
+    const { target } = job;
+    const key = targetKey(target);
+    const result = await this.engine.search(
+      target.position,
+      this.opts.currentMovetimeMs ?? CURRENT_MOVETIME_MS,
+      (info) => {
+        if (this.disposed || !this.isTarget(key)) return;
+        this.current = {
+          key,
+          ply: null,
+          eval: toPositionEval(info, target.side),
+          final: false,
+        };
+        this.emit();
+      },
+    );
+    if (this.disposed) return;
+    const value = toPositionEval(result, target.side);
+    if (this.takeStopped(job)) {
+      // 途中で切り上げた浅い結果なので覚えない（またその局面に来たら読み直す）
+      if (this.isTarget(key)) this.current = { key, ply: null, eval: value, final: false };
+      this.emit();
+      return;
+    }
+    this.positions.set(target.key, value);
+    if (this.positions.size > POSITION_CACHE_LIMIT) {
+      const oldest = this.positions.keys().next().value;
+      if (oldest !== undefined) this.positions.delete(oldest);
+    }
+    if (this.isTarget(key)) this.current = { key, ply: null, eval: value, final: true };
     this.emit();
   }
 }

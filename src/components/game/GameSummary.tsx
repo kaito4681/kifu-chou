@@ -19,7 +19,7 @@ function mySideNote(mySide: MySide): string | null {
   return null;
 }
 
-export function GameSummary({ game }: { game: Game }) {
+export function GameSummary({ game, className = "" }: { game: Game; className?: string }) {
   const result = resultSummary(game.winner, game.mySide);
   const note = mySideNote(game.mySide);
   const players: { side: Side; name: string; rank: string | null }[] = [
@@ -30,7 +30,9 @@ export function GameSummary({ game }: { game: Game }) {
   const outcome = myOutcome(game);
 
   return (
-    <header className="mt-1 mb-4 flex items-start gap-3 card px-4 py-3.5 md:mb-6 md:items-center md:gap-4 md:px-5 md:py-4">
+    <header
+      className={`mt-1 mb-4 flex items-start gap-3 card px-4 py-3.5 md:mb-6 md:items-center md:gap-4 md:px-5 md:py-4 ${className}`}
+    >
       {/* 結果は横に文字でも書くので、印は読み上げない。どちらが自分か答えていない対局は印を出さない */}
       {outcome !== "unanswered" && <OutcomeBadge outcome={outcome} size="lg" decorative />}
       <div className="min-w-0">
