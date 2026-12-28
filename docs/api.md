@@ -2,6 +2,12 @@
 
 ブラウザから呼ぶ API の決まり。リクエストとレスポンスの細かい形は [`openapi.json`](./openapi.json)（OpenAPI 3.1）にある。
 
+手元の Swagger UI で見るときは、リポジトリの一番上で次を動かし、<http://localhost:8080> を開く。
+
+```sh
+docker run --rm -p 8080:8080 -e SWAGGER_JSON=/spec/openapi.json -v "$PWD/docs:/spec:ro" swaggerapi/swagger-ui
+```
+
 ## 方針
 
 - API は `src/routes/api/` に置く。1 ファイルが 1 つのパスで、`GET`・`POST` などを export する
