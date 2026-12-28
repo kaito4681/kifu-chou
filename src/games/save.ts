@@ -3,7 +3,7 @@ import { MAX_PLAYER_NAMES } from "../players/name";
 import { canRememberName, insertNameQuery, myNames } from "../players/store";
 import { MAX_KIF_BYTES, parseKif, type KifParseError } from "../shogi/kif";
 import { whichSide } from "../shogi/side";
-import { keepAnswerQuery, redecideMySide } from "./my-side";
+import { clearManualQuery, keepAnswerQuery, redecideMySide } from "./my-side";
 import {
   countGames,
   findDuplicate,
@@ -94,6 +94,8 @@ export async function answerSide(
   if (!remember) return setMySide(userId, game.id, input.answer, true);
 
   await db.batch([
+    // 前に手で選んでいたら、名前で決め直せるように印を下ろす
+    clearManualQuery(userId, game.id),
     // 同時に答えても上限を超えないよう、数の確認は INSERT の中でも行う
     insertNameQuery(userId, name),
     redecideMySide(userId),

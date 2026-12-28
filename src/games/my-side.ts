@@ -52,3 +52,14 @@ export function keepAnswerQuery(userId: string, gameId: string, answer: Side) {
       ),
     );
 }
+
+/**
+ * 答え直しで名前を保存するときに、前の「今回だけ」「どちらでもない」の印（mySideManual）を下ろす。
+ * 下ろさないと redecideMySide がこの対局を飛ばし、名前で決めた答えにならない。
+ */
+export function clearManualQuery(userId: string, gameId: string) {
+  return db
+    .update(game)
+    .set({ mySideManual: false })
+    .where(and(eq(game.id, gameId), eq(game.userId, userId), eq(game.mySideManual, true)));
+}

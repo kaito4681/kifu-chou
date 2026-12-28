@@ -129,7 +129,10 @@ export function useSaveKif({ onChange }: { onChange?: () => Promise<void> } = {}
     } catch (e) {
       return sideErrorMessage(e);
     }
-    setStatus((s) => (s.kind === "saved" ? { ...s, answered: input.answer } : s));
+    // 答えを待つあいだに別の棋譜を保存していたら、その結果には入れない
+    setStatus((s) =>
+      s.kind === "saved" && s.game.id === game.id ? { ...s, answered: input.answer } : s,
+    );
     await onChange?.();
     return null;
   };

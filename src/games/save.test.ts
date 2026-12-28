@@ -168,6 +168,21 @@ describe("answerSide", () => {
     expect(await get(id)).toMatchObject({ mySide: "sente", mySideManual: true });
   });
 
+  it("turns an earlier one-off answer into a name-based one when it remembers the name", async () => {
+    const id = await savedUnanswered([]);
+    await answer({ gameId: id, answer: "sente", remember: false });
+    await answer({ gameId: id, answer: "sente", remember: true });
+    expect(await t.run(() => myNames(USER))).toEqual(["ひよこ名人"]);
+    expect(await get(id)).toMatchObject({ mySide: "sente", mySideManual: false });
+  });
+
+  it("re-answers someone else's game with a remembered name", async () => {
+    const id = await savedUnanswered([]);
+    await answer({ gameId: id, answer: "none", remember: false });
+    await answer({ gameId: id, answer: "gote", remember: true });
+    expect(await get(id)).toMatchObject({ mySide: "gote", mySideManual: false });
+  });
+
   it("marks someone else's game as manual and saves no name", async () => {
     const id = await savedUnanswered([]);
     await answer({ gameId: id, answer: "none", remember: true });
