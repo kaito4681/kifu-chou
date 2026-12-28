@@ -108,6 +108,8 @@ export class AnalysisRunner {
   private running: Job | null = null;
   private wake: (() => void) | null = null;
   private disposed = false;
+  /** stop を送った読み。途中で切り上げた浅い結果なので、長く読んだ結果（deep）として残さない */
+  private stopped: Job | null = null;
 
   constructor(engine: SearchEngine, game: RunnerGame, opts: RunnerOptions) {
     this.engine = engine;
@@ -170,7 +172,10 @@ export class AnalysisRunner {
       this.current = done ? { ply, eval: done, final: true } : { ply, eval: null, final: false };
     }
     // 別の局面を読んでいたら早めに切り上げる（1 スレッド版では時間まで読む）
-    if (this.running?.kind === "current" && this.running.ply !== ply) this.engine.stop();
+    if (this.running?.kind === "current" && this.running.ply !== ply) {
+      this.stopped = this.running;
+      this.engine.stop();
+    }
     this.emit();
     this.kick();
   }
@@ -257,6 +262,14 @@ export class AnalysisRunner {
     );
     if (this.disposed) return;
     const value = toPositionEval(result, side);
+    const wasStopped = this.stopped !== null && this.stopped.ply === ply;
+    this.stopped = null;
+    if (wasStopped) {
+      // 今の局面には出すが、保存も悪手の確かめにも使わない（またその局面に来たら読み直す）
+      if (this.currentPly === ply) this.current = { ply, eval: value, final: false };
+      this.emit();
+      return;
+    }
     this.deep[ply] = value;
     if (this.currentPly === ply) this.current = { ply, eval: value, final: true };
     this.progress();

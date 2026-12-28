@@ -152,6 +152,20 @@ describe("AnalysisRunner", () => {
     expect(engine.calls[0].position).toBe(game.positions[2]);
   });
 
+  it("does not keep a stopped search as a long search result", async () => {
+    const { engine, runner, last } = setup();
+    runner.setCurrent(0);
+    await flush();
+    runner.setCurrent(1);
+    await engine.finish(10); // ply 0 は途中で止めた読み
+    expect(last()?.deep[0]).toBeNull();
+    runner.setCurrent(0);
+    await engine.finish(20); // ply 1 も途中で止めた読み
+    expect(last()?.deep[1]).toBeNull();
+    // 戻ってきたら読み直す
+    expect(engine.calls[0].position).toBe(game.positions[0]);
+  });
+
   it("re-searches the positions around candidate marks for longer before finishing", async () => {
     const progress = vi.fn();
     const { engine, runner, last } = setup({ onProgress: progress });

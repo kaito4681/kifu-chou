@@ -148,7 +148,7 @@ nix develop -c bun run dev
 
 - やねうら王（GPL-3.0）: 配っている `yaneuraou.wasm`・`yaneuraou.js` は GPL-3.0 のオブジェクトコード。`usi-worker.js` も GPL-3.0 にしている
   - `/licenses` のページに、GPL-3.0 の全文、元のソースのコミット（`manifest.json` から読む）、このリポジトリのパッチとビルドの手順へのリンクを載せる
-  - 対局のページの解析の欄とフッターから `/licenses` へリンクする
+  - フッターから `/licenses` へリンクする
 - つようら王11micro（MIT）: `nn.bin`・`progress.bin` を変えずに配る。著作権表示と許諾文を `public/licenses/tsuyouraou-11micro.txt` と `/licenses` に載せる
 - エンジンは Web Worker に分け、アプリとは USI の文字の行だけでやりとりする
 

@@ -105,8 +105,13 @@ export function useAnalysis({
     };
   }, [game, gameId, movesHash]);
 
+  /** 読み込み中のエンジンを止める合図。対局を離れたり失敗したりしたら止める */
+  const loadAbortRef = useRef<AbortController | null>(null);
+
   /** エンジンを止めて捨てる（次に「解析する」を押したら読み込み直す） */
   const shutdown = () => {
+    loadAbortRef.current?.abort();
+    loadAbortRef.current = null;
     runnerRef.current?.dispose();
     engineRef.current?.dispose();
     runnerRef.current = null;
@@ -132,6 +137,8 @@ export function useAnalysis({
     }
     if (engine.status === "loading") return;
     setEngine({ status: "loading", progress: null });
+    const abort = new AbortController();
+    loadAbortRef.current = abort;
     void (async () => {
       try {
         // サーバーで描くときは押せないが、エンジンのコードをサーバーの束に入れないよう明示しておく
@@ -139,7 +146,13 @@ export function useAnalysis({
         const { loadEngine, engineLabel } = await import("./engine");
         const usi = await loadEngine({
           onProgress: (progress) => setEngine({ status: "loading", progress }),
+          signal: abort.signal,
         });
+        // 読み込みのあいだに対局を離れたら、エンジンを捨てて何もしない
+        if (abort.signal.aborted) {
+          usi.dispose();
+          return;
+        }
         engineRef.current = usi;
         const { manifest } = usi;
         const label = engineLabel(manifest);
@@ -150,6 +163,7 @@ export function useAnalysis({
           movetimeMs: PASS_MOVETIME_MS,
         };
         const saved = await loadCached(key).catch(() => undefined);
+        if (abort.signal.aborted) return;
         const usable = isUsable(saved, { movesHash, positions: game.positions.length });
         const runner = new AnalysisRunner(usi, game, {
           initial: usable ? saved.evals : undefined,
@@ -180,7 +194,7 @@ export function useAnalysis({
         runner.startPass();
         runner.setCurrent(plyRef.current);
       } catch (e) {
-        fail(e);
+        if (!abort.signal.aborted) fail(e);
       }
     })();
   };

@@ -26,7 +26,7 @@ build_hash="$(
   {
     echo "$yaneuraou_commit"
     cat "$here/Dockerfile" "$here/single-thread.patch" "$here/compile.sh" \
-      "$here/finish.mjs" "$here/usi-worker.js" "$here/eval.json"
+      "$here/finish.mjs" "$here/usi-worker.js" "$here/eval.json" "$here/build.sh"
   } | sha256sum | cut -c1-64
 )"
 
