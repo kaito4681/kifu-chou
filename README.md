@@ -54,6 +54,6 @@ bun run build
 ## ライセンス
 
 - 棋譜帳のコードは [MIT License](./LICENSE)
-- ただし、やねうら王に関わる部分は GPL-3.0: `vendor/YaneuraOu`（submodule）、`tools/engine-wasm/single-thread.patch`、`tools/engine-wasm/usi-worker.js`、ビルドしたエンジン（`public/engine/` の `yaneuraou.js`・`yaneuraou.wasm`）
+- ただし、やねうら王に関わる部分は GPL-3.0（`usi-worker.js` は GPL-3.0-or-later）: `vendor/YaneuraOu`（submodule）、`tools/engine-wasm/single-thread.patch`、`tools/engine-wasm/usi-worker.js`、ビルドしたエンジン（`public/engine/` の `yaneuraou.js`・`yaneuraou.wasm`）
 - 評価関数つようら王11micro は MIT（やねうら王プロジェクト）。告知はアプリの `/licenses`
 - 棋譜帳は非公式の個人制作物です。「将棋ウォーズ」は HEROZ 株式会社の登録商標です

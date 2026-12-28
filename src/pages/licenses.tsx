@@ -115,11 +115,11 @@ export default function LicensesPage() {
         <p>
           棋譜帳のコードは MIT License
           です。ただし、上のやねうら王に関わる部分（submodule・パッチ・エンジンを動かす Web
-          Worker・ビルドしたエンジン）は GPL-3.0 です。
+          Worker・ビルドしたエンジン）は GPL-3.0（Web Worker は GPL-3.0-or-later）です。
         </p>
         <ul className="grid list-disc gap-1 pl-5">
           <li>
-            ライセンス全文: <A href={`${REPO}/blob/main/LICENSE`}>LICENSE</A>
+            ライセンス全文: <A href={`${repoTree.replace("/tree/", "/blob/")}/LICENSE`}>LICENSE</A>
           </li>
         </ul>
       </Section>
