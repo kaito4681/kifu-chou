@@ -156,12 +156,12 @@ nix develop -c bun run dev
 `.github/dependabot.yml` で月に 1 回確かめる。
 
 - `gitsubmodule`: `vendor/YaneuraOu` を上流の既定のブランチの新しいコミットに上げる PR
-- `docker`: `tools/engine-wasm/Dockerfile` の `emscripten/emsdk` を新しい版に上げる PR
+- `docker`: `tools/engine-wasm/Dockerfile` の `emscripten/emsdk` を新しい版に上げる PR。3.1.x の中の更新だけを出し、メジャー版の更新（4 以上）は出さない（`.github/dependabot.yml` の `ignore`）
 
 どちらも `engine.yml` がエンジンを作り直してスモークテストを動かす。パッチが当たらない・ビルドできない・評価関数を読めないときは落ちるので、パッチを直すか PR を閉じる。
 マージすると engineId が変わるので、保存してあった結果は使われず、次の「解析する」で読み直す。
 
-上流の Makefile は emsdk 3.1.43 を前提にしている。新しい emsdk の PR が落ちたら、急がずに閉じてよい。
+上流の Makefile は emsdk 3.1.43 を前提にしている。7.x で作ったエンジンは、渡した wasm を使わずにファイルを読みに行くなど動きが変わり、スモークテストが落ちた（#41・#42）。そのためメジャー版の更新は Dependabot に出させない。上げるときは、スモークテスト・ブラウザでの解析・速さを手で確かめてから Dockerfile を直す。
 
 ### 評価関数（手で更新）
 

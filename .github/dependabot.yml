@@ -10,12 +10,17 @@ updates:
       prefix: chore
 
   # Emscripten toolchain image (tools/engine-wasm/Dockerfile).
+  # Upstream YaneuraOu's Makefile targets emsdk 3.1.43, and newer major versions
+  # change the generated glue (see issue #42), so only minor/patch updates are proposed.
   - package-ecosystem: docker
     directory: /tools/engine-wasm
     schedule:
       interval: monthly
     commit-message:
       prefix: chore
+    ignore:
+      - dependency-name: emscripten/emsdk
+        update-types: ["version-update:semver-major"]
 
   # Actions pinned by commit SHA in workflows and composite actions.
   - package-ecosystem: github-actions
