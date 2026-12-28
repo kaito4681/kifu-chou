@@ -3,7 +3,8 @@ import type { ReactNode } from "react";
 import { signInWithGoogle } from "../auth/client";
 import { BackLink } from "../components/BackLink";
 import { button } from "../components/ui";
-import { SHORTCUT_NAME } from "../shortcut/config";
+import { SHORTCUT_MIN_IOS, SHORTCUT_NAME } from "../shortcut/config";
+import { UPLOAD_LIMIT_TEXT } from "../tokens/limits";
 
 /** 見出しの付いた箱 */
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -57,7 +58,10 @@ export default function UsagePage() {
         <h3 className="mt-2 font-black">iPhone のショートカット（おすすめ）</h3>
         <ol className="grid list-decimal gap-1 pl-6">
           <li>将棋ウォーズの棋譜解析で、棋譜をコピーする。</li>
-          <li>iPhone の背中を 3 回たたく。</li>
+          <li>
+            ショートカット「{SHORTCUT_NAME}」を動かす（背面タップに割り当てていれば、iPhone の背中を
+            3 回たたく）。
+          </li>
           <li>
             <Ui>保存しました</Ui>と出れば完了です。<Ui>閉じる</Ui>か<Ui>ページを開く</Ui>
             を選びます。どちらが自分か決まらなかったときは<Ui>登録する</Ui>か<Ui>あとで</Ui>
@@ -121,7 +125,9 @@ export default function UsagePage() {
 
       <Section title="よくある質問">
         <dl className="grid gap-3 text-[0.9rem]">
-          <Faq term="ショートカットはどの iPhone で使えますか？">iOS 27 以上で使えます。</Faq>
+          <Faq term="ショートカットはどの iPhone で使えますか？">
+            iOS {SHORTCUT_MIN_IOS} 以上で使えます。
+          </Faq>
           <Faq term="「トークンが使えません」と出ます">
             <Link href="/shortcut" className="font-extrabold">
               ショートカットで送る
@@ -129,8 +135,8 @@ export default function UsagePage() {
             のページで、トークンを登録し直してください。
           </Faq>
           <Faq term="「送る回数の上限です」と出ます">
-            ショートカットなどで送れるのは、1 人で 10 分に 10 回、1 日に 100
-            回までです。しばらく待ってから送ってください。
+            ショートカットなどで送れるのは、1 人で {UPLOAD_LIMIT_TEXT}
+            までです。しばらく待ってから送ってください。
           </Faq>
         </dl>
       </Section>

@@ -46,8 +46,8 @@ export function Header({ user, onLogin }: HeaderProps) {
       setMenuOpen(false);
       menuButtonRef.current?.focus();
     }
-    // 画面が広くなってメニューのボタンが消えたら閉じる
-    const wide = window.matchMedia("(min-width: 48rem)");
+    // 画面が広くなってメニューのボタンが消えたら閉じる（--breakpoint-md と同じ値）
+    const wide = window.matchMedia("(min-width: 45rem)");
     function onWide() {
       if (wide.matches) setMenuOpen(false);
     }

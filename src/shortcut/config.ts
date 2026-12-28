@@ -11,6 +11,9 @@ export const SHORTCUT_SHARE_URL =
  */
 export const SHORTCUT_NAME = "棋譜帳に送る";
 
+/** ショートカットが動く iOS のいちばん古い版（ストレージの動作が iOS 27 から） */
+export const SHORTCUT_MIN_IOS = 27;
+
 /** `/shortcut` で作るトークンの名前。作り直すと、名前と権限が同じ古いトークンを取り消す */
 export const SHORTCUT_TOKEN_NAME = "iPhone のショートカット";
 
