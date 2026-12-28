@@ -46,7 +46,8 @@ export const head = defineHead(() => ({
   meta: [
     {
       name: "description",
-      content: "棋譜を保存し、あとから見返すためのアプリです。",
+      content:
+        "将棋ウォーズの棋譜を保存して、一覧で探し、盤で見返すためのアプリです。ブラウザの中で解析もできます。",
     },
   ],
 }));

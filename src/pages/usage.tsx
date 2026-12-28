@@ -59,8 +59,8 @@ export default function UsagePage() {
         <ol className="grid list-decimal gap-1 pl-6">
           <li>将棋ウォーズの棋譜解析で、棋譜をコピーする。</li>
           <li>
-            ショートカット「{SHORTCUT_NAME}」を動かす（背面タップに割り当てていれば、iPhone の背中を
-            3 回たたく）。
+            ショートカット「{SHORTCUT_NAME}
+            」を動かす（背面タップに割り当てていれば、トリプルタップで動く）。
           </li>
           <li>
             <Ui>保存しました</Ui>と出れば完了です。<Ui>閉じる</Ui>か<Ui>ページを開く</Ui>

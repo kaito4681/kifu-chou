@@ -113,7 +113,7 @@ export function AnalysisPanel({
 
       {engine.status === "idle" && !evals && (
         <p className="text-[0.8rem] text-ink-soft">
-          このブラウザの中で将棋エンジンを動かして、評価値のグラフと最善手を出します。初めは約 5MB
+          このブラウザの中で将棋エンジンを動かして、評価値のグラフと最善手を出します。初めは約 6MB
           を読み込みます。
         </p>
       )}
