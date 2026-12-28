@@ -193,7 +193,7 @@ export function AnalysisPanel({
                 </div>
                 {/* 読み筋の長さで下が動かないよう、12 手（4 行）が収まる高さを取っておく。スクロールはさせない */}
                 <ol
-                  className="flex min-h-[9.5rem] flex-wrap content-start items-center gap-x-0.5 gap-y-0.5 text-ink pointer-coarse:min-h-[11.5rem]"
+                  className="relative flex min-h-[9.5rem] flex-wrap content-start items-center gap-x-0.5 gap-y-0.5 text-ink pointer-coarse:min-h-[11.5rem]"
                   aria-labelledby="pv-label"
                 >
                   {pvTexts.length === 0 ? (
@@ -213,7 +213,11 @@ export function AnalysisPanel({
                     ))
                   )}
                   {pvTexts.length === PV_LIMIT && pvTruncated && (
-                    <li className="px-1 text-ink-soft" aria-label="この先は省略">
+                    // 並びに入れると折り返しが変わって手がずれるので、枠の右下に重ねる
+                    <li
+                      className="pointer-events-none absolute right-1 bottom-0 text-ink-soft"
+                      aria-label="この先は省略"
+                    >
                       …
                     </li>
                   )}

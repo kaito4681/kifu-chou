@@ -25,7 +25,8 @@ export function MarkBadge({
       <span aria-hidden="true" className="font-black">
         {MARK_SYMBOL[mark]}
       </span>
-      {prefix}
+      {/* 「6手目は」は読み上げだけ。見た目に出すと最善手の欄を押し出す */}
+      {prefix && <span className="sr-only">{prefix}</span>}
       {MARK_LABEL[mark]}
     </span>
   );
