@@ -295,7 +295,11 @@ function Steps() {
               >
                 {i + 1}
               </span>
-              <h3 className="mt-3 text-[1.05rem] font-black">{s.title}</h3>
+              {/* 見た目の番号は aria-hidden なので、見出しで移動しても何番目か分かるよう読み上げ用に入れる */}
+              <h3 className="mt-3 text-[1.05rem] font-black">
+                <span className="sr-only">{i + 1}. </span>
+                {s.title}
+              </h3>
               <p className="mt-1 text-[0.92rem] [word-break:auto-phrase] text-ink-soft">{s.body}</p>
             </li>
           ))}
