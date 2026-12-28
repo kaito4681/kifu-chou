@@ -301,7 +301,7 @@ function Notes() {
           </Note>
           <Note term="解析は、どこで動いていますか？">
             あなたのブラウザの中です。エンジンはサーバーでは動かさず、解析の結果もサーバーに送りません。初めて解析するときは、エンジンを約
-            5MB 読み込みます。エンジン（やねうら王）は GPL-3.0 です（
+            6MB 読み込みます。エンジン（やねうら王）は GPL-3.0 です（
             <Link
               href="/licenses"
               className="font-extrabold text-primary-ink underline underline-offset-4"
