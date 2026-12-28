@@ -1,5 +1,5 @@
 import { myNames } from "../players/store";
-import { parseKif, type KifParseError } from "../shogi/kif";
+import { MAX_KIF_BYTES, parseKif, type KifParseError } from "../shogi/kif";
 import { whichSide } from "../shogi/side";
 import { countGames, findDuplicate, insertGame, MAX_GAMES_PER_USER } from "./store";
 import type { InvalidKif, InvalidKifReason, SaveOutcome, SideQuestion } from "./types";
@@ -24,6 +24,8 @@ export function invalidKif(error: KifParseError): InvalidKif {
  * 登録した名前でどちらが自分か決まらなければ、mySide = null で保存してから聞く（docs/database.md）。
  */
 export async function saveKif(userId: string, kif: string): Promise<SaveOutcome> {
+  // UTF-8 のバイト数は UTF-16 の文字数より少なくならないので、文字数で超えていればバイト数を数えずに断る
+  if (kif.length > MAX_KIF_BYTES) return { kind: "invalid_kif", detail: { reason: "too_large" } };
   const parsed = await parseKif(kif);
   if (!parsed.ok) return { kind: "invalid_kif", detail: invalidKif(parsed.error) };
   const { meta } = parsed;

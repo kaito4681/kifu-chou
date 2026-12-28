@@ -3,10 +3,10 @@ import { fetch } from "void/client";
 import { apiErrorBody, apiErrorMessage } from "../../api/error-message";
 import {
   REASON_LABEL,
-  SIDE_LABEL,
   SIDE_MARK,
   TIME_CONTROL_LABEL,
   formatJstDateTime,
+  resultSummary,
 } from "../../games/labels";
 import { invalidKifMessage, readSaveFailure, type SaveFailure } from "../../games/save-failure";
 import type { GameSummary, SideQuestion } from "../../games/types";
@@ -175,21 +175,16 @@ export function SaveButton({ save, className = "" }: { save: SaveKif; className?
   );
 }
 
-/**
- * 保存の結果の帯。見出しと説明（message）だけを role の中に入れ、
- * ボタンやフォーム（children）は読み上げの対象にしない。
- */
+/** 保存の結果の帯。読み上げは SaveResult の常に置いてある領域が受け持つ */
 function Banner({
   tone,
   title,
-  role,
   onClose,
   message,
   children,
 }: {
   tone: keyof typeof notice;
   title: string;
-  role: "status" | "alert";
   onClose: () => void;
   message?: ReactNode;
   children?: ReactNode;
@@ -197,7 +192,7 @@ function Banner({
   return (
     <div className={`px-4 py-3 ${notice[tone]}`}>
       <div className="flex items-start gap-2">
-        <div role={role} className="min-w-0 flex-1 pt-2">
+        <div className="min-w-0 flex-1 pt-2">
           <h2 className="text-[1.05rem] font-bold">{title}</h2>
           {message}
         </div>
@@ -216,12 +211,7 @@ function Banner({
 }
 
 function GameLine({ game }: { game: GameSummary }) {
-  const result =
-    game.winner === "draw"
-      ? "引き分け"
-      : game.winner
-        ? `${SIDE_LABEL[game.winner]}の勝ち`
-        : "勝敗不明";
+  const result = resultSummary(game.winner, game.mySide).label;
   return (
     <p className="text-[0.9rem] [word-break:auto-phrase]">
       <span className="font-extrabold">
@@ -255,7 +245,6 @@ export function SaveResult({ save }: { save: SaveKif }) {
       banner = (
         <Banner
           tone="info"
-          role="status"
           title="クリップボードが空です"
           onClose={save.dismiss}
           message={
@@ -268,12 +257,7 @@ export function SaveResult({ save }: { save: SaveKif }) {
       break;
     case "clip-error":
       banner = (
-        <Banner
-          tone="info"
-          role="status"
-          title={CLIP_FAILURE_TEXT[status.failure]}
-          onClose={save.dismiss}
-        >
+        <Banner tone="info" title={CLIP_FAILURE_TEXT[status.failure]} onClose={save.dismiss}>
           <button type="button" className={`${secondaryButton} mt-2`} onClick={save.openPaste}>
             貼り付けて保存する
           </button>
@@ -284,7 +268,6 @@ export function SaveResult({ save }: { save: SaveKif }) {
       banner = (
         <Banner
           tone="error"
-          role="alert"
           title="保存できませんでした"
           onClose={save.dismiss}
           message={<p className="text-[0.9rem]">{status.message}</p>}
@@ -295,7 +278,6 @@ export function SaveResult({ save }: { save: SaveKif }) {
       banner = (
         <Banner
           tone="error"
-          role="alert"
           title="棋譜を読めませんでした"
           onClose={save.dismiss}
           message={
@@ -313,7 +295,6 @@ export function SaveResult({ save }: { save: SaveKif }) {
       banner = (
         <Banner
           tone="info"
-          role="status"
           title="この対局は保存済みです"
           onClose={save.dismiss}
           message={<GameLine game={status.game} />}
@@ -324,7 +305,6 @@ export function SaveResult({ save }: { save: SaveKif }) {
       banner = (
         <Banner
           tone="ok"
-          role="status"
           title="保存しました"
           onClose={save.dismiss}
           message={<GameLine game={status.game} />}
@@ -333,16 +313,47 @@ export function SaveResult({ save }: { save: SaveKif }) {
       break;
   }
 
+  const spoken = announcement(status);
   return (
-    <div ref={ref} className="mt-4 scroll-my-24 empty:hidden">
-      {banner}
-    </div>
+    <>
+      {/* 読み上げの領域は常に置いておき、中身だけを替える（中身を持ったまま入れると読まれないことがある） */}
+      <p role="status" className="sr-only">
+        {spoken?.urgent ? "" : spoken?.text}
+      </p>
+      <p role="alert" className="sr-only">
+        {spoken?.urgent ? spoken.text : ""}
+      </p>
+      <div ref={ref} className="mt-4 scroll-my-24 empty:hidden">
+        {banner}
+      </div>
+    </>
   );
+}
+
+/** 帯の見出しと要点。エラーは urgent で、すぐに読み上げる */
+function announcement(status: SaveKif["status"]): { text: string; urgent: boolean } | null {
+  switch (status.kind) {
+    case "empty":
+      return { text: "クリップボードが空です。", urgent: false };
+    case "clip-error":
+      return { text: CLIP_FAILURE_TEXT[status.failure], urgent: false };
+    case "request-error":
+      return { text: `保存できませんでした。${status.message}`, urgent: true };
+    case "invalid-kif":
+      return { text: `棋譜を読めませんでした。${invalidKifMessage(status.detail)}`, urgent: true };
+    case "duplicate":
+      return { text: "この対局は保存済みです。", urgent: false };
+    case "saved":
+      return { text: "保存しました。", urgent: false };
+    default:
+      return null;
+  }
 }
 
 /** 手で貼り付ける欄。クリップボードを読めなかったときにも開く。Esc か「やめる」で閉じる。 */
 export function PasteDialog({ save }: { save: SaveKif }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState("");
   const id = useId();
   const failure = save.status.kind === "clip-error" ? save.status.failure : null;
@@ -350,8 +361,11 @@ export function PasteDialog({ save }: { save: SaveKif }) {
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
-    if (save.pasteOpen && !dialog.open) dialog.showModal();
-    else if (!save.pasteOpen && dialog.open) dialog.close();
+    if (save.pasteOpen && !dialog.open) {
+      dialog.showModal();
+      // showModal は最初のボタン（閉じる）にフォーカスを置くので、すぐ貼り付けられるよう欄へ移す
+      textareaRef.current?.focus();
+    } else if (!save.pasteOpen && dialog.open) dialog.close();
   }, [save.pasteOpen]);
 
   return (
@@ -398,7 +412,7 @@ export function PasteDialog({ save }: { save: SaveKif }) {
           spellCheck={false}
           autoCapitalize="off"
           autoCorrect="off"
-          autoFocus
+          ref={textareaRef}
           placeholder={
             "開始日時：2026/12/27 21:04:05\n先手：…\n後手：…\n手数----指手---------消費時間--\n   1 ７六歩(77)   ( 0:01/00:00:01)"
           }

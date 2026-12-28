@@ -7,8 +7,8 @@ import { saveKif } from "../../../games/save";
 
 /** 貼り付けた KIF を保存する。docs/api.md */
 export const POST = defineHandler.withValidator({
-  // 上限は parseKif が UTF-8 のバイト数で確かめる（超えると invalid_kif）。ここでは桁違いに大きいものだけを弾く
-  body: z.strictObject({ kif: z.string().max(256 * 1024) }),
+  // 大きさの上限は saveKif が確かめ、どれだけ大きくても invalid_kif（too_large）で返す
+  body: z.strictObject({ kif: z.string() }),
 })(async (c, { body }) => {
   const outcome = await saveKif(currentUserId(c), body.kif);
   if (outcome.kind === "duplicate") {

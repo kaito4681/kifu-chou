@@ -66,6 +66,11 @@ describe("saveKif", () => {
     expect(outcome).toEqual({ kind: "invalid_kif", detail: { reason: "too_large" } });
   });
 
+  it("rejects a huge record as too large without parsing it", async () => {
+    const outcome = await t.run(() => saveKif(USER, "a".repeat(1024 * 1024)));
+    expect(outcome).toEqual({ kind: "invalid_kif", detail: { reason: "too_large" } });
+  });
+
   it("saves with no side and asks when no name matches", async () => {
     await addNames(USER, ["someone"]);
     const outcome = await t.run(() => saveKif(USER, FORMAT_A_KIF));
