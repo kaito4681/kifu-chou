@@ -51,7 +51,10 @@ copyFileSync(join(here, "usi-worker.js"), join(out, "usi-worker.js"));
 
 const commit = process.env.YANEURAOU_COMMIT ?? "unknown";
 const buildHash = process.env.BUILD_HASH ?? "unknown";
-const emsdk = /^FROM emscripten\/emsdk:(\S+)/m.exec(readFileSync(join(here, "Dockerfile"), "utf8"));
+// The tag only (the FROM line also pins the image digest after "@").
+const emsdk = /^FROM emscripten\/emsdk:([^\s@]+)/m.exec(
+  readFileSync(join(here, "Dockerfile"), "utf8"),
+);
 
 const files = readdirSync(out)
   .filter((name) => name !== "manifest.json")

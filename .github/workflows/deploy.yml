@@ -14,21 +14,56 @@ on:
 permissions:
   contents: read
 
+# For the whole run (engine-build and deploy), so production deploys happen in push order even
+# when one run's engine build takes longer than a later run's.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
 jobs:
-  deploy:
+  # Builds the engine with no environment and no secrets. The build runs code from the
+  # YaneuraOu submodule and the emsdk image (and the smoke test runs the built engine
+  # JavaScript), so it is kept away from the job that holds CLOUDFLARE_API_TOKEN.
+  # Not named `engine`: that name is the required check from engine.yml.
+  engine-build:
     runs-on: ubuntu-latest
-    environment:
-      name: production
-      url: ${{ steps.deploy.outputs.url }}
-    concurrency:
-      group: deploy-production
-      cancel-in-progress: false
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
-      - uses: ./.github/actions/setup
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
       - uses: ./.github/actions/engine-wasm
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: engine
+          path: public/engine
+          if-no-files-found: error
+          # Long enough to re-run the deploy job alone after a failure.
+          retention-days: 7
+
+  deploy:
+    needs: engine-build
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: ${{ steps.deploy.outputs.url }}
+    steps:
+      # No submodules: the engine comes from the engine-build job as an artifact. This job never
+      # runs the engine JavaScript or anything from vendor/YaneuraOu or the emsdk image.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+        with:
+          # The engine job runs untrusted code in the same cache scope; don't restore caches here.
+          no-cache: "true"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: engine
+          path: public/engine
       - id: deploy
         run: |
           set -o pipefail
