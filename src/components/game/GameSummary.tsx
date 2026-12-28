@@ -27,10 +27,12 @@ export function GameSummary({ game }: { game: Game }) {
     { side: "gote", name: game.goteName, rank: game.goteRank },
   ];
 
+  const outcome = myOutcome(game);
+
   return (
     <header className="mt-1 mb-4 flex items-start gap-3 card px-4 py-3.5 md:mb-6 md:items-center md:gap-4 md:px-5 md:py-4">
-      {/* 結果は横に文字でも書くので、印は読み上げない */}
-      <OutcomeBadge outcome={myOutcome(game)} size="lg" decorative />
+      {/* 結果は横に文字でも書くので、印は読み上げない。どちらが自分か答えていない対局は印を出さない */}
+      {outcome !== "unanswered" && <OutcomeBadge outcome={outcome} size="lg" decorative />}
       <div className="min-w-0">
         <h1 className="flex flex-wrap items-baseline gap-x-2 text-[clamp(1.05rem,0.9rem+1vw,1.4rem)] font-black">
           {players.map((p, i) => (
