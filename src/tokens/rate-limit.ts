@@ -10,7 +10,7 @@
  * 同時に送っても上限を超えない。
  * 断った分は数えない。保存できなかった KIF（読めない・保存済み）も 1 回と数える。
  */
-import { apiRateLimit, apiToken } from "@schema";
+import { apiRateLimit } from "@schema";
 import { db, eq, sql } from "void/db";
 
 export const UPLOAD_WINDOW_MS = 10 * 60 * 1000;
@@ -48,13 +48,8 @@ export function retryAfterSeconds(
 
 /**
  * userId のユーザーが 1 回送ったと数える。上限に当たっていれば数えずに、何秒後に送れるかを返す。
- * 数えたときは、使ったトークン（tokenId）の最後に使った日時も書き換える。
  */
-export async function consumeUpload(
-  userId: string,
-  tokenId: string,
-  now: number,
-): Promise<RateLimitResult> {
+export async function consumeUpload(userId: string, now: number): Promise<RateLimitResult> {
   const w = windowStart(now);
   const d = dayStart(now);
   // 初めてなら行を作る。あれば数える。ON CONFLICT の SET と WHERE の列は、書き換える前の行の値を指す。
@@ -74,13 +69,7 @@ export async function consumeUpload(
         AND NOT (${apiRateLimit.dayStart} = ${d} AND ${apiRateLimit.dayCount} >= ${UPLOADS_PER_DAY})`,
     })
     .returning({ userId: apiRateLimit.userId });
-  if (counted.length > 0) {
-    await db
-      .update(apiToken)
-      .set({ lastUsedAt: new Date(now) })
-      .where(eq(apiToken.id, tokenId));
-    return { ok: true };
-  }
+  if (counted.length > 0) return { ok: true };
 
   const [row] = await db
     .select({

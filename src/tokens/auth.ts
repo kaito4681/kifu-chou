@@ -41,8 +41,8 @@ export async function authorizeToken(
   if (route === null) return { ok: false, status: 403, error: "insufficient_scope" };
 
   if (RATE_LIMITED_ROUTES.has(route)) {
-    // ユーザーごとに数える。数えたら最後に使った日時も書く
-    const limit = await consumeUpload(found.userId, found.id, now);
+    // ユーザーごとに数える
+    const limit = await consumeUpload(found.userId, now);
     if (!limit.ok) {
       return {
         ok: false,
@@ -51,7 +51,8 @@ export async function authorizeToken(
         retryAfterSeconds: limit.retryAfterSeconds,
       };
     }
-  } else if (lastUsedIsStale(found.lastUsedAt, now)) {
+  }
+  if (lastUsedIsStale(found.lastUsedAt, now)) {
     // レスポンスを待たせずに書く。失敗してもリクエストは通す
     waitUntil(touchApiToken(found.id, now));
   }

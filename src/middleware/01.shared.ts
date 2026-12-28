@@ -38,7 +38,9 @@ export default defineMiddleware(async (c, next) => {
   c.set("tokenRequest", { tokenId: decision.token.id, route: decision.route });
   await next();
 
-  // ショートカットが通知にそのまま出せるよう、JSON の本文に短い日本語の message を足す
+  // ショートカットが通知にそのまま出せるよう、JSON の本文に短い日本語の message を足す。
+  // message を足すのはエラーと POST /api/games の答えだけなので、ほかは本文を読まない（対局の本文は大きい）
+  if (c.res.status < 400 && decision.route !== "POST /api/games") return;
   if (!c.res.headers.get("content-type")?.includes("application/json")) return;
   const body: unknown = await c.res
     .clone()

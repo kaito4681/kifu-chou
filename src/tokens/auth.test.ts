@@ -76,6 +76,22 @@ describe("authorizeToken", () => {
     });
   });
 
+  it("shares the upload count between the user's tokens and keeps it when a token is remade", async () => {
+    const a = await newToken(["games:write"]);
+    const b = await newToken(["games:write"]);
+    for (let i = 0; i < UPLOADS_PER_WINDOW / 2; i++) {
+      expect((await t.run(() => authorizeToken(a.token, "POST", "/api/games", NOW))).ok).toBe(true);
+      expect((await t.run(() => authorizeToken(b.token, "POST", "/api/games", NOW))).ok).toBe(true);
+    }
+    expect((await t.run(() => findApiToken(b.token)))?.lastUsedAt).toBe(NOW);
+    await t.run(() => deleteApiToken("user-1", a.apiToken.id));
+    await t.run(() => deleteApiToken("user-1", b.apiToken.id));
+    const fresh = await newToken(["games:write"]);
+    expect((await t.run(() => authorizeToken(fresh.token, "POST", "/api/games", NOW))).ok).toBe(
+      false,
+    );
+  });
+
   it("does not rate-limit reads and records their last use", async () => {
     const { token } = await newToken(["analysis"]);
     for (let i = 0; i < UPLOADS_PER_WINDOW + 1; i++) {
