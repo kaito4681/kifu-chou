@@ -6,11 +6,12 @@
 export const SCOPE_ROUTES = {
   /** 棋譜を送る（iPhone のショートカット） */
   "games:write": ["POST /api/games"],
-  /** 手元の解析ツール。対局を読み、解析の結果を書く */
+  /** 手元の解析ツール（tools/analyze）。対局を読み、解析の結果を書く。送る回数は数えない */
   analysis: [
     "GET /api/games",
     "GET /api/games/:id",
-    // 解析の結果を書く API ができたら、ここに "PUT /api/games/:id/analysis" を足す
+    "GET /api/analysis/pending",
+    "PUT /api/games/:id/analysis",
   ],
 } as const satisfies Record<string, readonly string[]>;
 

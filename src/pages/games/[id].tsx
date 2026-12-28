@@ -35,7 +35,11 @@ function useDetail(props: Props) {
         s.source === props
           ? {
               ...s,
-              detail: { game: { ...s.detail.game, mySide: input.answer }, askSide: null },
+              detail: {
+                ...s.detail,
+                game: { ...s.detail.game, mySide: input.answer },
+                askSide: null,
+              },
             }
           : s,
       );
@@ -46,7 +50,7 @@ function useDetail(props: Props) {
 }
 
 export default function GameDetailPage(props: Props) {
-  const { game, askSide, answer } = useDetail(props);
+  const { game, askSide, analysis, answer } = useDetail(props);
   return (
     <div className="container-page pt-4 pb-8 md:pt-6">
       <BackLink />
@@ -63,7 +67,7 @@ export default function GameDetailPage(props: Props) {
         />
       )}
       {/* 対局を移ったときに手数や反転を持ち越さないよう、id ごとに作り直す */}
-      <GameReplay key={game.id} game={game} />
+      <GameReplay key={game.id} game={game} analysis={analysis} />
       <DeleteGame key={`delete-${game.id}`} gameId={game.id} />
     </div>
   );

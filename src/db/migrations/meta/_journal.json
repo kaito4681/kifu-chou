@@ -29,6 +29,13 @@
       "when": 1798458376989,
       "tag": "20261228114616_add_api_token",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1798475509911,
+      "tag": "20261228163149_add_game_analysis",
+      "breakpoints": true
     }
   ]
 }

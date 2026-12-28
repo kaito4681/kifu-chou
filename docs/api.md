@@ -39,10 +39,10 @@ iPhone のショートカット（[`shortcut.md`](./shortcut.md)）や手元の�
 
 権限（scope）ごとに呼べる API。決まりは `src/tokens/scopes.ts` の `SCOPE_ROUTES` だけにあり、API を足すときはそこに 1 行足す。
 
-| 権限          | 呼べる API                                                                       |
-| ------------- | -------------------------------------------------------------------------------- |
-| `games:write` | `POST /api/games`                                                                |
-| `analysis`    | `GET /api/games`、`GET /api/games/{id}`（解析の結果を書く API は、できたら足す） |
+| 権限          | 呼べる API                                                                                           |
+| ------------- | ---------------------------------------------------------------------------------------------------- |
+| `games:write` | `POST /api/games`                                                                                    |
+| `analysis`    | `GET /api/games`、`GET /api/games/{id}`、`GET /api/analysis/pending`、`PUT /api/games/{id}/analysis` |
 
 | status | `error`              | いつ                                         |
 | ------ | -------------------- | -------------------------------------------- |
@@ -102,6 +102,7 @@ iPhone のショートカット（[`shortcut.md`](./shortcut.md)）や手元の�
 | 409    | `duplicate`          | 同じ対局が保存済み                                              |
 | 409    | `name_duplicate`     | 同じ名前が登録済み                                              |
 | 422    | `invalid_kif`        | KIF が読めない（理由は `reason`。下の「棋譜の保存」）           |
+| 422    | `too_many_plies`     | 解析結果の局面の数が、対局の手数 + 1 を超える                   |
 | 422    | `game_limit`         | 保存できる対局の数（1 人 10,000 局）を超える                    |
 | 422    | `name_empty`         | 名前が空（前後の空白を除いたあと）                              |
 | 422    | `name_too_long`      | 名前が 50 文字を超える                                          |
@@ -113,22 +114,24 @@ iPhone のショートカット（[`shortcut.md`](./shortcut.md)）や手元の�
 
 ## エンドポイント一覧
 
-| メソッド | パス                     | 中身                               | 成功                      |
-| -------- | ------------------------ | ---------------------------------- | ------------------------- |
-| GET      | `/api/health`            | 動いているか（ログイン不要）       | 200 `{"status":"ok"}`     |
-| GET      | `/api/games`             | 対局の一覧（絞り込みとページ分け） | 200 `GameListPage`        |
-| POST     | `/api/games`             | 貼り付けた KIF を保存する          | 201 `SavedGame`           |
-| GET      | `/api/games/{id}`        | 対局の詳細（KIF の原本を含む）     | 200 `GameDetailResult`    |
-| DELETE   | `/api/games/{id}`        | 対局を消す                         | 204                       |
-| PUT      | `/api/games/{id}/side`   | 「どちらがあなたですか？」の答え   | 204                       |
-| GET      | `/api/player-names`      | 自分の名前の一覧（登録した順）     | 200 `{ names }`           |
-| POST     | `/api/player-names`      | 名前を足す                         | 201 `PlayerName`          |
-| PATCH    | `/api/player-names/{id}` | 名前を変える                       | 200 `PlayerName`          |
-| DELETE   | `/api/player-names/{id}` | 名前を消す                         | 204                       |
-| GET      | `/api/tokens`            | 自分の API トークンの一覧          | 200 `{ tokens }`          |
-| POST     | `/api/tokens`            | API トークンを作る                 | 201 `{ token, apiToken }` |
-| POST     | `/api/tokens/shortcut`   | ショートカットのトークンを作る     | 201 `{ token, apiToken }` |
-| DELETE   | `/api/tokens/{id}`       | API トークンを取り消す             | 204                       |
+| メソッド | パス                       | 中身                               | 成功                      |
+| -------- | -------------------------- | ---------------------------------- | ------------------------- |
+| GET      | `/api/health`              | 動いているか（ログイン不要）       | 200 `{"status":"ok"}`     |
+| GET      | `/api/games`               | 対局の一覧（絞り込みとページ分け） | 200 `GameListPage`        |
+| POST     | `/api/games`               | 貼り付けた KIF を保存する          | 201 `SavedGame`           |
+| GET      | `/api/games/{id}`          | 対局の詳細（KIF の原本を含む）     | 200 `GameDetailResult`    |
+| DELETE   | `/api/games/{id}`          | 対局を消す                         | 204                       |
+| PUT      | `/api/games/{id}/side`     | 「どちらがあなたですか？」の答え   | 204                       |
+| PUT      | `/api/games/{id}/analysis` | 解析結果を保存する（置き換え）     | 204                       |
+| GET      | `/api/analysis/pending`    | まだ解析結果のない対局             | 200 `{ games }`           |
+| GET      | `/api/player-names`        | 自分の名前の一覧（登録した順）     | 200 `{ names }`           |
+| POST     | `/api/player-names`        | 名前を足す                         | 201 `PlayerName`          |
+| PATCH    | `/api/player-names/{id}`   | 名前を変える                       | 200 `PlayerName`          |
+| DELETE   | `/api/player-names/{id}`   | 名前を消す                         | 204                       |
+| GET      | `/api/tokens`              | 自分の API トークンの一覧          | 200 `{ tokens }`          |
+| POST     | `/api/tokens`              | API トークンを作る                 | 201 `{ token, apiToken }` |
+| POST     | `/api/tokens/shortcut`     | ショートカットのトークンを作る     | 201 `{ token, apiToken }` |
+| DELETE   | `/api/tokens/{id}`         | API トークンを取り消す             | 204                       |
 
 日時はすべて unix ミリ秒。対局の列の意味は [`database.md`](./database.md) の `game` と同じ。
 
@@ -184,3 +187,14 @@ iPhone のショートカット（[`shortcut.md`](./shortcut.md)）や手元の�
 - 取り消したトークンは、すぐに 401 `invalid_token` になる
 - `POST /api/tokens/shortcut` は `/shortcut` の「トークンを作る」が使う。本文はいらず、名前「iPhone のショートカット」・権限 `games:write` のトークンを作る。名前と権限が同じ古いトークンは、同じ `db.batch`（トランザクション）で取り消す。上限の 5 個には取り消すトークンを数えず、作れなかったときは古いトークンを残す
 - `POST /api/tokens` は同じ名前があっても置き換えない（マイページから作るとき）
+
+## 解析結果（`/api/games/{id}/analysis`・`/api/analysis/pending`）
+
+- 解析は利用者のパソコンで `tools/analyze` が行う。サーバー（Worker）ではエンジンを動かさず、結果を保存して見せるだけ。くわしくは [`analysis.md`](./analysis.md)
+- `PUT /api/games/{id}/analysis` の本文は `{ engine, settings: { byoyomiMs, nodes }, plies }`。前の結果は置き換える
+  - `plies[n]` は n 手指したあとの局面の `{ cp, mate, pv }`。点数は先手から見た値。`mate` は正なら先手が詰ます
+  - `pv` は USI の指し手で 8 手まで。最初の手が最善手
+  - 局面の数は 1 以上、対局の手数 + 1 以下（途中までの解析も受け付ける）。超えると `422 too_many_plies`
+- `GET /api/games/{id}` は `analysis`（なければ null）も返す
+- `GET /api/analysis/pending?limit=20` は、まだ解析結果のない対局を新しい順に返す（`limit` は 100 まで）
+- `tools/analyze` は、権限 `analysis` の API トークンを `Authorization: Bearer <トークン>` に付けて呼ぶ（上の「API トークン」）。送る回数の制限はかからない

@@ -14,6 +14,7 @@ erDiagram
     user ||--o{ game : "保存した対局"
     user ||--o{ api_token : "API トークン"
     user ||--o| api_rate_limit : "トークンで送った回数"
+    game ||--o| game_analysis : "解析結果"
 
     user {
         text id PK "アプリ内で使うのはこれだけ"
@@ -88,6 +89,14 @@ erDiagram
         integer dayStart "日本時間の今日の始まり"
         integer dayCount
     }
+    game_analysis {
+        text gameId PK "FK game.id"
+        text userId FK
+        text engine "エンジンと評価関数の名前"
+        text settings "1 手の読みの量の JSON"
+        text plies "手数ごとの点数と読み筋の JSON"
+        integer createdAt
+    }
 ```
 
 `verification`（ログイン途中の一時データ）は省略。外部キーはすべて `ON DELETE CASCADE`。
@@ -146,6 +155,19 @@ iPhone のショートカットや手元のツールが、Cookie の代わりに
 - 1 回の `INSERT … ON CONFLICT DO UPDATE … WHERE` で数えると同時に上限を確かめる。上限なら書き換えない
 - `user` の表は Better Auth のものなので、列を足さずに別の表にする
 
+### `game_analysis`
+
+対局の解析結果。1 局 1 行で、解析し直したら置き換える。解析は利用者のパソコンで行い（[`analysis.md`](./analysis.md)）、ここには結果だけを入れる。
+
+| 列         | 中身                                                                                       |
+| ---------- | ------------------------------------------------------------------------------------------ |
+| `engine`   | エンジンと評価関数の名前（例: `YaneuraOu NNUE 9.00git 64AVX2 / Hao (tanuki- 2023-05-08)`） |
+| `settings` | `{"byoyomiMs":1000,"nodes":null}`                                                          |
+| `plies`    | 局面ごとに `[cp, mate, "読み筋"]` の配列（`src/analysis/codec.ts`）。点数は先手から見た値  |
+
+- 項目名を毎回書かないよう配列にする。読み筋は 5 手（最大 8 手）までにする
+- 1 局（120 手）で 5〜6KB ほど。KIF の原本と合わせても 1 局 15KB ほどで、無料枠に収まる
+
 ## 設計の理由
 
 - **重複の判定は指し手のハッシュで行う**：`UNIQUE(userId, startedAt, movesHash)`。名前を使うと、名前を変えたときに二重に保存してしまう。この索引は一覧の並び替えにも使う
@@ -158,5 +180,4 @@ iPhone のショートカットや手元のツールが、Cookie の代わりに
 
 ## 将来
 
-- 解析結果は `game` を参照する別のテーブルに置く
 - 退会とバックアップは、あとで足す

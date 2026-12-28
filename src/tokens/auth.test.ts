@@ -99,4 +99,14 @@ describe("authorizeToken", () => {
     }
     expect((await t.run(() => findApiToken(token)))?.lastUsedAt).toBe(NOW);
   });
+
+  it("does not rate-limit writing analysis results", async () => {
+    const { token } = await newToken(["analysis"]);
+    for (let i = 0; i < UPLOADS_PER_WINDOW + 1; i++) {
+      const decision = await t.run(() =>
+        authorizeToken(token, "PUT", "/api/games/g1/analysis", NOW),
+      );
+      expect(decision).toMatchObject({ ok: true, route: "PUT /api/games/:id/analysis" });
+    }
+  });
 });

@@ -32,6 +32,10 @@
     {
       "name": "tokens",
       "description": "API トークン（Cookie でログインしているときだけ）"
+    },
+    {
+      "name": "analysis",
+      "description": "解析結果（解析は利用者のパソコンで行う。docs/analysis.md）"
     }
   ],
   "paths": {
@@ -367,7 +371,7 @@
         "tags": ["games"],
         "operationId": "getGame",
         "summary": "対局の詳細",
-        "description": "KIF の原本を含む。盤面の再生に要る読み込みはブラウザで行う。他人の対局は 404。 API トークンでは `analysis` の権限が要る。",
+        "description": "KIF の原本を含む。盤面の再生に要る読み込みはブラウザで行う。他人の対局は 404。 解析結果があれば analysis に入る。 API トークンでは `analysis` の権限が要る。",
         "responses": {
           "200": {
             "description": "対局",
@@ -478,6 +482,158 @@
             "$ref": "#/components/responses/NotFound"
           }
         }
+      }
+    },
+    "/api/games/{id}/analysis": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "description": "対局の ID",
+          "schema": {
+            "type": "string",
+            "maxLength": 64
+          }
+        }
+      ],
+      "put": {
+        "tags": ["analysis"],
+        "operationId": "putGameAnalysis",
+        "summary": "解析結果を保存する（置き換え）",
+        "description": "tools/analyze（利用者のパソコンで動かすエンジン）の結果を保存する。前の結果は置き換える。サーバーではエンジンを動かさない。plies[n] は n 手指したあとの局面で、数は 1 以上 moveCount + 1 以下（途中までの解析も受け付ける）。他人の対局は 404。 API トークンでは `analysis` の権限が要る。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnalysisInput"
+              },
+              "example": {
+                "engine": "YaneuraOu NNUE 9.00git 64AVX2 / Hao (tanuki- 2023-05-08)",
+                "settings": {
+                  "byoyomiMs": 1000,
+                  "nodes": null
+                },
+                "plies": [
+                  {
+                    "cp": 64,
+                    "mate": null,
+                    "pv": ["2g2f", "8c8d", "7g7f"]
+                  },
+                  {
+                    "cp": 54,
+                    "mate": null,
+                    "pv": ["8c8d", "2g2f"]
+                  },
+                  {
+                    "cp": null,
+                    "mate": -3,
+                    "pv": ["5a4b", "G*4c", "4b5a"]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "保存した"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/TokenUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/TokenForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "description": "plies の数が対局の手数 + 1 を超える",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "too_many_plies"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerToken": []
+          }
+        ]
+      }
+    },
+    "/api/analysis/pending": {
+      "get": {
+        "tags": ["analysis"],
+        "operationId": "listPendingAnalysis",
+        "summary": "まだ解析結果のない対局",
+        "description": "新しい順に limit 局まで。tools/analyze が解析する対局を選ぶのに使う。 API トークンでは `analysis` の権限が要る。",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "返す数（既定 20）",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "対局",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["games"],
+                  "properties": {
+                    "games": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PendingGame"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/TokenUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/TokenForbidden"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerToken": []
+          }
+        ]
       }
     },
     "/api/player-names": {
@@ -903,7 +1059,7 @@
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "kc_ + 32 バイトの乱数（base64url）",
-        "description": "API トークン。マイページで作る。権限: `games:write`（POST /api/games）、`analysis`（GET /api/games、GET /api/games/{id}）"
+        "description": "API トークン。マイページで作る。権限: `games:write`（POST /api/games）、`analysis`（GET /api/games、GET /api/games/{id}、GET /api/analysis/pending、PUT /api/games/{id}/analysis）"
       }
     },
     "responses": {
@@ -1061,6 +1217,7 @@
               "duplicate",
               "name_duplicate",
               "invalid_kif",
+              "too_many_plies",
               "game_limit",
               "name_empty",
               "name_too_long",
@@ -1393,7 +1550,7 @@
       },
       "GameDetailResult": {
         "type": "object",
-        "required": ["game", "askSide"],
+        "required": ["game", "askSide", "analysis"],
         "properties": {
           "game": {
             "$ref": "#/components/schemas/GameDetail"
@@ -1408,6 +1565,17 @@
               }
             ],
             "description": "mySide が null のときだけ。答え済みなら null"
+          },
+          "analysis": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GameAnalysis"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "解析結果。まだなければ null"
           }
         }
       },
@@ -1533,6 +1701,120 @@
           },
           "apiToken": {
             "$ref": "#/components/schemas/ApiToken"
+          }
+        }
+      },
+      "AnalysisInput": {
+        "type": "object",
+        "required": ["engine", "settings", "plies"],
+        "additionalProperties": false,
+        "properties": {
+          "engine": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "エンジンと評価関数の名前"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/AnalysisSettings"
+          },
+          "plies": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 2000,
+            "items": {
+              "$ref": "#/components/schemas/AnalysisPly"
+            },
+            "description": "plies[n] は n 手指したあとの局面（plies[0] は開始局面）"
+          }
+        }
+      },
+      "AnalysisPly": {
+        "type": "object",
+        "required": ["cp", "mate", "pv"],
+        "additionalProperties": false,
+        "description": "ある手数の局面の評価。点数はどちらも先手から見た値。cp と mate の両方は入らない（読めなかった局面はどちらも null）",
+        "properties": {
+          "cp": {
+            "type": ["integer", "null"],
+            "minimum": -100000,
+            "maximum": 100000,
+            "description": "評価値（centipawn）。先手がよければ正"
+          },
+          "mate": {
+            "type": ["integer", "null"],
+            "minimum": -10000,
+            "maximum": 10000,
+            "not": {
+              "const": 0
+            },
+            "description": "詰みまでの手数。正なら先手が詰ます、負なら後手が詰ます。0 は使わない"
+          },
+          "pv": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "type": "string",
+              "pattern": "^(?:[1-9][a-i][1-9][a-i]\\+?|[PLNSGBR]\\*[1-9][a-i])$"
+            },
+            "description": "読み筋（USI）。最初の手が最善手。投了などで指し手がなければ空"
+          }
+        }
+      },
+      "GameAnalysis": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/AnalysisInput"
+          },
+          {
+            "type": "object",
+            "required": ["createdAt"],
+            "properties": {
+              "createdAt": {
+                "type": "integer",
+                "description": "保存した日時（unix ミリ秒）"
+              }
+            }
+          }
+        ]
+      },
+      "AnalysisSettings": {
+        "type": "object",
+        "required": ["byoyomiMs", "nodes"],
+        "additionalProperties": false,
+        "description": "1 手あたりの読みの量",
+        "properties": {
+          "byoyomiMs": {
+            "type": ["integer", "null"],
+            "minimum": 1,
+            "maximum": 600000,
+            "description": "1 手に使った時間（ミリ秒）"
+          },
+          "nodes": {
+            "type": ["integer", "null"],
+            "minimum": 1,
+            "description": "1 手に読んだ局面の数"
+          }
+        }
+      },
+      "PendingGame": {
+        "type": "object",
+        "required": ["id", "startedAt", "moveCount", "senteName", "goteName"],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "integer"
+          },
+          "moveCount": {
+            "type": "integer"
+          },
+          "senteName": {
+            "type": "string"
+          },
+          "goteName": {
+            "type": "string"
           }
         }
       }

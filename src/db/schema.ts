@@ -118,8 +118,31 @@ export const apiRateLimit = sqliteTable("api_rate_limit", {
   dayCount: integer("dayCount").notNull(),
 });
 
+/**
+ * 対局の解析結果（docs/database.md、docs/analysis.md）。1 局 1 行で、解析し直したら置き換える。
+ * 解析は利用者のパソコンで動かし、ここには結果だけを入れる（Worker ではエンジンを動かさない）。
+ */
+export const gameAnalysis = sqliteTable("game_analysis", {
+  gameId: text("gameId")
+    .primaryKey()
+    .references(() => game.id, { onDelete: "cascade" }),
+  userId: text("userId")
+    .notNull()
+    .references(() => userTable.id, { onDelete: "cascade" }),
+  // エンジンと評価関数の名前（例: `YaneuraOu NNUE 9.00git 64AVX2 / Hao`）
+  engine: text("engine").notNull(),
+  // 1 手あたりの読みの量の JSON（`{"byoyomiMs":1000,"nodes":null}`）
+  settings: text("settings").notNull(),
+  // 手数ごとの結果の JSON。形は src/analysis/codec.ts
+  plies: text("plies").notNull(),
+  createdAt: integer("createdAt", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
+
 export type PlayerName = typeof playerName.$inferSelect;
 export type NewPlayerName = typeof playerName.$inferInsert;
 export type Game = typeof game.$inferSelect;
 export type NewGame = typeof game.$inferInsert;
 export type ApiToken = typeof apiToken.$inferSelect;
+export type GameAnalysisRow = typeof gameAnalysis.$inferSelect;

@@ -16,6 +16,19 @@ describe("matchTokenRoute", () => {
     expect(matchTokenRoute(["games:write"], "DELETE", "/api/games/g1")).toBeNull();
   });
 
+  it("lets analysis list pending games and write results", () => {
+    expect(matchTokenRoute(["analysis"], "GET", "/api/analysis/pending")).toBe(
+      "GET /api/analysis/pending",
+    );
+    expect(matchTokenRoute(["analysis"], "PUT", "/api/games/g1/analysis")).toBe(
+      "PUT /api/games/:id/analysis",
+    );
+    expect(matchTokenRoute(["analysis"], "GET", "/api/games/g1/analysis")).toBeNull();
+    expect(matchTokenRoute(["analysis"], "PUT", "/api/games//analysis")).toBeNull();
+    expect(matchTokenRoute(["games:write"], "PUT", "/api/games/g1/analysis")).toBeNull();
+    expect(matchTokenRoute(["games:write"], "GET", "/api/analysis/pending")).toBeNull();
+  });
+
   it("lets analysis read games", () => {
     expect(matchTokenRoute(["analysis"], "GET", "/api/games")).toBe("GET /api/games");
     expect(matchTokenRoute(["analysis"], "GET", "/api/games/g1")).toBe("GET /api/games/:id");
@@ -53,6 +66,10 @@ describe("SCOPE_ROUTES", () => {
     for (const routes of Object.values(SCOPE_ROUTES)) {
       for (const route of routes) expect(route).toMatch(/^(GET|POST|PUT|PATCH|DELETE) \/api\/\S+$/);
     }
+  });
+
+  it("does not rate-limit analysis routes", () => {
+    for (const route of SCOPE_ROUTES.analysis) expect(RATE_LIMITED_ROUTES.has(route)).toBe(false);
   });
 
   it("rate-limits only routes that some scope allows", () => {

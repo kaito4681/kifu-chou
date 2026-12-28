@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
+import type { GameAnalysis } from "../../analysis/types";
 import { downloadBaseName } from "../../games/labels";
 import type { GameDetail } from "../../games/types";
 import { exportCsa, exportKif } from "../../shogi/export";
@@ -14,6 +15,7 @@ import {
   FlipIcon,
 } from "../icons";
 import { ShogiBoard, type BoardPlayer } from "../shogi/ShogiBoard";
+import { AnalysisPanel } from "./AnalysisPanel";
 import { button, notice } from "../ui";
 
 type Loaded =
@@ -43,7 +45,13 @@ const moveRow =
  * 盤面の再生・棋譜・ダウンロード。
  * KIF の読み込みはブラウザだけで行う（サーバーで描くときは空の盤を出す）。
  */
-export function GameReplay({ game }: { game: GameDetail }) {
+export function GameReplay({
+  game,
+  analysis,
+}: {
+  game: GameDetail;
+  analysis: GameAnalysis | null;
+}) {
   const [loaded, setLoaded] = useState<Loaded>({ status: "loading" });
   const [ply, setPly] = useState(0);
   // 既定は自分の側を下にする。自分が分からなければ先手を下にする
@@ -234,6 +242,14 @@ export function GameReplay({ game }: { game: GameDetail }) {
             <Kbd>←</Kbd> <Kbd>→</Kbd> で1手ずつ動かせます
           </p>
         </div>
+
+        <AnalysisPanel
+          analysis={analysis}
+          record={loaded.status === "ready" ? loaded.record : null}
+          total={total}
+          ply={ply}
+          onSelect={go}
+        />
       </section>
 
       <aside className="grid gap-4 lg:sticky lg:top-19">
