@@ -5,7 +5,8 @@ import { FORMAT_A_KIF, FORMAT_B_KIF, makeKif } from "../shogi/test-fixtures";
 import { useTestDb } from "../test/d1";
 import { MAX_PLAYER_NAMES } from "../players/name";
 import { addPlayerName, myNames } from "../players/store";
-import { answerSide, invalidKif, saveKif } from "./save";
+import { MAX_KIF_BYTES } from "../shogi/kif";
+import { answerSide, invalidKif, saveGameBody, saveKif } from "./save";
 import { getGameSummary, MAX_GAMES_PER_USER } from "./store";
 
 // FORMAT_A_KIF は 先手：ひよこ名人、後手：こねこ師範
@@ -221,5 +222,20 @@ describe("answerSide", () => {
     expect(await answer({ gameId: id, answer: "sente", remember: true }, OTHER)).toBe(false);
     expect(await get(id)).toMatchObject({ mySide: null, mySideManual: false });
     expect(await t.run(() => myNames(OTHER))).toEqual([]);
+  });
+});
+
+describe("saveGameBody", () => {
+  it("accepts a KIF up to the size limit in characters", () => {
+    expect(saveGameBody.safeParse({ kif: FORMAT_A_KIF }).success).toBe(true);
+    expect(saveGameBody.safeParse({ kif: "a".repeat(MAX_KIF_BYTES) }).success).toBe(true);
+    // 1 文字 3 バイトでも、文字数では断らない（バイト数は saveKif が確かめる）
+    expect(saveGameBody.safeParse({ kif: "歩".repeat(MAX_KIF_BYTES) }).success).toBe(true);
+  });
+
+  it("rejects a KIF longer than the size limit in characters, and extra fields", () => {
+    expect(saveGameBody.safeParse({ kif: "a".repeat(MAX_KIF_BYTES + 1) }).success).toBe(false);
+    expect(saveGameBody.safeParse({ kif: "x", extra: 1 }).success).toBe(false);
+    expect(saveGameBody.safeParse({}).success).toBe(false);
   });
 });

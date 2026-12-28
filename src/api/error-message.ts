@@ -20,6 +20,8 @@ const COMMON_MESSAGES: Readonly<Record<string, string>> = {
     "このページからの操作として受け付けられませんでした。ページを読み込み直してください。",
   invalid_request:
     "送った内容を読めませんでした。ページを読み込み直してから、もう一度試してください。",
+  too_large: "送った内容が大きすぎます。",
+  rate_limited: "続けて送りすぎました。しばらく待ってから、もう一度試してください。",
 };
 
 const NETWORK_MESSAGE = "通信できませんでした。つながるところで、もう一度試してください。";

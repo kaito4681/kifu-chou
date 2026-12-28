@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MAX_KIF_BYTES } from "../shogi/kif";
-import { invalidKifMessage, readSaveFailure } from "./save-failure";
+import { invalidKifMessage, isTooLargeKif, readSaveFailure } from "./save-failure";
 import type { GameSummary } from "./types";
 
 // 架空の対局
@@ -42,6 +42,13 @@ describe("readSaveFailure", () => {
     });
   });
 
+  it("treats a body rejected as too large like a KIF that is too large", () => {
+    expect(readSaveFailure({ error: "too_large" })).toEqual({
+      kind: "invalid-kif",
+      detail: { reason: "too_large" },
+    });
+  });
+
   it("reads the saved game of a duplicate", () => {
     expect(readSaveFailure({ error: "duplicate", gameId: GAME.id, game: GAME })).toEqual({
       kind: "duplicate",
@@ -70,5 +77,15 @@ describe("invalidKifMessage", () => {
 
   it("states the same size limit as the parser", () => {
     expect(invalidKifMessage({ reason: "too_large" })).toContain(`${MAX_KIF_BYTES / 1024}KB`);
+  });
+});
+
+describe("isTooLargeKif", () => {
+  it("counts UTF-8 bytes, not characters", () => {
+    expect(isTooLargeKif("a".repeat(MAX_KIF_BYTES))).toBe(false);
+    expect(isTooLargeKif("a".repeat(MAX_KIF_BYTES + 1))).toBe(true);
+    // 歩 は UTF-8 で 3 バイト
+    expect(isTooLargeKif("歩".repeat(Math.floor(MAX_KIF_BYTES / 3)))).toBe(false);
+    expect(isTooLargeKif("歩".repeat(Math.floor(MAX_KIF_BYTES / 3) + 1))).toBe(true);
   });
 });

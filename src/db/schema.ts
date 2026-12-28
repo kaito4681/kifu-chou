@@ -103,20 +103,32 @@ export const apiToken = sqliteTable(
 );
 
 /**
- * トークンで送った回数（docs/api.md の「送る回数の制限」）。1 人 1 行。
- * トークンごとではなくユーザーごとに数えるので、トークンを作り直しても回数は戻らない。
+ * 送った回数を数える表の列。1 人 1 行（docs/api.md の「送る回数の制限」）。
+ * 数え方は src/api/rate-limit.ts。数えるものごとに表を分け、どれも同じ列にする。
  */
-export const apiRateLimit = sqliteTable("api_rate_limit", {
-  userId: text("userId")
-    .primaryKey()
-    .references(() => userTable.id, { onDelete: "cascade" }),
-  // いまの 10 分の区切りの始まり（unix ミリ秒）と、その中で送った回数
-  windowStart: integer("windowStart").notNull(),
-  windowCount: integer("windowCount").notNull(),
-  // 日本時間の今日の始まり（unix ミリ秒）と、今日送った回数
-  dayStart: integer("dayStart").notNull(),
-  dayCount: integer("dayCount").notNull(),
-});
+function rateLimitTable(name: string) {
+  return sqliteTable(name, {
+    userId: text("userId")
+      .primaryKey()
+      .references(() => userTable.id, { onDelete: "cascade" }),
+    // いまの 10 分の区切りの始まり（unix ミリ秒）と、その中で送った回数
+    windowStart: integer("windowStart").notNull(),
+    windowCount: integer("windowCount").notNull(),
+    // 日本時間の今日の始まり（unix ミリ秒）と、今日送った回数
+    dayStart: integer("dayStart").notNull(),
+    dayCount: integer("dayCount").notNull(),
+  });
+}
+
+export type RateLimitTable = ReturnType<typeof rateLimitTable>;
+
+/**
+ * トークンで送った回数。トークンごとではなくユーザーごとに数えるので、トークンを作り直しても回数は戻らない。
+ */
+export const apiRateLimit = rateLimitTable("api_rate_limit");
+
+/** 画面（Cookie）から棋譜を保存した回数。トークンで送った回数とは別に数える */
+export const webSaveRateLimit = rateLimitTable("web_save_rate_limit");
 
 export type PlayerName = typeof playerName.$inferSelect;
 export type NewPlayerName = typeof playerName.$inferInsert;

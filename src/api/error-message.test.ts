@@ -44,6 +44,15 @@ describe("apiErrorMessage", () => {
     expect(apiErrorMessage(new Error("boom"), messages, "失敗しました。")).toBe("失敗しました。");
   });
 
+  it("has common wording for a body too large and too many requests", () => {
+    expect(apiErrorMessage(apiFailure(413, { error: "too_large" }), messages, "x")).toContain(
+      "大きすぎ",
+    );
+    expect(apiErrorMessage(apiFailure(429, { error: "rate_limited" }), messages, "x")).toContain(
+      "しばらく",
+    );
+  });
+
   it("tells when no response came back", () => {
     expect(apiErrorMessage(fetchError(), messages, "x")).toContain("通信");
   });

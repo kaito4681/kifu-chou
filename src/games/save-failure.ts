@@ -2,6 +2,7 @@
  * 保存の API（POST /api/games）が断ったときの本文を読み、画面の文言にする。
  * API はコード（reason・ply）だけを返し、日本語の文言はここで持つ（docs/api.md）。
  */
+import { MAX_KIF_BYTES } from "../shogi/limits";
 import type { GameSummary, InvalidKif, InvalidKifReason } from "./types";
 
 /** 帯の形を変えて出す断り。ほかのエラーは null（共通の文言で出す） */
@@ -25,6 +26,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 /** エラーの本文を読む。形が違えば null */
 export function readSaveFailure(body: unknown): SaveFailure | null {
   if (!isRecord(body)) return null;
+  // 本文が大きすぎて API の手前で断った（413）。KIF が大きすぎるのと同じに伝える
+  if (body.error === "too_large") return { kind: "invalid-kif", detail: { reason: "too_large" } };
   if (body.error === "invalid_kif") {
     // 知らない理由（API が先に新しい理由を足したとき）は、読めなかったものとして扱う
     const reason = REASONS.find((r) => r === body.reason) ?? "unreadable";
@@ -42,7 +45,7 @@ export function readSaveFailure(body: unknown): SaveFailure | null {
 export function invalidKifMessage({ reason, ply }: InvalidKif): string {
   switch (reason) {
     case "too_large":
-      return "棋譜が大きすぎます（64KB まで）";
+      return `棋譜が大きすぎます（${MAX_KIF_BYTES / 1024}KB まで）`;
     case "unreadable":
       return ply === undefined ? "KIF として読めませんでした" : `${ply}手目を読めませんでした`;
     case "no_moves":
@@ -54,4 +57,10 @@ export function invalidKifMessage({ reason, ply }: InvalidKif): string {
     case "missing_player":
       return "先手または後手の名前がありません";
   }
+}
+
+/** 送る前にわかる、大きすぎる KIF か（UTF-8 で MAX_KIF_BYTES を超える）。大きな本文を送らずに済ませる */
+export function isTooLargeKif(text: string): boolean {
+  // UTF-8 のバイト数は UTF-16 の文字数より少なくならないので、文字数で超えていればバイト数を数えない
+  return text.length > MAX_KIF_BYTES || new TextEncoder().encode(text).length > MAX_KIF_BYTES;
 }

@@ -3,7 +3,7 @@
   "info": {
     "title": "棋譜帳 API",
     "version": "0.1.0",
-    "description": "棋譜帳のブラウザ向け API。設計の方針は docs/api.md を見る。\n\n- ログインは Better Auth の Cookie のセッション。ログインしていないと 401 `{\"error\":\"unauthorized\"}`\n- GET 以外は Origin ヘッダーが同じオリジンでなければ断る（`/api/auth/*` は除く）。ログインしていれば 403 `{\"error\":\"forbidden_origin\"}`。他のオリジンからの書き込みでは Cookie が送られない・読まれないことが多く、そのときは 401\n- エラーは `{\"error\": \"<短い英語のコード>\"}`。文言は画面が持つ\n- 日時は unix ミリ秒\n- iPhone のショートカットは、Cookie の代わりに API トークン（`Authorization: Bearer kc_…`）で呼べる。呼べる API はトークンの権限（scope）で決まる。トークンで呼んだときは Origin を確かめず、Cookie も見ない。ない・取り消したトークンは 401 `invalid_token`、権限にない API は 403 `insufficient_scope`、送る回数の上限は 429 `rate_limited`（`Retry-After` 付き）\n- トークンで呼んだときだけ、エラーと `POST /api/games` の 201 に短い日本語の `message` が付く（ショートカットの通知に出す）。`POST /api/games` の 201 と 409 `duplicate` には、対局のページの絶対 URL `url` も付く"
+    "description": "棋譜帳のブラウザ向け API。設計の方針は docs/api.md を見る。\n\n- ログインは Better Auth の Cookie のセッション。ログインしていないと 401 `{\"error\":\"unauthorized\"}`\n- GET 以外は Origin ヘッダーが同じオリジンでなければ断る（`/api/auth/*` は除く）。ログインしていれば 403 `{\"error\":\"forbidden_origin\"}`。他のオリジンからの書き込みでは Cookie が送られない・読まれないことが多く、そのときは 401\n- エラーは `{\"error\": \"<短い英語のコード>\"}`。文言は画面が持つ\n- 日時は unix ミリ秒\n- iPhone のショートカットは、Cookie の代わりに API トークン（`Authorization: Bearer kc_…`）で呼べる。呼べる API はトークンの権限（scope）で決まる。トークンで呼んだときは Origin を確かめず、Cookie も見ない。ない・取り消したトークンは 401 `invalid_token`、権限にない API は 403 `insufficient_scope`、送る回数の上限は 429 `rate_limited`（`Retry-After` 付き）\n- トークンで呼んだときだけ、エラーと `POST /api/games` の 201 に短い日本語の `message` が付く（ショートカットの通知に出す）。`POST /api/games` の 201 と 409 `duplicate` には、対局のページの絶対 URL `url` も付く\n- 書き込みの本文は、POST /api/games が 128KB、ほかが 16KB まで。超えると読まずに 413 `{\"error\":\"too_large\"}`\n- POST /api/games は送る回数を数える。API トークンは 10 分に 10 回・1 日に 100 回、画面（Cookie）は 10 分に 30 回・1 日に 300 回。超えると 429 `{\"error\":\"rate_limited\"}` と `Retry-After`"
   },
   "servers": [
     {
@@ -213,7 +213,7 @@
         "tags": ["games"],
         "operationId": "saveGame",
         "summary": "KIF を保存する",
-        "description": "同じ対局（開始日時と指し手のハッシュが同じ）が保存済みなら保存せず 409。登録した名前でどちらが自分か決まらなければ mySide = null で保存し、askSide を返す。 KIF が読めなければ 422 invalid_kif と理由（reason、手数に関わるときは ply）。 API トークンでは `games:write` の権限が要る。 トークンで呼んだときは、送る回数を数える（429）。",
+        "description": "同じ対局（開始日時と指し手のハッシュが同じ）が保存済みなら保存せず 409。登録した名前でどちらが自分か決まらなければ mySide = null で保存し、askSide を返す。 KIF が読めなければ 422 invalid_kif と理由（reason、手数に関わるときは ply）。 API トークンでは `games:write` の権限が要る。 送る回数を数え、上限なら 429（API トークンと画面で別に数える）。本文が 128KB を超えると、読まずに 413 too_large。",
         "requestBody": {
           "required": true,
           "content": {
@@ -225,7 +225,8 @@
                 "properties": {
                   "kif": {
                     "type": "string",
-                    "description": "KIF の本文。UTF-8 で 64KB を超えると、どれだけ大きくても 422 invalid_kif（reason: too_large）"
+                    "description": "KIF の本文。UTF-8 で 64KB を超えると 422 invalid_kif（reason: too_large）。文字数で 65,536 を超えると 400 invalid_request、本文全体が 128KB を超えると 413 too_large",
+                    "maxLength": 65536
                   }
                 }
               }
@@ -306,6 +307,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
           },
           "422": {
             "description": "保存できない。invalid_kif（KIF が読めない。理由は reason）、game_limit（1 人 10,000 局を超える）",
@@ -418,6 +422,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
           }
         }
       }
@@ -480,6 +487,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
           }
         }
       }
@@ -564,6 +574,9 @@
           "409": {
             "$ref": "#/components/responses/NameDuplicate"
           },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
           "422": {
             "description": "name_empty・name_too_long・name_limit（20 個を超える）",
             "content": {
@@ -637,6 +650,9 @@
           "409": {
             "$ref": "#/components/responses/NameDuplicate"
           },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
           "422": {
             "description": "name_empty・name_too_long",
             "content": {
@@ -669,6 +685,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
           }
         }
       }
@@ -777,6 +796,9 @@
               }
             }
           },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
           "422": {
             "description": "name_empty・name_too_long（30 文字を超える）・token_limit（5 個を超える）",
             "content": {
@@ -836,6 +858,9 @@
               }
             }
           },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
           "422": {
             "description": "token_limit（名前と権限が同じもの以外のトークンが 5 個ある）",
             "content": {
@@ -890,6 +915,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
           }
         }
       }
@@ -1023,7 +1051,7 @@
         }
       },
       "RateLimited": {
-        "description": "API トークンで送る回数の上限（1 人のすべてのトークンを合わせて、10 分ごとの区切りに 10 回、日本時間の 1 日に 100 回）",
+        "description": "送る回数の上限。API トークンは 1 人のすべてのトークンを合わせて 10 分ごとの区切りに 10 回・日本時間の 1 日に 100 回。画面（Cookie）からの保存はそれとは別に 10 分ごとの区切りに 30 回・1 日に 300 回",
         "content": {
           "application/json": {
             "schema": {
@@ -1031,6 +1059,13 @@
             },
             "examples": {
               "rate_limited": {
+                "summary": "画面（Cookie）で呼んだとき",
+                "value": {
+                  "error": "rate_limited"
+                }
+              },
+              "rate_limited_token": {
+                "summary": "API トークンで呼んだとき",
                 "value": {
                   "error": "rate_limited",
                   "message": "送る回数の上限です。しばらくしてから送ってください"
@@ -1044,6 +1079,30 @@
             "description": "何秒後に送れるか",
             "schema": {
               "type": "integer"
+            }
+          }
+        }
+      },
+      "TooLarge": {
+        "description": "本文が大きすぎる。POST /api/games は 128KB、ほかの書き込みは 16KB まで。Content-Length（なければ読んだ量）で決め、本文は読まない",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "too_large": {
+                "value": {
+                  "error": "too_large"
+                }
+              },
+              "too_large_token": {
+                "summary": "API トークンで呼んだとき",
+                "value": {
+                  "error": "too_large",
+                  "message": "棋譜が大きすぎます（64KB まで）"
+                }
+              }
             }
           }
         }

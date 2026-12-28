@@ -14,6 +14,7 @@ erDiagram
     user ||--o{ game : "保存した対局"
     user ||--o{ api_token : "API トークン"
     user ||--o| api_rate_limit : "トークンで送った回数"
+    user ||--o| web_save_rate_limit : "画面から保存した回数"
 
     user {
         text id PK "アプリ内で使うのはこれだけ"
@@ -89,6 +90,13 @@ erDiagram
         integer dayStart "日本時間の今日の始まり"
         integer dayCount
     }
+    web_save_rate_limit {
+        text userId PK, FK
+        integer windowStart "10 分の区切りの始まり"
+        integer windowCount
+        integer dayStart "日本時間の今日の始まり"
+        integer dayCount
+    }
 ```
 
 `verification`（ログイン途中の一時データ）は省略。外部キーはすべて `ON DELETE CASCADE`。
@@ -148,6 +156,14 @@ iPhone のショートカットが、Cookie の代わりに使うトークン（
 - 10 分に 10 回、1 日に 100 回まで。トークンごとではなくユーザーごとに数えるので、トークンを作り直しても・消しても回数は戻らない
 - 1 回の `INSERT … ON CONFLICT DO UPDATE … WHERE` で数えると同時に上限を確かめる。上限なら書き換えない
 - `user` の表は Better Auth のものなので、列を足さずに別の表にする
+
+### `web_save_rate_limit`
+
+画面（Cookie）から棋譜を保存した回数（docs/api.md の「送る回数の制限」）。列と数え方は `api_rate_limit` と同じ。
+
+- 10 分に 30 回、1 日に 300 回まで
+- トークンで送った回数とは別に数える。どちらかが上限でも、もう一方は使える
+- 列が同じなので、`src/db/schema.ts` の `rateLimitTable` で両方の表を作る。数えるのは `src/api/rate-limit.ts`
 
 ## 設計の理由
 
