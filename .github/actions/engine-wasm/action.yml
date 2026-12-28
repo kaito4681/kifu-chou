@@ -1,7 +1,9 @@
 name: Engine (WebAssembly)
 description: >-
   Build the browser analysis engine (YaneuraOu WebAssembly + evaluation files) into
-  public/engine/, or restore it from the cache. Needs a checkout with submodules.
+  public/engine/, or restore it from the cache, then run the smoke test. Needs a checkout
+  with submodules and Node.js. Runs untrusted build code, so use it only in jobs without
+  secrets.
   See docs/analysis.md.
 
 runs:
