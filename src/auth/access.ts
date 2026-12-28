@@ -1,5 +1,8 @@
 import { loginPageUrl } from "./next-path";
 
+/** Better Auth のエンドポイント（ログイン・ログアウト・コールバック）のパスの頭 */
+export const BETTER_AUTH_PREFIX = "/api/auth/";
+
 const PUBLIC_PATHS: ReadonlySet<string> = new Set([
   "/",
   "/api/health",
@@ -14,8 +17,7 @@ const PUBLIC_PATHS: ReadonlySet<string> = new Set([
 ]);
 
 const PUBLIC_PREFIXES = [
-  // Better Auth（ログイン・ログアウト・コールバック）
-  "/api/auth/",
+  BETTER_AUTH_PREFIX,
   // Void の内部エンドポイント
   "/__void/",
   // ビルドしたアセット（JS・CSS など）
@@ -29,6 +31,10 @@ export function isPublicPath(path: string, { dev = false }: { dev?: boolean } = 
   if (PUBLIC_PATHS.has(path)) return true;
   if (PUBLIC_PREFIXES.some((prefix) => path.startsWith(prefix))) return true;
   return dev && DEV_PUBLIC_PREFIXES.some((prefix) => path.startsWith(prefix));
+}
+
+export function isBetterAuthPath(path: string): boolean {
+  return path.startsWith(BETTER_AUTH_PREFIX);
 }
 
 export function isApiPath(path: string): boolean {
