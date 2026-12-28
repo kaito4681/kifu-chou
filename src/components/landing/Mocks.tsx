@@ -79,6 +79,9 @@ export function ListMock() {
             <CloseIcon size={13} />
           </span>
         ))}
+        <span className="font-extrabold whitespace-nowrap text-primary-ink underline decoration-1 underline-offset-4">
+          すべて解除
+        </span>
       </div>
       <table className="mt-2.5 w-full border-separate border-spacing-0 overflow-hidden rounded-xl border border-line">
         <thead>
@@ -91,7 +94,7 @@ export function ListMock() {
             </th>
           </tr>
         </thead>
-        {DAYS.map(({ day, games }, d) => (
+        {DAYS.map(({ day, games }) => (
           <tbody key={day}>
             <tr>
               <th
@@ -102,7 +105,8 @@ export function ListMock() {
               </th>
             </tr>
             {games.map((g, i) => {
-              const last = d === DAYS.length - 1 && i === games.length - 1;
+              // 実際の一覧と同じく、日付ごとの最後の行は下線を引かない
+              const last = i === games.length - 1;
               return (
                 <tr key={g.id} className={last ? "" : "[&>td]:border-b [&>td]:border-line"}>
                   <td className={`${cell} pl-2.5 font-extrabold ${OUTCOME_TEXT[g.outcome]}`}>
