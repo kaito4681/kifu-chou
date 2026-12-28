@@ -1,9 +1,64 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "27f78617-5a62-4960-8bb4-e7abd2952cb1",
+  "id": "2a6401ed-9b39-4a99-aebf-a6bc1b7f4b62",
   "prevId": "6a3e6c20-c7ec-43d4-a677-97e4aa061ad8",
   "tables": {
+    "api_rate_limit": {
+      "name": "api_rate_limit",
+      "columns": {
+        "userId": {
+          "name": "userId",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "windowStart": {
+          "name": "windowStart",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "windowCount": {
+          "name": "windowCount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "dayStart": {
+          "name": "dayStart",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "dayCount": {
+          "name": "dayCount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "api_rate_limit_userId_user_id_fk": {
+          "name": "api_rate_limit_userId_user_id_fk",
+          "tableFrom": "api_rate_limit",
+          "tableTo": "user",
+          "columnsFrom": ["userId"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
     "api_token": {
       "name": "api_token",
       "columns": {
@@ -55,38 +110,6 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
-        },
-        "limitWindowStart": {
-          "name": "limitWindowStart",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 0
-        },
-        "limitWindowCount": {
-          "name": "limitWindowCount",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 0
-        },
-        "limitDayStart": {
-          "name": "limitDayStart",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 0
-        },
-        "limitDayCount": {
-          "name": "limitDayCount",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 0
         }
       },
       "indexes": {

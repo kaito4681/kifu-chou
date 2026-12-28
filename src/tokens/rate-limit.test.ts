@@ -9,7 +9,7 @@ import {
   UPLOADS_PER_WINDOW,
   windowStart,
 } from "./rate-limit";
-import { createApiToken, findApiToken } from "./store";
+import { createApiToken, deleteApiToken, findApiToken } from "./store";
 
 // 2027-01-01 00:00 JST
 const JAN_1_JST = Date.UTC(2026, 11, 31, 15);
@@ -38,10 +38,10 @@ describe("rate limit windows", () => {
 });
 
 describe("consumeUpload", () => {
-  const t = useTestDb(["user-1"]);
+  const t = useTestDb(["user-1", "user-2"]);
 
-  async function newToken() {
-    const result = await t.run(() => createApiToken("user-1", "iPhone", ["games:write"]));
+  async function newToken(userId = "user-1") {
+    const result = await t.run(() => createApiToken(userId, "iPhone", ["games:write"]));
     if (!result.ok) throw new Error("expected a token");
     return result;
   }
@@ -50,13 +50,17 @@ describe("consumeUpload", () => {
     const { apiToken } = await newToken();
     const now = JAN_1_JST + 5 * MINUTE;
     for (let i = 0; i < UPLOADS_PER_WINDOW; i++) {
-      expect(await t.run(() => consumeUpload(apiToken.id, now + i))).toEqual({ ok: true });
+      expect(await t.run(() => consumeUpload("user-1", apiToken.id, now + i))).toEqual({
+        ok: true,
+      });
     }
-    expect(await t.run(() => consumeUpload(apiToken.id, now + 60_000))).toEqual({
+    expect(await t.run(() => consumeUpload("user-1", apiToken.id, now + 60_000))).toEqual({
       ok: false,
       retryAfterSeconds: 4 * 60,
     });
-    expect(await t.run(() => consumeUpload(apiToken.id, JAN_1_JST + UPLOAD_WINDOW_MS))).toEqual({
+    expect(
+      await t.run(() => consumeUpload("user-1", apiToken.id, JAN_1_JST + UPLOAD_WINDOW_MS)),
+    ).toEqual({
       ok: true,
     });
   });
@@ -65,7 +69,7 @@ describe("consumeUpload", () => {
     const { apiToken } = await newToken();
     const results = await Promise.all(
       Array.from({ length: UPLOADS_PER_WINDOW + 5 }, () =>
-        t.run(() => consumeUpload(apiToken.id, JAN_1_JST)),
+        t.run(() => consumeUpload("user-1", apiToken.id, JAN_1_JST)),
       ),
     );
     expect(results.filter((r) => r.ok)).toHaveLength(UPLOADS_PER_WINDOW);
@@ -76,26 +80,51 @@ describe("consumeUpload", () => {
     for (let i = 0; i < UPLOADS_PER_DAY; i++) {
       // 1 回ずつ別の 10 分に送り、10 分の上限に当たらないようにする
       const now = JAN_1_JST + (i % 144) * UPLOAD_WINDOW_MS;
-      expect((await t.run(() => consumeUpload(apiToken.id, now))).ok).toBe(true);
+      expect((await t.run(() => consumeUpload("user-1", apiToken.id, now))).ok).toBe(true);
     }
     const late = JAN_1_JST + 20 * 60 * MINUTE;
-    expect(await t.run(() => consumeUpload(apiToken.id, late))).toEqual({
+    expect(await t.run(() => consumeUpload("user-1", apiToken.id, late))).toEqual({
       ok: false,
       retryAfterSeconds: 4 * 60 * 60,
     });
-    expect((await t.run(() => consumeUpload(apiToken.id, JAN_1_JST + 24 * 60 * MINUTE))).ok).toBe(
-      true,
-    );
+    expect(
+      (await t.run(() => consumeUpload("user-1", apiToken.id, JAN_1_JST + 24 * 60 * MINUTE))).ok,
+    ).toBe(true);
   });
 
-  it("counts each token separately and records the last use", async () => {
+  it("shares the count between tokens of the same user and records the last use", async () => {
     const a = await newToken();
     const b = await newToken();
-    for (let i = 0; i < UPLOADS_PER_WINDOW; i++) {
-      await t.run(() => consumeUpload(a.apiToken.id, JAN_1_JST));
+    for (let i = 0; i < UPLOADS_PER_WINDOW / 2; i++) {
+      expect((await t.run(() => consumeUpload("user-1", a.apiToken.id, JAN_1_JST))).ok).toBe(true);
+      expect((await t.run(() => consumeUpload("user-1", b.apiToken.id, JAN_1_JST))).ok).toBe(true);
     }
-    expect((await t.run(() => consumeUpload(a.apiToken.id, JAN_1_JST))).ok).toBe(false);
-    expect((await t.run(() => consumeUpload(b.apiToken.id, JAN_1_JST))).ok).toBe(true);
+    expect((await t.run(() => consumeUpload("user-1", a.apiToken.id, JAN_1_JST))).ok).toBe(false);
+    expect((await t.run(() => consumeUpload("user-1", b.apiToken.id, JAN_1_JST))).ok).toBe(false);
     expect((await t.run(() => findApiToken(b.token)))?.lastUsedAt).toBe(JAN_1_JST);
+  });
+
+  it("does not reset the count when a token is deleted and made again", async () => {
+    const old = await newToken();
+    for (let i = 0; i < UPLOADS_PER_WINDOW; i++) {
+      await t.run(() => consumeUpload("user-1", old.apiToken.id, JAN_1_JST));
+    }
+    await t.run(() => deleteApiToken("user-1", old.apiToken.id));
+    const fresh = await newToken();
+    expect(await t.run(() => consumeUpload("user-1", fresh.apiToken.id, JAN_1_JST))).toEqual({
+      ok: false,
+      retryAfterSeconds: 10 * 60,
+    });
+    expect((await t.run(() => findApiToken(fresh.token)))?.lastUsedAt).toBeNull();
+  });
+
+  it("counts each user separately", async () => {
+    const a = await newToken("user-1");
+    const b = await newToken("user-2");
+    for (let i = 0; i < UPLOADS_PER_WINDOW; i++) {
+      await t.run(() => consumeUpload("user-1", a.apiToken.id, JAN_1_JST));
+    }
+    expect((await t.run(() => consumeUpload("user-1", a.apiToken.id, JAN_1_JST))).ok).toBe(false);
+    expect((await t.run(() => consumeUpload("user-2", b.apiToken.id, JAN_1_JST))).ok).toBe(true);
   });
 });

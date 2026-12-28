@@ -152,7 +152,7 @@ export default function ShortcutPage({ uploadUrl, shareUrl, tokens }: Props) {
               コピーした文字を棋譜として読めませんでした。
             </Meaning>
             <Meaning term="送る回数の上限です">
-              1 つのトークンで送れるのは 10 分に 10 回、1 日に 100
+              送れるのは、すべてのトークンを合わせて 10 分に 10 回、1 日に 100
               回までです。しばらくしてから送ってください。
             </Meaning>
             <Meaning term="トークンが使えません">

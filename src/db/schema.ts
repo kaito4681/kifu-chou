@@ -98,15 +98,25 @@ export const apiToken = sqliteTable(
       .$defaultFn(() => new Date()),
     // 最後に使った日時。書き込みを減らすため、1 時間に 1 回までしか書き換えない
     lastUsedAt: integer("lastUsedAt", { mode: "timestamp_ms" }),
-    // 送る回数の制限（docs/api.md）。いまの 10 分の区切りの始まりと、その中で送った回数
-    limitWindowStart: integer("limitWindowStart").notNull().default(0),
-    limitWindowCount: integer("limitWindowCount").notNull().default(0),
-    // 日本時間の今日の始まりと、今日送った回数
-    limitDayStart: integer("limitDayStart").notNull().default(0),
-    limitDayCount: integer("limitDayCount").notNull().default(0),
   },
   (table) => [index("api_token_userId_idx").on(table.userId)],
 );
+
+/**
+ * トークンで送った回数（docs/api.md の「送る回数の制限」）。1 人 1 行。
+ * トークンごとではなくユーザーごとに数えるので、トークンを作り直しても回数は戻らない。
+ */
+export const apiRateLimit = sqliteTable("api_rate_limit", {
+  userId: text("userId")
+    .primaryKey()
+    .references(() => userTable.id, { onDelete: "cascade" }),
+  // いまの 10 分の区切りの始まり（unix ミリ秒）と、その中で送った回数
+  windowStart: integer("windowStart").notNull(),
+  windowCount: integer("windowCount").notNull(),
+  // 日本時間の今日の始まり（unix ミリ秒）と、今日送った回数
+  dayStart: integer("dayStart").notNull(),
+  dayCount: integer("dayCount").notNull(),
+});
 
 export type PlayerName = typeof playerName.$inferSelect;
 export type NewPlayerName = typeof playerName.$inferInsert;

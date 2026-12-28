@@ -1,14 +1,16 @@
 /**
  * トークンで送る回数の制限（docs/api.md の「送る回数の制限」）。
  *
- * - 1 つのトークンで、10 分ごとの区切りの中で 10 回まで
- * - 1 つのトークンで、日本時間の 1 日に 100 回まで
+ * - 1 人のユーザーで、10 分ごとの区切りの中で 10 回まで
+ * - 1 人のユーザーで、日本時間の 1 日に 100 回まで
  *
+ * トークンごとではなくユーザーごとに数える。トークンを作り直しても・消しても回数は戻らない。
  * Cloudflare の rate limiter は数える長さが 10 秒か 60 秒だけで、1 日の上限を作れないので、
- * 回数は `api_token` の行に持つ。数えるのと上限を確かめるのは 1 回の UPDATE で行い、同時に送っても上限を超えない。
+ * 回数は `api_rate_limit` の行に持つ。数えるのと上限を確かめるのは 1 回の INSERT … ON CONFLICT で行い、
+ * 同時に送っても上限を超えない。
  * 断った分は数えない。保存できなかった KIF（読めない・保存済み）も 1 回と数える。
  */
-import { apiToken } from "@schema";
+import { apiRateLimit, apiToken } from "@schema";
 import { db, eq, sql } from "void/db";
 
 export const UPLOAD_WINDOW_MS = 10 * 60 * 1000;
@@ -45,40 +47,51 @@ export function retryAfterSeconds(
 }
 
 /**
- * 1 回送ったと数える。上限に当たっていれば数えずに、何秒後に送れるかを返す。
- * 数えるときに、最後に使った日時も書き換える（書き込みは 1 回で済む）。
+ * userId のユーザーが 1 回送ったと数える。上限に当たっていれば数えずに、何秒後に送れるかを返す。
+ * 数えたときは、使ったトークン（tokenId）の最後に使った日時も書き換える。
  */
-export async function consumeUpload(tokenId: string, now: number): Promise<RateLimitResult> {
+export async function consumeUpload(
+  userId: string,
+  tokenId: string,
+  now: number,
+): Promise<RateLimitResult> {
   const w = windowStart(now);
   const d = dayStart(now);
-  // SQLite の UPDATE では、SET の右辺の列はどれも書き換える前の値を指す
-  const updated = await db
-    .update(apiToken)
-    .set({
-      limitWindowCount: sql`CASE WHEN ${apiToken.limitWindowStart} = ${w} THEN ${apiToken.limitWindowCount} + 1 ELSE 1 END`,
-      limitWindowStart: w,
-      limitDayCount: sql`CASE WHEN ${apiToken.limitDayStart} = ${d} THEN ${apiToken.limitDayCount} + 1 ELSE 1 END`,
-      limitDayStart: d,
-      lastUsedAt: new Date(now),
+  // 初めてなら行を作る。あれば数える。ON CONFLICT の SET と WHERE の列は、書き換える前の行の値を指す。
+  // WHERE に当たらなければ書き換えず、RETURNING も何も返さない
+  const counted = await db
+    .insert(apiRateLimit)
+    .values({ userId, windowStart: w, windowCount: 1, dayStart: d, dayCount: 1 })
+    .onConflictDoUpdate({
+      target: apiRateLimit.userId,
+      set: {
+        windowCount: sql`CASE WHEN ${apiRateLimit.windowStart} = ${w} THEN ${apiRateLimit.windowCount} + 1 ELSE 1 END`,
+        windowStart: w,
+        dayCount: sql`CASE WHEN ${apiRateLimit.dayStart} = ${d} THEN ${apiRateLimit.dayCount} + 1 ELSE 1 END`,
+        dayStart: d,
+      },
+      setWhere: sql`NOT (${apiRateLimit.windowStart} = ${w} AND ${apiRateLimit.windowCount} >= ${UPLOADS_PER_WINDOW})
+        AND NOT (${apiRateLimit.dayStart} = ${d} AND ${apiRateLimit.dayCount} >= ${UPLOADS_PER_DAY})`,
     })
-    .where(
-      sql`${apiToken.id} = ${tokenId}
-        AND NOT (${apiToken.limitWindowStart} = ${w} AND ${apiToken.limitWindowCount} >= ${UPLOADS_PER_WINDOW})
-        AND NOT (${apiToken.limitDayStart} = ${d} AND ${apiToken.limitDayCount} >= ${UPLOADS_PER_DAY})`,
-    )
-    .returning({ id: apiToken.id });
-  if (updated.length > 0) return { ok: true };
+    .returning({ userId: apiRateLimit.userId });
+  if (counted.length > 0) {
+    await db
+      .update(apiToken)
+      .set({ lastUsedAt: new Date(now) })
+      .where(eq(apiToken.id, tokenId));
+    return { ok: true };
+  }
 
   const [row] = await db
     .select({
-      windowStart: apiToken.limitWindowStart,
-      windowCount: apiToken.limitWindowCount,
-      dayStart: apiToken.limitDayStart,
-      dayCount: apiToken.limitDayCount,
+      windowStart: apiRateLimit.windowStart,
+      windowCount: apiRateLimit.windowCount,
+      dayStart: apiRateLimit.dayStart,
+      dayCount: apiRateLimit.dayCount,
     })
-    .from(apiToken)
-    .where(eq(apiToken.id, tokenId));
-  // 確かめるあいだにトークンが消された。次のリクエストは invalid_token になる
+    .from(apiRateLimit)
+    .where(eq(apiRateLimit.userId, userId));
+  // 断ったのだから行はあるはず。なければ（ユーザーが消された）少し待たせる
   if (!row) return { ok: false, retryAfterSeconds: 1 };
   return { ok: false, retryAfterSeconds: retryAfterSeconds(now, row) };
 }

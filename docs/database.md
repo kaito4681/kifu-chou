@@ -13,6 +13,7 @@ erDiagram
     user ||--o{ player_name : "自分の対局での名前"
     user ||--o{ game : "保存した対局"
     user ||--o{ api_token : "API トークン"
+    user ||--o| api_rate_limit : "トークンで送った回数"
 
     user {
         text id PK "アプリ内で使うのはこれだけ"
@@ -78,11 +79,14 @@ erDiagram
         text tokenHash UK "トークンの SHA-256。トークンそのものは持たない"
         text scopes "空白区切り。games:write / analysis"
         integer createdAt
-        integer lastUsedAt "NULL 可。1 時間に 1 回まで書く"
-        integer limitWindowStart "10 分の区切りの始まり"
-        integer limitWindowCount
-        integer limitDayStart "日本時間の今日の始まり"
-        integer limitDayCount
+        integer lastUsedAt "NULL 可"
+    }
+    api_rate_limit {
+        text userId PK, FK
+        integer windowStart "10 分の区切りの始まり"
+        integer windowCount
+        integer dayStart "日本時間の今日の始まり"
+        integer dayCount
     }
 ```
 
@@ -132,8 +136,15 @@ iPhone のショートカットや手元のツールが、Cookie の代わりに
 
 - 1 人 5 個まで。トークンそのものは作ったときに 1 回だけ返し、ここには SHA-256 だけを入れる。認証では `tokenHash` で探す
 - `scopes` は許す操作。どの API を呼べるかは `src/tokens/scopes.ts` で決める
-- `lastUsedAt` は書き込みを減らすため、1 時間に 1 回までしか書き換えない
-- `limit*` は送る回数の制限（10 分に 10 回、1 日に 100 回）。別の表を作らず、この行で数える。1 回の UPDATE で数えると同時に上限を確かめる
+- `lastUsedAt` は書き込みを減らすため、1 時間に 1 回までしか書き換えない。ただし対局を送ったときは、数えるたびに書く
+
+### `api_rate_limit`
+
+トークンで送った回数（docs/api.md の「送る回数の制限」）。1 人 1 行で、初めて送ったときに作る。
+
+- 10 分に 10 回、1 日に 100 回まで。トークンごとではなくユーザーごとに数えるので、トークンを作り直しても・消しても回数は戻らない
+- 1 回の `INSERT … ON CONFLICT DO UPDATE … WHERE` で数えると同時に上限を確かめる。上限なら書き換えない
+- `user` の表は Better Auth のものなので、列を足さずに別の表にする
 
 ## 設計の理由
 

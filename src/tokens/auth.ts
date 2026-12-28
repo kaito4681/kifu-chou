@@ -41,8 +41,8 @@ export async function authorizeToken(
   if (route === null) return { ok: false, status: 403, error: "insufficient_scope" };
 
   if (RATE_LIMITED_ROUTES.has(route)) {
-    // 数えるときに最後に使った日時も書く
-    const limit = await consumeUpload(found.id, now);
+    // ユーザーごとに数える。数えたら最後に使った日時も書く
+    const limit = await consumeUpload(found.userId, found.id, now);
     if (!limit.ok) {
       return {
         ok: false,

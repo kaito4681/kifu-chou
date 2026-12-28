@@ -86,11 +86,11 @@ export async function createApiToken(
   const token = generateToken();
   const id = crypto.randomUUID();
   const now = Date.now();
-  // 列の順はテーブルと同じ。回数の制限の列は既定の 0 のまま
+  // 列の順はテーブルと同じ
   const [row] = await db
     .insert(apiToken)
     .select(
-      sql`SELECT ${id}, ${userId}, ${check.name}, ${await hashToken(token)}, ${formatScopes(scopes)}, ${now}, NULL, 0, 0, 0, 0
+      sql`SELECT ${id}, ${userId}, ${check.name}, ${await hashToken(token)}, ${formatScopes(scopes)}, ${now}, NULL
         WHERE (SELECT count(*) FROM ${apiToken} WHERE ${apiToken.userId} = ${userId}) < ${MAX_API_TOKENS}`,
     )
     .returning(summaryColumns);

@@ -960,7 +960,7 @@
         }
       },
       "RateLimited": {
-        "description": "API トークンで送る回数の上限（1 トークンで 10 分ごとの区切りに 10 回、日本時間の 1 日に 100 回）",
+        "description": "API トークンで送る回数の上限（1 人のすべてのトークンを合わせて、10 分ごとの区切りに 10 回、日本時間の 1 日に 100 回）",
         "content": {
           "application/json": {
             "schema": {
