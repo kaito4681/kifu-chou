@@ -1,6 +1,7 @@
 import { useId, type ReactNode } from "react";
 import { MarkBadge, MarkDot } from "../game/MarkBadge";
 import { OutcomeBadge, Tag } from "../games/bits";
+import { SHORTCUT_NAME } from "../../shortcut/config";
 
 /*
  * トップページ（ログインしていないとき）に置く、画面の見本。
@@ -22,7 +23,7 @@ function Frame({ children, className = "" }: { children: ReactNode; className?: 
 
 const GAMES = [
   { outcome: "win", name: "ひよこ名人", time: "10分", date: "12/27" },
-  { outcome: "loss", name: "穴熊こもり", time: "3分", date: "12/27" },
+  { outcome: "loss", name: "穴熊こもり", time: "10分", date: "12/27" },
   { outcome: "win", name: "棒銀一筋", time: "10分", date: "12/26" },
 ] as const;
 
@@ -258,8 +259,9 @@ export function ShortcutMock() {
       </div>
       <div className="mt-10 overflow-hidden rounded-2xl bg-surface text-center text-[0.82rem] shadow-card">
         <p className="px-4 pt-3.5 pb-3 leading-snug">
-          <span className="block text-[0.72rem] font-bold text-ink-soft">棋譜帳に送る</span>
-          <span className="mt-1 block font-extrabold">保存しました（あなた 対 ひよこ名人）</span>
+          <span className="block text-[0.72rem] font-bold text-ink-soft">{SHORTCUT_NAME}</span>
+          {/* 実際の文言と同じく、先手と後手の名前を並べる（src/tokens/messages.ts） */}
+          <span className="mt-1 block font-extrabold">保存しました（こまねこ 対 ひよこ名人）</span>
         </p>
         <p className="border-t border-line py-2.5 font-extrabold text-variation">閉じる</p>
         <p className="border-t border-line py-2.5 font-extrabold text-variation">ページを開く</p>
