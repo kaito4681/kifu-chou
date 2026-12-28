@@ -208,8 +208,7 @@
                 "properties": {
                   "kif": {
                     "type": "string",
-                    "maxLength": 262144,
-                    "description": "KIF の本文。UTF-8 で 64KB を超えると invalid_kif。桁違いに大きいもの（256K 文字超）は 400"
+                    "description": "KIF の本文。UTF-8 で 64KB を超えると、どれだけ大きくても 422 invalid_kif（reason: too_large）"
                   }
                 }
               }
