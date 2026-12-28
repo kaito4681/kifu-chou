@@ -140,8 +140,9 @@ export function AnalysisPanel({
           {unavailable ? (
             <p className="text-[0.85rem] text-ink-soft">{unavailable}</p>
           ) : (
-            <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-              <p className="flex items-baseline gap-1.5">
+            // 印の有無で折り返すと下の欄が動くので、1 行に収める（最善手が長ければ省略する）
+            <div className="flex min-w-0 flex-nowrap items-baseline gap-x-3 sm:gap-x-4">
+              <p className="flex shrink-0 items-baseline gap-1.5">
                 <span className="text-[0.8rem] text-ink-soft">評価値</span>
                 <strong
                   className="font-heading text-[1.1rem] font-black tabular-nums"
@@ -152,10 +153,12 @@ export function AnalysisPanel({
                 {score && <span className="sr-only">（{describeScore(shown?.score)}）</span>}
               </p>
               <p className="flex min-w-0 items-baseline gap-1.5">
-                <span className="text-[0.8rem] text-ink-soft">最善手</span>
-                <strong className="font-heading font-black">{pvTexts[0] ?? "—"}</strong>
+                <span className="shrink-0 text-[0.8rem] text-ink-soft">最善手</span>
+                <strong className="truncate font-heading font-black">{pvTexts[0] ?? "—"}</strong>
               </p>
-              {mark && <MarkBadge mark={mark} prefix={`${ply}手目は`} className="text-[0.8rem]" />}
+              {mark && (
+                <MarkBadge mark={mark} prefix={`${ply}手目は`} className="shrink-0 text-[0.8rem]" />
+              )}
             </div>
           )}
 
