@@ -28,9 +28,9 @@ describe("buildReplay", () => {
     const start = replay.frames[0];
     expect(start.toMove).toBe("sente");
     expect(start.lastMove).toBeNull();
-    expect(at(start, 5, 9)).toEqual({ label: "玉", side: "sente", promoted: false });
-    expect(at(start, 5, 1)).toEqual({ label: "王", side: "gote", promoted: false });
-    expect(at(start, 2, 8)).toEqual({ label: "飛", side: "sente", promoted: false });
+    expect(at(start, 5, 9)).toEqual({ label: "玉", side: "sente", promoted: false, type: "king" });
+    expect(at(start, 5, 1)).toEqual({ label: "王", side: "gote", promoted: false, type: "king" });
+    expect(at(start, 2, 8)).toEqual({ label: "飛", side: "sente", promoted: false, type: "rook" });
     expect(at(start, 5, 5)).toBeNull();
     expect(start.cells.filter(Boolean)).toHaveLength(40);
   });
@@ -46,8 +46,8 @@ describe("buildReplay", () => {
   it("shows promotions and captured pieces in hand", () => {
     // ▲２二角成 で角を取って馬になる
     const frame = replay.frames[3];
-    expect(at(frame, 2, 2)).toEqual({ label: "馬", side: "sente", promoted: true });
-    expect(frame.hands.sente).toEqual([{ label: "角", count: 1 }]);
+    expect(at(frame, 2, 2)).toEqual({ label: "馬", side: "sente", promoted: true, type: "horse" });
+    expect(frame.hands.sente).toEqual([{ label: "角", count: 1, type: "bishop" }]);
     expect(frame.hands.gote).toEqual([]);
   });
 

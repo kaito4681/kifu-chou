@@ -1,4 +1,5 @@
 import { formatMove, Move, Position, type ImmutableRecord } from "tsshogi";
+import { lineTexts, type Line } from "./line";
 import { sfenAt } from "./usi";
 
 /**
@@ -26,4 +27,15 @@ export function pvToText(
     lastMove = move;
   }
   return texts;
+}
+
+/**
+ * 読み筋を、手順の origin 手目まで指した局面から `☗２六歩` のように書く（分岐・編集した局面でも使える）。
+ * origin 手目の手を直前の手として `同` を付ける。指せない手が来たら、そこで止める。
+ */
+export function pvTextsOnLine(line: Line, origin: number, usiMoves: readonly string[]): string[] {
+  return lineTexts(
+    { rootSfen: line.rootSfen, moves: [...line.moves.slice(0, origin), ...usiMoves] },
+    origin,
+  );
 }

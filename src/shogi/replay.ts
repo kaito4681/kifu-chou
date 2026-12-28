@@ -18,9 +18,11 @@ export type BoardPiece = {
   label: string;
   side: Side;
   promoted: boolean;
+  /** 駒の種類（tsshogi の PieceType。例: `pawn`、`horse`） */
+  type: PieceType;
 };
 
-export type HandPiece = { label: string; count: number };
+export type HandPiece = { label: string; count: number; type: PieceType };
 
 /** マス。筋（file）は 1〜9、段（rank）は 1〜9。 */
 export type SquareRef = { file: number; rank: number };
@@ -35,8 +37,13 @@ export type Frame = {
   hands: Record<Side, HandPiece[]>;
   toMove: Side;
   /** 直前の手。開始局面では null。駒を打った手は from が null */
-  lastMove: { from: SquareRef | null; to: SquareRef } | null;
+  lastMove: LastMove | null;
+  /** 王手をかけられている側（手番の側の玉に利きがある）。なければ null */
+  check: Side | null;
 };
+
+/** 直前の手（盤の印に使う）。駒を打った手は from が null */
+export type LastMove = { from: SquareRef | null; to: SquareRef };
 
 export type MoveEntry = {
   ply: number;
@@ -83,8 +90,12 @@ const PROMOTED: ReadonlySet<PieceType> = new Set([
   PieceType.DRAGON,
 ]);
 
-function sideOf(color: Color): Side {
+export function sideOf(color: Color): Side {
   return color === Color.BLACK ? "sente" : "gote";
+}
+
+export function colorOf(side: Side): Color {
+  return side === "sente" ? Color.BLACK : Color.WHITE;
 }
 
 /** 盤に書く文字。玉は先手を `玉`、後手を `王` にして見分けやすくする。 */
@@ -96,25 +107,41 @@ export function pieceLabel(type: PieceType, side: Side): string {
 function handPieces(hand: ImmutableHand): HandPiece[] {
   return HAND_ORDER.flatMap((type) => {
     const count = hand.count(type);
-    return count > 0 ? [{ label: pieceTypeToStringForBoard(type), count }] : [];
+    return count > 0 ? [{ label: pieceTypeToStringForBoard(type), count, type }] : [];
   });
 }
 
-function frameOf(position: ImmutablePosition, move: Move | null): Frame {
+/** 指し手から、盤に印を付ける直前の手を作る */
+export function lastMoveOf(move: Pick<Move, "from" | "to">): LastMove {
+  return {
+    from: move.from instanceof Square ? { file: move.from.file, rank: move.from.rank } : null,
+    to: { file: move.to.file, rank: move.to.rank },
+  };
+}
+
+/** 局面を表示用の素のデータにする。move は直前の手（印を付ける） */
+export function positionFrame(
+  position: ImmutablePosition,
+  move: Pick<Move, "from" | "to"> | null,
+): Frame {
   const cells = SQUARES.map(({ file, rank }) => {
     const piece = position.board.at(new Square(file, rank));
     if (!piece) return null;
     const side = sideOf(piece.color);
-    return { label: pieceLabel(piece.type, side), side, promoted: PROMOTED.has(piece.type) };
+    return {
+      label: pieceLabel(piece.type, side),
+      side,
+      promoted: PROMOTED.has(piece.type),
+      type: piece.type,
+    };
   });
+  const toMove = sideOf(position.color);
   return {
     cells,
     hands: { sente: handPieces(position.blackHand), gote: handPieces(position.whiteHand) },
-    toMove: sideOf(position.color),
-    lastMove: move && {
-      from: move.from instanceof Square ? { file: move.from.file, rank: move.from.rank } : null,
-      to: { file: move.to.file, rank: move.to.rank },
-    },
+    toMove,
+    lastMove: move && lastMoveOf(move),
+    check: position.board.isChecked(position.color) ? toMove : null,
   };
 }
 
@@ -124,7 +151,7 @@ function frameOf(position: ImmutablePosition, move: Move | null): Frame {
  */
 export function buildReplay(record: ImmutableRecord, kif: string): Replay {
   const position = record.initialPosition.clone();
-  const frames: Frame[] = [frameOf(position, null)];
+  const frames: Frame[] = [positionFrame(position, null)];
   const moves: MoveEntry[] = [];
   let ending: string | null = null;
   for (const node of record.moves) {
@@ -138,7 +165,7 @@ export function buildReplay(record: ImmutableRecord, kif: string): Replay {
         elapsedMs: node.elapsedMs,
       });
       position.doMove(move, { ignoreValidation: true });
-      frames.push(frameOf(position, move));
+      frames.push(positionFrame(position, move));
     } else if (move.type !== SpecialMoveType.START) {
       // kif.ts は `時間切れ` を tsshogi が読める `切れ負け` に直して読むので、表示は元の KIF の語に戻す
       ending = move.type === SpecialMoveType.TIMEOUT ? timeoutWord(kif) : node.displayText;
@@ -162,4 +189,9 @@ const RANK_KANJI = ["", "一", "二", "三", "四", "五", "六", "七", "八", 
 /** マスを `７六` のように書く。 */
 export function squareName({ file, rank }: SquareRef): string {
   return `${FILE_DIGITS[file]}${RANK_KANJI[rank]}`;
+}
+
+/** SQUARES の中の位置（0〜80） */
+export function squareIndex({ file, rank }: SquareRef): number {
+  return (rank - 1) * 9 + (9 - file);
 }
