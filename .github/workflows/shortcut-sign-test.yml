@@ -1,0 +1,42 @@
+name: Shortcut sign test
+
+# Experiment: can a GitHub-hosted macOS runner sign the shortcut without an Apple ID?
+on:
+  push:
+    branches: [ci/shortcut-sign-test]
+
+permissions:
+  contents: read
+
+jobs:
+  sign:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: bun tools/shortcut/build.ts
+      - name: Show environment
+        run: |
+          sw_vers
+          which shortcuts
+          shortcuts help sign || true
+          ls -la tools/shortcut/dist
+      - name: Sign (anyone)
+        id: anyone
+        continue-on-error: true
+        working-directory: tools/shortcut
+        run: |
+          shortcuts sign --mode anyone --input dist/*.shortcut --output signed-anyone.shortcut
+          ls -la signed-anyone.shortcut
+      - name: Sign (people-who-know-me)
+        continue-on-error: true
+        working-directory: tools/shortcut
+        run: |
+          shortcuts sign --mode people-who-know-me --input dist/*.shortcut --output signed-people.shortcut
+          ls -la signed-people.shortcut
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: shortcut
+          path: tools/shortcut/*.shortcut
+          if-no-files-found: ignore
