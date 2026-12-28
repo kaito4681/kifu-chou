@@ -29,8 +29,9 @@ erDiagram
         text userId FK
         text providerId "google"
         text accountId "Google の sub（ログインの照合に使う）"
-        text idToken
-        text accessToken
+        text idToken "保存しない"
+        text accessToken "保存しない"
+        text refreshToken "保存しない"
         integer createdAt
         integer updatedAt
     }
@@ -101,6 +102,7 @@ Better Auth が管理する。スキーマは Void が生成するので変え�
 - `user` は実質 ID だけ。`name`・`email` は Better Auth の必須列なので、空文字と仮の値を入れる
 - Google には `openid` だけを求め、`sub` を `account.accountId` で照合する
 - アプリ内でユーザーを指すのは `user.id`
+- Google から受け取るトークン（アクセス・リフレッシュ・ID）と有効期限は `account` に保存しない。ログインに使うのは `sub` だけで、Google の API は呼ばない
 - `session` の IP アドレスと User-Agent は保存しない
 - 端末ごとに `session` の行ができる
 
