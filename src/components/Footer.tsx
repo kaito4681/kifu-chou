@@ -33,6 +33,8 @@ export function Footer() {
           </nav>
         </div>
         <div className="grid gap-0.5 text-[0.78rem] md:text-right">
+          <p>棋譜帳は非公式の個人制作物です。</p>
+          <p>「将棋ウォーズ」は HEROZ 株式会社の登録商標です。</p>
           <p>
             <small className="text-[smaller]" suppressHydrationWarning>
               © {currentYear()} 棋譜帳
