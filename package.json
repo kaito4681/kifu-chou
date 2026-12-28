@@ -17,7 +17,7 @@
     "typecheck": "tsc"
   },
   "dependencies": {
-    "hono": "^4.13.26",
+    "hono": "^5.0.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tsshogi": "2.3.4",
