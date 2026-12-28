@@ -167,7 +167,7 @@ nix develop -c bun run dev
 - マージには Secrets の `DEPENDABOT_MERGE_TOKEN` を使う。このリポジトリだけの fine-grained token で、Contents・Pull requests・Workflows を読み書きできるもの。`github-actions` の更新は `.github/workflows/*.yml` を書き換えるので、Workflows の権限が要る。このトークンでマージすると main への push で `deploy.yml` も動く
 - トークンがないとき・使えないとき（取り消した・期限が切れた）は、最初に確かめて GITHUB_TOKEN でマージする。そのときは `github-actions` の更新を飛ばし（ワークフローを書き換えられない）、マージしたあとに `deploy.yml` を手動実行の形（workflow_dispatch）で動かす（GITHUB_TOKEN の push では workflow が動かない）
 
-マージすると engineId が変わるので、保存してあった結果は使われず、次の「解析する」で読み直す。
+やねうら王・emsdk の更新をマージすると engineId が変わるので、保存してあった結果は使われず、次の「解析する」で読み直す。
 
 上流の Makefile は emsdk 3.1.43 を前提にしている。新しい emsdk の PR が落ちたら、急がずに閉じてよい。
 
