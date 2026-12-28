@@ -12,23 +12,24 @@ import {
 describe("matchTokenRoute", () => {
   it("lets games:write post a KIF and nothing else", () => {
     expect(matchTokenRoute(["games:write"], "POST", "/api/games")).toBe("POST /api/games");
+    expect(matchTokenRoute(["games:write"], "post", "/api/games")).toBe("POST /api/games");
     expect(matchTokenRoute(["games:write"], "GET", "/api/games")).toBeNull();
+    expect(matchTokenRoute(["games:write"], "HEAD", "/api/games")).toBeNull();
     expect(matchTokenRoute(["games:write"], "DELETE", "/api/games/g1")).toBeNull();
+    expect(matchTokenRoute(["games:write"], "PUT", "/api/games/g1/side")).toBeNull();
   });
 
-  it("lets analysis read games", () => {
-    expect(matchTokenRoute(["analysis"], "GET", "/api/games")).toBe("GET /api/games");
-    expect(matchTokenRoute(["analysis"], "GET", "/api/games/g1")).toBe("GET /api/games/:id");
-    expect(matchTokenRoute(["analysis"], "HEAD", "/api/games/g1")).toBe("GET /api/games/:id");
-    expect(matchTokenRoute(["analysis"], "POST", "/api/games")).toBeNull();
-    expect(matchTokenRoute(["analysis"], "DELETE", "/api/games/g1")).toBeNull();
-    expect(matchTokenRoute(["analysis"], "PUT", "/api/games/g1/side")).toBeNull();
+  it("does not let tokens read games", () => {
+    for (const path of ["/api/games", "/api/games/g1"]) {
+      expect(matchTokenRoute(API_SCOPES, "GET", path)).toBeNull();
+      expect(matchTokenRoute(API_SCOPES, "HEAD", path)).toBeNull();
+    }
   });
 
-  it("matches one whole segment for a parameter", () => {
-    expect(matchTokenRoute(["analysis"], "GET", "/api/games/")).toBeNull();
-    expect(matchTokenRoute(["analysis"], "GET", "/api/games/g1/side")).toBeNull();
-    expect(matchTokenRoute(["analysis"], "GET", "/api/games/g1/")).toBeNull();
+  it("matches the whole path exactly", () => {
+    expect(matchTokenRoute(["games:write"], "POST", "/api/games/")).toBeNull();
+    expect(matchTokenRoute(["games:write"], "POST", "/api/games/g1")).toBeNull();
+    expect(matchTokenRoute(["games:write"], "POST", "/api/game")).toBeNull();
   });
 
   it("never allows token management or other APIs", () => {
@@ -62,14 +63,25 @@ describe("SCOPE_ROUTES", () => {
 });
 
 describe("scope strings", () => {
-  it("formats scopes in a fixed order without duplicates", () => {
-    expect(formatScopes(["analysis", "games:write", "analysis"])).toBe("games:write analysis");
+  it("has games:write as the only scope", () => {
+    expect(API_SCOPES).toEqual(["games:write"]);
+  });
+
+  it("formats scopes without duplicates", () => {
+    expect(formatScopes(["games:write", "games:write"])).toBe("games:write");
+    expect(formatScopes([])).toBe("");
   });
 
   it("parses only known scopes", () => {
-    expect(parseScopes("analysis games:write")).toEqual(["games:write", "analysis"]);
     expect(parseScopes("admin games:write")).toEqual(["games:write"]);
+    expect(parseScopes("games:write games:write")).toEqual(["games:write"]);
     expect(parseScopes("")).toEqual([]);
+  });
+
+  it("ignores the removed analysis scope in stored strings", () => {
+    expect(parseScopes("games:write analysis")).toEqual(["games:write"]);
+    expect(parseScopes("analysis")).toEqual([]);
+    expect(isApiScope("analysis")).toBe(false);
   });
 
   it("recognizes scope names", () => {

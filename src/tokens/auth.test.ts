@@ -1,3 +1,5 @@
+import { apiToken } from "@schema";
+import { db, eq } from "void/db";
 import { describe, expect, it } from "vitest";
 import { useTestDb } from "../test/d1";
 import { authorizeToken, usesTokenAuth } from "./auth";
@@ -51,6 +53,8 @@ describe("authorizeToken", () => {
     const { token } = await newToken(["games:write"]);
     for (const [method, path] of [
       ["GET", "/api/games"],
+      ["GET", "/api/games/g1"],
+      ["HEAD", "/api/games/g1"],
       ["DELETE", "/api/games/g1"],
       ["GET", "/api/tokens"],
       ["POST", "/api/tokens"],
@@ -92,11 +96,37 @@ describe("authorizeToken", () => {
     );
   });
 
-  it("does not rate-limit reads and records their last use", async () => {
-    const { token } = await newToken(["analysis"]);
-    for (let i = 0; i < UPLOADS_PER_WINDOW + 1; i++) {
-      expect((await t.run(() => authorizeToken(token, "GET", "/api/games", NOW))).ok).toBe(true);
+  it("ignores the removed analysis scope of tokens stored before", async () => {
+    const legacy = await newToken(["games:write"]);
+    await t.run(() =>
+      db.update(apiToken).set({ scopes: "analysis" }).where(eq(apiToken.id, legacy.apiToken.id)),
+    );
+    for (const [method, path] of [
+      ["GET", "/api/games"],
+      ["GET", "/api/games/g1"],
+      ["POST", "/api/games"],
+    ] as const) {
+      expect(await t.run(() => authorizeToken(legacy.token, method, path, NOW))).toEqual({
+        ok: false,
+        status: 403,
+        error: "insufficient_scope",
+      });
     }
-    expect((await t.run(() => findApiToken(token)))?.lastUsedAt).toBe(NOW);
+
+    await t.run(() =>
+      db
+        .update(apiToken)
+        .set({ scopes: "games:write analysis" })
+        .where(eq(apiToken.id, legacy.apiToken.id)),
+    );
+    expect((await t.run(() => findApiToken(legacy.token)))?.scopes).toEqual(["games:write"]);
+    expect((await t.run(() => authorizeToken(legacy.token, "POST", "/api/games", NOW))).ok).toBe(
+      true,
+    );
+    expect(await t.run(() => authorizeToken(legacy.token, "GET", "/api/games", NOW))).toEqual({
+      ok: false,
+      status: 403,
+      error: "insufficient_scope",
+    });
   });
 });

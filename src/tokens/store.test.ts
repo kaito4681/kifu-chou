@@ -54,9 +54,25 @@ describe("api tokens", () => {
     ]);
   });
 
-  it("stores the scopes in a fixed order", async () => {
-    const result = await t.run(() => createApiToken(USER, "x", ["analysis", "games:write"]));
-    expect(result.ok && result.apiToken.scopes).toEqual(["games:write", "analysis"]);
+  it("stores the scopes without duplicates", async () => {
+    const result = await t.run(() => createApiToken(USER, "x", ["games:write", "games:write"]));
+    if (!result.ok) throw new Error("expected a token");
+    expect(result.apiToken.scopes).toEqual(["games:write"]);
+    const [row] = await t.run(() =>
+      db.select().from(apiToken).where(eq(apiToken.id, result.apiToken.id)),
+    );
+    expect(row?.scopes).toBe("games:write");
+  });
+
+  it("hides the removed analysis scope of tokens stored before", async () => {
+    const created = await create();
+    await t.run(() =>
+      db
+        .update(apiToken)
+        .set({ scopes: "games:write analysis" })
+        .where(eq(apiToken.id, created.apiToken.id)),
+    );
+    expect((await t.run(() => listApiTokens(USER)))[0]?.scopes).toEqual(["games:write"]);
   });
 
   it("rejects empty and too long names", async () => {
@@ -150,10 +166,14 @@ describe("api tokens", () => {
     });
 
     it("keeps a same-name token with other scopes", async () => {
-      const manual = await t.run(() =>
-        createApiToken(USER, "iPhone のショートカット", ["games:write", "analysis"]),
+      // 前にあった analysis の権限も持つトークン
+      const manual = await create("iPhone のショートカット");
+      await t.run(() =>
+        db
+          .update(apiToken)
+          .set({ scopes: "games:write analysis" })
+          .where(eq(apiToken.id, manual.apiToken.id)),
       );
-      if (!manual.ok) throw new Error("expected a token");
       const next = await replace();
       expect(await t.run(() => findApiToken(manual.token))).not.toBeNull();
       expect(await t.run(() => findApiToken(next.token))).not.toBeNull();

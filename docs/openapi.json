@@ -3,7 +3,7 @@
   "info": {
     "title": "棋譜帳 API",
     "version": "0.1.0",
-    "description": "棋譜帳のブラウザ向け API。設計の方針は docs/api.md を見る。\n\n- ログインは Better Auth の Cookie のセッション。ログインしていないと 401 `{\"error\":\"unauthorized\"}`\n- GET 以外は Origin ヘッダーが同じオリジンでなければ断る（`/api/auth/*` は除く）。ログインしていれば 403 `{\"error\":\"forbidden_origin\"}`。他のオリジンからの書き込みでは Cookie が送られない・読まれないことが多く、そのときは 401\n- エラーは `{\"error\": \"<短い英語のコード>\"}`。文言は画面が持つ\n- 日時は unix ミリ秒\n- iPhone のショートカットや手元のツールは、Cookie の代わりに API トークン（`Authorization: Bearer kc_…`）で呼べる。呼べる API はトークンの権限（scope）で決まる。トークンで呼んだときは Origin を確かめず、Cookie も見ない。ない・取り消したトークンは 401 `invalid_token`、権限にない API は 403 `insufficient_scope`、送る回数の上限は 429 `rate_limited`（`Retry-After` 付き）\n- トークンで呼んだときだけ、エラーと `POST /api/games` の 201 に短い日本語の `message` が付く（ショートカットの通知に出す）。`POST /api/games` の 201 と 409 `duplicate` には、対局のページの絶対 URL `url` も付く"
+    "description": "棋譜帳のブラウザ向け API。設計の方針は docs/api.md を見る。\n\n- ログインは Better Auth の Cookie のセッション。ログインしていないと 401 `{\"error\":\"unauthorized\"}`\n- GET 以外は Origin ヘッダーが同じオリジンでなければ断る（`/api/auth/*` は除く）。ログインしていれば 403 `{\"error\":\"forbidden_origin\"}`。他のオリジンからの書き込みでは Cookie が送られない・読まれないことが多く、そのときは 401\n- エラーは `{\"error\": \"<短い英語のコード>\"}`。文言は画面が持つ\n- 日時は unix ミリ秒\n- iPhone のショートカットは、Cookie の代わりに API トークン（`Authorization: Bearer kc_…`）で呼べる。呼べる API はトークンの権限（scope）で決まる。トークンで呼んだときは Origin を確かめず、Cookie も見ない。ない・取り消したトークンは 401 `invalid_token`、権限にない API は 403 `insufficient_scope`、送る回数の上限は 429 `rate_limited`（`Retry-After` 付き）\n- トークンで呼んだときだけ、エラーと `POST /api/games` の 201 に短い日本語の `message` が付く（ショートカットの通知に出す）。`POST /api/games` の 201 と 409 `duplicate` には、対局のページの絶対 URL `url` も付く"
   },
   "servers": [
     {
@@ -69,7 +69,7 @@
         "tags": ["games"],
         "operationId": "listGames",
         "summary": "対局の一覧",
-        "description": "新しい順（startedAt、同じなら id の降順）に 20 局ずつ返す。絞り込みの知らない値は「すべて」として扱う。stats は最初のページ（after なし）だけ返し、続きのページでは null。 API トークンでは `analysis` の権限が要る。",
+        "description": "新しい順（startedAt、同じなら id の降順）に 20 局ずつ返す。絞り込みの知らない値は「すべて」として扱う。stats は最初のページ（after なし）だけ返し、続きのページでは null。 API トークンでは呼べない（403 insufficient_scope）。",
         "parameters": [
           {
             "name": "tc",
@@ -192,20 +192,22 @@
             "$ref": "#/components/responses/InvalidRequest"
           },
           "401": {
-            "$ref": "#/components/responses/TokenUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/TokenForbidden"
+            "description": "API トークンで呼んだ（insufficient_scope）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "insufficient_scope"
+                }
+              }
+            }
           }
-        },
-        "security": [
-          {
-            "sessionCookie": []
-          },
-          {
-            "bearerToken": []
-          }
-        ]
+        }
       },
       "post": {
         "tags": ["games"],
@@ -367,7 +369,7 @@
         "tags": ["games"],
         "operationId": "getGame",
         "summary": "対局の詳細",
-        "description": "KIF の原本を含む。盤面の再生に要る読み込みはブラウザで行う。他人の対局は 404。 API トークンでは `analysis` の権限が要る。",
+        "description": "KIF の原本を含む。盤面の再生に要る読み込みはブラウザで行う。他人の対局は 404。 API トークンでは呼べない（403 insufficient_scope）。",
         "responses": {
           "200": {
             "description": "対局",
@@ -380,23 +382,25 @@
             }
           },
           "401": {
-            "$ref": "#/components/responses/TokenUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
           "403": {
-            "$ref": "#/components/responses/TokenForbidden"
+            "description": "API トークンで呼んだ（insufficient_scope）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "insufficient_scope"
+                }
+              }
+            }
           }
-        },
-        "security": [
-          {
-            "sessionCookie": []
-          },
-          {
-            "bearerToken": []
-          }
-        ]
+        }
       },
       "delete": {
         "tags": ["games"],
@@ -903,7 +907,7 @@
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "kc_ + 32 バイトの乱数（base64url）",
-        "description": "API トークン。マイページで作る。権限: `games:write`（POST /api/games）、`analysis`（GET /api/games、GET /api/games/{id}）"
+        "description": "API トークン。マイページで作る。権限: `games:write`（POST /api/games）だけ"
       }
     },
     "responses": {
@@ -1474,8 +1478,8 @@
       },
       "ApiScope": {
         "type": "string",
-        "enum": ["games:write", "analysis"],
-        "description": "games:write は POST /api/games、analysis は GET /api/games と GET /api/games/{id}"
+        "enum": ["games:write"],
+        "description": "games:write は POST /api/games"
       },
       "ApiToken": {
         "type": "object",
@@ -1490,7 +1494,7 @@
           },
           "scopes": {
             "type": "array",
-            "minItems": 1,
+            "description": "トークンの権限。なくした権限（analysis など）は入れないので、権限がすべてなくなったトークンでは空の配列になる。空のトークンはどの API も呼べない",
             "items": {
               "$ref": "#/components/schemas/ApiScope"
             }
