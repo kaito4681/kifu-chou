@@ -8,6 +8,7 @@ import { useTestDb } from "../test/d1";
 import { MAX_PLAYER_NAMES } from "./name";
 import {
   addPlayerName,
+  canRememberName,
   deletePlayerName,
   insertNameQuery,
   listPlayerNames,
@@ -148,5 +149,13 @@ describe("player names", () => {
     await add("a");
     const a = await idOf("a");
     expect(await t.run(() => renamePlayerName(USER, a, "a"))).toMatchObject({ ok: true });
+  });
+});
+
+describe("canRememberName", () => {
+  it("accepts names that the my page would accept unchanged", () => {
+    expect(canRememberName("ひよこ名人")).toBe(true);
+    expect(canRememberName(" padded ")).toBe(false);
+    expect(canRememberName("x".repeat(51))).toBe(false);
   });
 });

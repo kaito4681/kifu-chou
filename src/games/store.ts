@@ -98,6 +98,21 @@ export async function getGameDetail(userId: string, gameId: string): Promise<Gam
   return row ?? null;
 }
 
+/** 自分の側を保存する。対局がなければ false。 */
+export async function setMySide(
+  userId: string,
+  gameId: string,
+  mySide: MySide,
+  manual: boolean,
+): Promise<boolean> {
+  const rows = await db
+    .update(game)
+    .set({ mySide, mySideManual: manual })
+    .where(and(eq(game.id, gameId), eq(game.userId, userId)))
+    .returning({ id: game.id });
+  return rows.length > 0;
+}
+
 /** 同じ対局（開始日時と指し手のハッシュが同じ）が保存済みなら、それを返す。 */
 export async function findDuplicate(
   userId: string,

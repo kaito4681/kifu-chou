@@ -109,3 +109,10 @@ export async function deletePlayerName(userId: string, id: string): Promise<bool
   ]);
   return deleted.length > 0;
 }
+
+/** 「この名前を保存する」で登録できる名前か（マイページで足すときと同じ決まり） */
+export function canRememberName(name: string): boolean {
+  const check = checkPlayerName(name, []);
+  // 前後の空白を除くと KIF の名前と一致しなくなるので、除く必要がない名前だけを登録する
+  return check.ok && check.name === name;
+}

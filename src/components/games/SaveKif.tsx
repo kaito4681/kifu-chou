@@ -5,15 +5,17 @@ import type { Href } from "void/routes";
 import { apiErrorBody, apiErrorMessage } from "../../api/error-message";
 import {
   REASON_LABEL,
+  SIDE_LABEL,
   SIDE_MARK,
   TIME_CONTROL_LABEL,
   formatJstDateTime,
   resultSummary,
 } from "../../games/labels";
 import { invalidKifMessage, readSaveFailure, type SaveFailure } from "../../games/save-failure";
-import type { GameSummary, SideQuestion } from "../../games/types";
+import type { GameSummary, SideAnswer, SideQuestion } from "../../games/types";
 import { button, iconButton, notice, primaryButton, secondaryButton } from "../ui";
 import { CloseIcon } from "../icons";
+import { SidePrompt, sideErrorMessage } from "./SidePrompt";
 
 /** クリップボードを読めなかった理由 */
 type ClipFailure = "unsupported" | "denied" | "failed";
@@ -26,7 +28,13 @@ type Status =
   | { kind: "clip-error"; failure: ClipFailure }
   | { kind: "request-error"; message: string }
   | SaveFailure
-  | { kind: "saved"; game: GameSummary; askSide: SideQuestion | null };
+  | {
+      kind: "saved";
+      game: GameSummary;
+      askSide: SideQuestion | null;
+      /** 「どちらがあなたですか？」に答えたら、その答え */
+      answered: SideAnswer | null;
+    };
 
 class ClipReadError extends Error {
   constructor(readonly failure: ClipFailure) {
@@ -61,7 +69,11 @@ const SAVE_ERROR_TEXT: Readonly<Record<string, string>> = {
   game_limit: "保存できる対局は 1 人 10,000 局までです。",
 };
 
-export function useSaveKif({ onSaved }: { onSaved?: () => Promise<void> } = {}) {
+/**
+ * クリップボードや貼り付けた棋譜の保存。onChange は保存したときと、どちらが自分かに答えたときに呼ぶ
+ * （一覧を読み直すため）。
+ */
+export function useSaveKif({ onChange }: { onChange?: () => Promise<void> } = {}) {
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   const [pasteOpen, setPasteOpen] = useState(false);
   // 古い読み取りや保存の結果で、新しい結果を上書きしないための番号
@@ -76,8 +88,8 @@ export function useSaveKif({ onSaved }: { onSaved?: () => Promise<void> } = {}) 
     try {
       const saved = await fetch("/api/games", { method: "POST", body: { kif: text } });
       if (id !== run.current) return;
-      setStatus({ kind: "saved", game: saved.game, askSide: saved.askSide });
-      await onSaved?.();
+      setStatus({ kind: "saved", game: saved.game, askSide: saved.askSide, answered: null });
+      await onChange?.();
     } catch (e) {
       if (id !== run.current) return;
       setStatus(failedStatus(e));
@@ -108,6 +120,20 @@ export function useSaveKif({ onSaved }: { onSaved?: () => Promise<void> } = {}) 
     void saveText(text, ++run.current);
   };
 
+  const answer = async (
+    game: GameSummary,
+    input: { answer: SideAnswer; remember: boolean },
+  ): Promise<string | null> => {
+    try {
+      await fetch("/api/games/[id]/side", { method: "PUT", params: { id: game.id }, body: input });
+    } catch (e) {
+      return sideErrorMessage(e);
+    }
+    setStatus((s) => (s.kind === "saved" ? { ...s, answered: input.answer } : s));
+    await onChange?.();
+    return null;
+  };
+
   const dismiss = () => {
     run.current++;
     setStatus({ kind: "idle" });
@@ -121,6 +147,7 @@ export function useSaveKif({ onSaved }: { onSaved?: () => Promise<void> } = {}) 
     closePaste: () => setPasteOpen(false),
     fromClipboard,
     fromPaste,
+    answer,
     dismiss,
   };
 }
@@ -321,7 +348,18 @@ export function SaveResult({ save }: { save: SaveKif }) {
           onClose={save.dismiss}
           message={<GameLine game={status.game} />}
         >
-          <GameLink gameId={status.game.id} label="対局を見る" />
+          {status.askSide && status.answered === null ? (
+            <SidePrompt
+              game={status.game}
+              question={status.askSide}
+              onAnswer={(input) => save.answer(status.game, input)}
+            />
+          ) : (
+            <>
+              {status.answered && <AnsweredLine game={status.game} answer={status.answered} />}
+              <GameLink gameId={status.game.id} label="対局を見る" />
+            </>
+          )}
         </Banner>
       );
       break;
@@ -362,6 +400,16 @@ function announcement(status: SaveKif["status"]): { text: string; urgent: boolea
     default:
       return null;
   }
+}
+
+function AnsweredLine({ game, answer }: { game: GameSummary; answer: SideAnswer }) {
+  return (
+    <p className="mt-2 text-[0.9rem]">
+      {answer === "none"
+        ? "他人の対局として保存しました。"
+        : `${SIDE_LABEL[answer]}（${answer === "sente" ? game.senteName : game.goteName}）をあなたとして保存しました。`}
+    </p>
+  );
 }
 
 /** 手で貼り付ける欄。クリップボードを読めなかったときにも開く。Esc か「やめる」で閉じる。 */

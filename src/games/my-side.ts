@@ -3,7 +3,8 @@
  * 名前の書き込みと同じ db.batch に入れて使う（D1 では batch がひとつのトランザクションになる）。
  */
 import { game, playerName } from "@schema";
-import { and, db, eq, sql, type AnyColumn, type SQL } from "void/db";
+import { and, db, eq, isNull, ne, or, sql, type AnyColumn, type SQL } from "void/db";
+import type { Side } from "../shogi/types";
 
 function isMyName(userId: string, name: AnyColumn): SQL {
   return sql`EXISTS (SELECT 1 FROM ${playerName} WHERE ${playerName.userId} = ${userId} AND ${playerName.name} = ${name})`;
@@ -31,6 +32,23 @@ export function redecideMySide(userId: string) {
         eq(game.mySideManual, false),
         // D1 は書き込んだ行の数で数えるので、変わらない行は書き込まない
         sql`${game.mySide} IS NOT (${decided})`,
+      ),
+    );
+}
+
+/**
+ * 名前を保存して決め直したあとに、答えた対局が答えと違う側になっていたら（ほかの画面で相手の名前も
+ * 登録していて、両方の名前が当てはまるなど）、答えを手で選んだものとして残す。
+ */
+export function keepAnswerQuery(userId: string, gameId: string, answer: Side) {
+  return db
+    .update(game)
+    .set({ mySide: answer, mySideManual: true })
+    .where(
+      and(
+        eq(game.id, gameId),
+        eq(game.userId, userId),
+        or(isNull(game.mySide), ne(game.mySide, answer)),
       ),
     );
 }
