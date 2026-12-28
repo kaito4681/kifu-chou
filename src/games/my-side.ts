@@ -1,0 +1,36 @@
+/**
+ * 自分の側（`game.mySide`）を、登録した名前から SQL で決め直す。docs/database.md
+ * 名前の書き込みと同じ db.batch に入れて使う（D1 では batch がひとつのトランザクションになる）。
+ */
+import { game, playerName } from "@schema";
+import { and, db, eq, sql, type AnyColumn, type SQL } from "void/db";
+
+function isMyName(userId: string, name: AnyColumn): SQL {
+  return sql`EXISTS (SELECT 1 FROM ${playerName} WHERE ${playerName.userId} = ${userId} AND ${playerName.name} = ${name})`;
+}
+
+/**
+ * 登録した名前から、手で選んでいない対局の自分の側を決め直す（side.ts の whichSide と同じ決め方）。
+ * 片方の名前だけが当てはまればその側、どちらも当てはまらないか両方当てはまれば null（あとで聞く）。
+ * 名前を変えたときに使うので、名前の変更と同じ db.batch に入れて 1 回で書き込む。
+ */
+export function redecideMySide(userId: string) {
+  const sente = isMyName(userId, game.senteName);
+  const gote = isMyName(userId, game.goteName);
+  const decided = sql`CASE
+    WHEN ${sente} AND NOT ${gote} THEN 'sente'
+    WHEN ${gote} AND NOT ${sente} THEN 'gote'
+    ELSE NULL
+  END`;
+  return db
+    .update(game)
+    .set({ mySide: decided })
+    .where(
+      and(
+        eq(game.userId, userId),
+        eq(game.mySideManual, false),
+        // D1 は書き込んだ行の数で数えるので、変わらない行は書き込まない
+        sql`${game.mySide} IS NOT (${decided})`,
+      ),
+    );
+}
