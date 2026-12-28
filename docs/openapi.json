@@ -1,0 +1,1043 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "棋譜帳 API",
+    "version": "0.1.0",
+    "description": "棋譜帳のブラウザ向け API。設計の方針は docs/api.md を見る。\n\n- ログインは Better Auth の Cookie のセッション。ログインしていないと 401 `{\"error\":\"unauthorized\"}`\n- GET 以外は Origin ヘッダーが同じオリジンでなければ 403 `{\"error\":\"forbidden_origin\"}`（`/api/auth/*` は除く）\n- エラーは `{\"error\": \"<短い英語のコード>\"}`。文言は画面が持つ\n- 日時は unix ミリ秒"
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "アプリと同じオリジン"
+    }
+  ],
+  "security": [
+    {
+      "sessionCookie": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "health",
+      "description": "動いているかの確認"
+    },
+    {
+      "name": "games",
+      "description": "対局"
+    },
+    {
+      "name": "player-names",
+      "description": "自分の対局での名前"
+    }
+  ],
+  "paths": {
+    "/api/health": {
+      "get": {
+        "tags": ["health"],
+        "operationId": "getHealth",
+        "summary": "動いているか",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "動いている",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["status"],
+                  "properties": {
+                    "status": {
+                      "const": "ok"
+                    }
+                  }
+                },
+                "example": {
+                  "status": "ok"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/games": {
+      "get": {
+        "tags": ["games"],
+        "operationId": "listGames",
+        "summary": "対局の一覧",
+        "description": "新しい順（startedAt、同じなら id の降順）に 20 局ずつ返す。絞り込みの知らない値は「すべて」として扱う。stats は最初のページ（after なし）だけ返し、続きのページでは null。",
+        "parameters": [
+          {
+            "name": "tc",
+            "in": "query",
+            "required": false,
+            "description": "持ち時間",
+            "schema": {
+              "$ref": "#/components/schemas/TimeControlKind"
+            }
+          },
+          {
+            "name": "result",
+            "in": "query",
+            "required": false,
+            "description": "自分から見た結果。自分の側が決まっていない対局は含まない",
+            "schema": {
+              "$ref": "#/components/schemas/ResultFilter"
+            }
+          },
+          {
+            "name": "side",
+            "in": "query",
+            "required": false,
+            "description": "自分の側",
+            "schema": {
+              "$ref": "#/components/schemas/Side"
+            }
+          },
+          {
+            "name": "opponent",
+            "in": "query",
+            "required": false,
+            "description": "相手の名前の一部（ASCII だけ大文字・小文字を区別しない）。自分の側が決まっていなければ両方の名前で探す。40 文字を超えた分は切る",
+            "schema": {
+              "type": "string",
+              "maxLength": 40
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "この日から（日本時間の YYYY-MM-DD、その日を含む）",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "この日まで（日本時間の YYYY-MM-DD、その日を含む）",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "description": "棋譜の出どころ",
+            "schema": {
+              "$ref": "#/components/schemas/Source"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "前のページの nextCursor。読めなければ 400",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{1,15}_[\\w-]{1,64}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "一覧",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GameListPage"
+                },
+                "example": {
+                  "games": [
+                    {
+                      "id": "0b6f1c2e-8d4a-4f1e-9c3b-2a7d5e9f1a24",
+                      "source": "shogiwars",
+                      "startedAt": 1766880000000,
+                      "endedAt": 1766880900000,
+                      "timeControl": "10m",
+                      "handicap": "平手",
+                      "senteName": "sample_player",
+                      "senteRank": "3級",
+                      "goteName": "rival_123",
+                      "goteRank": "2級",
+                      "winner": "sente",
+                      "resultReason": "resign",
+                      "moveCount": 97,
+                      "movesHash": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+                      "mySide": "sente",
+                      "mySideManual": false
+                    }
+                  ],
+                  "nextCursor": "1766880000000_0b6f1c2e-8d4a-4f1e-9c3b-2a7d5e9f1a24",
+                  "stats": {
+                    "total": 42,
+                    "win": 20,
+                    "loss": 19,
+                    "draw": 1
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      },
+      "post": {
+        "tags": ["games"],
+        "operationId": "saveGame",
+        "summary": "KIF を保存する",
+        "description": "同じ対局（開始日時と指し手のハッシュが同じ）が保存済みなら保存せず 409。登録した名前でどちらが自分か決まらなければ mySide = null で保存し、askSide を返す。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["kif"],
+                "additionalProperties": false,
+                "properties": {
+                  "kif": {
+                    "type": "string",
+                    "maxLength": 262144,
+                    "description": "KIF の本文。UTF-8 で 64KB を超えると invalid_kif。桁違いに大きいもの（256K 文字超）は 400"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "保存した",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedGame"
+                },
+                "example": {
+                  "game": {
+                    "id": "0b6f1c2e-8d4a-4f1e-9c3b-2a7d5e9f1a24",
+                    "source": "shogiwars",
+                    "startedAt": 1766880000000,
+                    "endedAt": 1766880900000,
+                    "timeControl": "10m",
+                    "handicap": "平手",
+                    "senteName": "sample_player",
+                    "senteRank": "3級",
+                    "goteName": "rival_123",
+                    "goteRank": "2級",
+                    "winner": "sente",
+                    "resultReason": "resign",
+                    "moveCount": 97,
+                    "movesHash": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+                    "mySide": null,
+                    "mySideManual": false
+                  },
+                  "askSide": {
+                    "canRemember": true
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenOrigin"
+          },
+          "409": {
+            "description": "同じ対局が保存済み",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuplicateError"
+                },
+                "example": {
+                  "error": "duplicate",
+                  "gameId": "0b6f1c2e-8d4a-4f1e-9c3b-2a7d5e9f1a24"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "保存できない。invalid_kif（KIF が読めない）、game_limit（1 人 10,000 局を超える）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "invalid_kif"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/games/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "description": "対局の ID",
+          "schema": {
+            "type": "string",
+            "maxLength": 64
+          }
+        }
+      ],
+      "get": {
+        "tags": ["games"],
+        "operationId": "getGame",
+        "summary": "対局の詳細",
+        "description": "KIF の原本を含む。盤面の再生に要る読み込みはブラウザで行う。他人の対局は 404。",
+        "responses": {
+          "200": {
+            "description": "対局",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GameDetailResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "delete": {
+        "tags": ["games"],
+        "operationId": "deleteGame",
+        "summary": "対局を消す",
+        "responses": {
+          "204": {
+            "description": "消した"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenOrigin"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/api/games/{id}/side": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "description": "対局の ID",
+          "schema": {
+            "type": "string",
+            "maxLength": 64
+          }
+        }
+      ],
+      "put": {
+        "tags": ["games"],
+        "operationId": "setGameSide",
+        "summary": "「どちらがあなたですか？」の答え",
+        "description": "remember が true なら選んだ側の名前を自分の名前に足し、手で選んでいない対局の mySide を決め直す。名前を足せないとき（canRemember が false、名前が 20 個ある、前後に空白がある名前）はエラーにせず「今回だけ」として保存する。remember が false のときと none は手で選んだ答え（mySideManual = true）になる。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["answer", "remember"],
+                "additionalProperties": false,
+                "properties": {
+                  "answer": {
+                    "$ref": "#/components/schemas/SideAnswer"
+                  },
+                  "remember": {
+                    "type": "boolean",
+                    "description": "選んだ側の名前を保存するか。answer が none なら見ない"
+                  }
+                }
+              },
+              "example": {
+                "answer": "sente",
+                "remember": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "保存した"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenOrigin"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/api/player-names": {
+      "get": {
+        "tags": ["player-names"],
+        "operationId": "listPlayerNames",
+        "summary": "自分の名前の一覧（登録した順）",
+        "responses": {
+          "200": {
+            "description": "名前の一覧",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["names"],
+                  "properties": {
+                    "names": {
+                      "type": "array",
+                      "maxItems": 20,
+                      "items": {
+                        "$ref": "#/components/schemas/PlayerName"
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "names": [
+                    {
+                      "id": "7c1e4b9a-2f3d-4e8a-b5c6-1d2e3f4a5b6c",
+                      "name": "sample_player"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      },
+      "post": {
+        "tags": ["player-names"],
+        "operationId": "addPlayerName",
+        "summary": "名前を足す",
+        "description": "足したら、手で選んでいない対局の mySide を決め直す。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlayerNameInput"
+              },
+              "example": {
+                "name": "sample_player"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "足した",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlayerName"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenOrigin"
+          },
+          "409": {
+            "$ref": "#/components/responses/NameDuplicate"
+          },
+          "422": {
+            "description": "name_empty・name_too_long・name_limit（20 個を超える）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "name_limit"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/player-names/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "description": "名前の ID",
+          "schema": {
+            "type": "string",
+            "maxLength": 64
+          }
+        }
+      ],
+      "patch": {
+        "tags": ["player-names"],
+        "operationId": "renamePlayerName",
+        "summary": "名前を変える",
+        "description": "変えたら、手で選んでいない対局の mySide を決め直す。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlayerNameInput"
+              },
+              "example": {
+                "name": "sample_player_2"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "変えた",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlayerName"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenOrigin"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/NameDuplicate"
+          },
+          "422": {
+            "description": "name_empty・name_too_long",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "name_too_long"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": ["player-names"],
+        "operationId": "deletePlayerName",
+        "summary": "名前を消す",
+        "description": "消したら、手で選んでいない対局の mySide を決め直す。",
+        "responses": {
+          "204": {
+            "description": "消した"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenOrigin"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "sessionCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "better-auth.session_token",
+        "description": "Better Auth のセッションの Cookie。HTTPS では `__Secure-better-auth.session_token`。Google でログインすると付く"
+      }
+    },
+    "responses": {
+      "InvalidRequest": {
+        "description": "形が違う（JSON が読めない、必須の項目がない、型が違う、after が読めない）",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "invalid_request"
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "ログインしていない",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "unauthorized"
+            }
+          }
+        }
+      },
+      "ForbiddenOrigin": {
+        "description": "Origin ヘッダーが同じオリジンでない",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "forbidden_origin"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "ない（他人のものも含む）",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "not_found"
+            }
+          }
+        }
+      },
+      "NameDuplicate": {
+        "description": "同じ名前が登録済み",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "name_duplicate"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": ["error"],
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "短い英語のコード",
+            "enum": [
+              "invalid_request",
+              "unauthorized",
+              "forbidden_origin",
+              "not_found",
+              "duplicate",
+              "name_duplicate",
+              "invalid_kif",
+              "game_limit",
+              "name_empty",
+              "name_too_long",
+              "name_limit"
+            ]
+          }
+        }
+      },
+      "DuplicateError": {
+        "type": "object",
+        "required": ["error", "gameId"],
+        "properties": {
+          "error": {
+            "const": "duplicate"
+          },
+          "gameId": {
+            "type": "string",
+            "description": "保存済みの対局の ID"
+          }
+        }
+      },
+      "Side": {
+        "type": "string",
+        "enum": ["sente", "gote"],
+        "description": "陣営。sente = 先手（駒落ちでは下手）、gote = 後手（駒落ちでは上手）"
+      },
+      "SideAnswer": {
+        "type": "string",
+        "enum": ["sente", "gote", "none"],
+        "description": "「どちらがあなたですか？」の答え。none は他人の対局"
+      },
+      "MySide": {
+        "oneOf": [
+          {
+            "type": "string",
+            "enum": ["sente", "gote", "none"],
+            "description": "自分の側。他人の対局なら none、まだ答えていなければ null"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "Winner": {
+        "oneOf": [
+          {
+            "type": "string",
+            "enum": ["sente", "gote", "draw"],
+            "description": "勝った側。分からなければ null"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "Source": {
+        "type": "string",
+        "enum": ["shogiwars", "other"],
+        "description": "棋譜の出どころ。`場所：将棋ウォーズ` なら shogiwars"
+      },
+      "TimeControlKind": {
+        "type": "string",
+        "enum": ["10m", "3m", "10s", "other"],
+        "description": "持ち時間の種類"
+      },
+      "ResultFilter": {
+        "type": "string",
+        "enum": ["win", "loss", "draw", "unknown"],
+        "description": "自分から見た結果"
+      },
+      "Handicap": {
+        "type": "string",
+        "enum": [
+          "平手",
+          "香落ち",
+          "右香落ち",
+          "角落ち",
+          "飛車落ち",
+          "飛香落ち",
+          "二枚落ち",
+          "四枚落ち",
+          "六枚落ち",
+          "八枚落ち",
+          "十枚落ち",
+          "その他"
+        ],
+        "description": "手合割"
+      },
+      "ResultReason": {
+        "type": "string",
+        "enum": [
+          "resign",
+          "timeout",
+          "checkmate",
+          "illegal",
+          "sennichite",
+          "jishogi",
+          "entering_king",
+          "abort",
+          "disconnect",
+          "unknown"
+        ],
+        "description": "終局の理由"
+      },
+      "GameSummary": {
+        "type": "object",
+        "description": "一覧の 1 行に使う対局の情報（KIF の原本は持たない）",
+        "required": [
+          "id",
+          "source",
+          "startedAt",
+          "endedAt",
+          "timeControl",
+          "handicap",
+          "senteName",
+          "senteRank",
+          "goteName",
+          "goteRank",
+          "winner",
+          "resultReason",
+          "moveCount",
+          "movesHash",
+          "mySide",
+          "mySideManual"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/Source"
+          },
+          "startedAt": {
+            "type": "integer",
+            "description": "開始日時（unix ミリ秒）"
+          },
+          "endedAt": {
+            "type": ["integer", "null"],
+            "description": "終了日時（unix ミリ秒）。なければ null"
+          },
+          "timeControl": {
+            "$ref": "#/components/schemas/TimeControlKind"
+          },
+          "handicap": {
+            "$ref": "#/components/schemas/Handicap"
+          },
+          "senteName": {
+            "type": "string"
+          },
+          "senteRank": {
+            "type": ["string", "null"],
+            "description": "段級（KIF の値そのまま）。なければ null"
+          },
+          "goteName": {
+            "type": "string"
+          },
+          "goteRank": {
+            "type": ["string", "null"]
+          },
+          "winner": {
+            "$ref": "#/components/schemas/Winner"
+          },
+          "resultReason": {
+            "$ref": "#/components/schemas/ResultReason"
+          },
+          "moveCount": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "指し手の数（終局の行は含まない）"
+          },
+          "movesHash": {
+            "type": "string",
+            "description": "指し手（USI）の SHA-256（16 進）"
+          },
+          "mySide": {
+            "$ref": "#/components/schemas/MySide"
+          },
+          "mySideManual": {
+            "type": "boolean",
+            "description": "手で選んだ答えか。名前を変えたときの決め直しで上書きしない"
+          }
+        },
+        "example": {
+          "id": "0b6f1c2e-8d4a-4f1e-9c3b-2a7d5e9f1a24",
+          "source": "shogiwars",
+          "startedAt": 1766880000000,
+          "endedAt": 1766880900000,
+          "timeControl": "10m",
+          "handicap": "平手",
+          "senteName": "sample_player",
+          "senteRank": "3級",
+          "goteName": "rival_123",
+          "goteRank": "2級",
+          "winner": "sente",
+          "resultReason": "resign",
+          "moveCount": 97,
+          "movesHash": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+          "mySide": "sente",
+          "mySideManual": false
+        }
+      },
+      "GameDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/GameSummary"
+          },
+          {
+            "type": "object",
+            "required": ["kif"],
+            "properties": {
+              "kif": {
+                "type": "string",
+                "description": "KIF の原本"
+              }
+            }
+          }
+        ]
+      },
+      "GameStats": {
+        "type": "object",
+        "description": "絞り込みに合う対局の数と勝敗（ページ分けの前の全体）",
+        "required": ["total", "win", "loss", "draw"],
+        "properties": {
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "win": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "loss": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "draw": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "GameListPage": {
+        "type": "object",
+        "required": ["games", "nextCursor", "stats"],
+        "properties": {
+          "games": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/components/schemas/GameSummary"
+            }
+          },
+          "nextCursor": {
+            "type": ["string", "null"],
+            "description": "続きを読むときに after に渡す値。続きがなければ null"
+          },
+          "stats": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GameStats"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "最初のページだけ。続きのページ（after あり）では null"
+          }
+        }
+      },
+      "SideQuestion": {
+        "type": "object",
+        "description": "どちらが自分かを聞くときの情報",
+        "required": ["canRemember"],
+        "properties": {
+          "canRemember": {
+            "type": "boolean",
+            "description": "「この名前を保存する」を出すか。両方の名前が登録済みなら false"
+          }
+        }
+      },
+      "SavedGame": {
+        "type": "object",
+        "required": ["game", "askSide"],
+        "properties": {
+          "game": {
+            "$ref": "#/components/schemas/GameSummary"
+          },
+          "askSide": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SideQuestion"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "どちらが自分か決まらなかったときだけ。決まれば null"
+          }
+        }
+      },
+      "GameDetailResult": {
+        "type": "object",
+        "required": ["game", "askSide"],
+        "properties": {
+          "game": {
+            "$ref": "#/components/schemas/GameDetail"
+          },
+          "askSide": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SideQuestion"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "mySide が null のときだけ。答え済みなら null"
+          }
+        }
+      },
+      "PlayerName": {
+        "type": "object",
+        "required": ["id", "name"],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "example": {
+          "id": "7c1e4b9a-2f3d-4e8a-b5c6-1d2e3f4a5b6c",
+          "name": "sample_player"
+        }
+      },
+      "PlayerNameInput": {
+        "type": "object",
+        "required": ["name"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "前後の空白を除いて保存する。除いたあと 1〜50 文字（見た目の文字数）。200 文字を超える入力は 400"
+          }
+        }
+      }
+    }
+  }
+}
