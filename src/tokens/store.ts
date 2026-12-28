@@ -85,9 +85,10 @@ export async function createApiToken(
 }
 
 /**
- * 同じ名前の古いトークンを取り消して、新しく作る（ショートカットのページの「トークンを作る」）。
+ * 名前と権限が同じ古いトークンを取り消して、新しく作る（ショートカットのページの「トークンを作る」）。
+ * 権限も見るのは、マイページで同じ名前を付けた別の権限のトークンを消さないため。
  * 作るのと取り消すのは 1 つの db.batch（D1 ではひとつのトランザクション）で行う。
- * 上限の数には同じ名前のトークンを数えない。作れなかったときは古いトークンも残す。
+ * 上限の数には取り消すトークンを数えない。作れなかったときは古いトークンも残す。
  */
 export async function replaceApiToken(
   userId: string,
@@ -109,17 +110,18 @@ async function insertApiToken(
   const token = generateToken();
   const id = crypto.randomUUID();
   const now = Date.now();
+  const scopeText = formatScopes(scopes);
   // 列の順はテーブルと同じ
   const insert = db
     .insert(apiToken)
     .select(
-      sql`SELECT ${id}, ${userId}, ${name}, ${await hashToken(token)}, ${formatScopes(scopes)}, ${now}, NULL
-        WHERE (SELECT count(*) FROM ${apiToken} WHERE ${apiToken.userId} = ${userId}${replace ? sql` AND ${apiToken.name} <> ${name}` : sql``}) < ${MAX_API_TOKENS}`,
+      sql`SELECT ${id}, ${userId}, ${name}, ${await hashToken(token)}, ${scopeText}, ${now}, NULL
+        WHERE (SELECT count(*) FROM ${apiToken} WHERE ${apiToken.userId} = ${userId}${replace ? sql` AND NOT (${apiToken.name} = ${name} AND ${apiToken.scopes} = ${scopeText})` : sql``}) < ${MAX_API_TOKENS}`,
     )
     .returning(summaryColumns);
   let row: SummaryRow | undefined;
   if (replace) {
-    // 新しいトークンが入ったときだけ、同じ名前のほかのトークンを消す
+    // 新しいトークンが入ったときだけ、名前と権限が同じほかのトークンを消す
     const [inserted] = await db.batch([
       insert,
       db
@@ -128,6 +130,7 @@ async function insertApiToken(
           and(
             eq(apiToken.userId, userId),
             eq(apiToken.name, name),
+            eq(apiToken.scopes, scopeText),
             ne(apiToken.id, id),
             sql`EXISTS (SELECT 1 FROM ${apiToken} WHERE ${apiToken.id} = ${id})`,
           ),

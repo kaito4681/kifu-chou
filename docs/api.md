@@ -182,5 +182,5 @@ iPhone のショートカット（[`shortcut.md`](./shortcut.md)）や手元の�
 - 作ったら `201 { token, apiToken }`。`token` はこのときしか返さない
 - 一覧の `apiToken` は `{ id, name, scopes, createdAt, lastUsedAt }`（トークンそのものは入れない）
 - 取り消したトークンは、すぐに 401 `invalid_token` になる
-- `POST /api/tokens/shortcut` は `/shortcut` の「トークンを作る」が使う。本文はいらず、名前「iPhone のショートカット」・権限 `games:write` のトークンを作る。同じ名前の古いトークンは、同じ `db.batch`（トランザクション）で取り消す。上限の 5 個には同じ名前のトークンを数えず、作れなかったときは古いトークンを残す
+- `POST /api/tokens/shortcut` は `/shortcut` の「トークンを作る」が使う。本文はいらず、名前「iPhone のショートカット」・権限 `games:write` のトークンを作る。名前と権限が同じ古いトークンは、同じ `db.batch`（トランザクション）で取り消す。上限の 5 個には取り消すトークンを数えず、作れなかったときは古いトークンを残す
 - `POST /api/tokens` は同じ名前があっても置き換えない（マイページから作るとき）

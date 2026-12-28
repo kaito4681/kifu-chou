@@ -12,7 +12,10 @@ export const loader = defineHandler(async (c) => {
   const tokens = await listApiTokens(user.id);
   return {
     // 前にこのページでトークンを作ったか。作り直すと古いほうは使えなくなる、と知らせる
-    hasShortcutToken: tokens.some((t) => t.name === SHORTCUT_TOKEN_NAME),
+    hasShortcutToken: tokens.some(
+      (t) =>
+        t.name === SHORTCUT_TOKEN_NAME && t.scopes.length === 1 && t.scopes[0] === "games:write",
+    ),
   };
 });
 

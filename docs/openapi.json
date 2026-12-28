@@ -794,7 +794,7 @@
         "tags": ["tokens"],
         "operationId": "createShortcutToken",
         "summary": "iPhone のショートカットのトークンを作る",
-        "description": "/shortcut の「トークンを作る」が使う。本文はいらない。名前は「iPhone のショートカット」、権限は games:write に決まっている。同じ名前の古いトークンは、同じトランザクションで取り消す（上限の数にも数えない）。作れなかったときは古いトークンを残す。 API トークンでは呼べない（403 insufficient_scope）。",
+        "description": "/shortcut の「トークンを作る」が使う。本文はいらない。名前は「iPhone のショートカット」、権限は games:write に決まっている。名前と権限が同じ古いトークンは、同じトランザクションで取り消す（上限の数にも数えない）。作れなかったときは古いトークンを残す。 API トークンでは呼べない（403 insufficient_scope）。",
         "responses": {
           "201": {
             "description": "作った",

@@ -7,7 +7,7 @@ import { replaceApiToken } from "../../../tokens/store";
 
 /**
  * iPhone のショートカットのトークンを作る（`/shortcut` の「トークンを作る」）。docs/api.md
- * 名前は「iPhone のショートカット」、権限は games:write に決めてあり、同じ名前の古いトークンは取り消す。
+ * 名前は「iPhone のショートカット」、権限は games:write に決めてあり、名前と権限が同じ古いトークンは取り消す。
  */
 export const POST = defineHandler(async (c) => {
   const result = await replaceApiToken(sessionUserId(c), SHORTCUT_TOKEN_NAME, ["games:write"]);

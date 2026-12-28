@@ -149,6 +149,16 @@ describe("api tokens", () => {
       expect(await t.run(() => findApiToken(otherUser.token))).not.toBeNull();
     });
 
+    it("keeps a same-name token with other scopes", async () => {
+      const manual = await t.run(() =>
+        createApiToken(USER, "iPhone のショートカット", ["games:write", "analysis"]),
+      );
+      if (!manual.ok) throw new Error("expected a token");
+      const next = await replace();
+      expect(await t.run(() => findApiToken(manual.token))).not.toBeNull();
+      expect(await t.run(() => findApiToken(next.token))).not.toBeNull();
+    });
+
     it("does not count the replaced tokens toward the limit", async () => {
       for (let i = 0; i < MAX_API_TOKENS - 1; i++) await create(`t${i}`);
       const old = await replace();

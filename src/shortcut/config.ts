@@ -11,7 +11,7 @@ export const SHORTCUT_SHARE_URL =
  */
 export const SHORTCUT_NAME = "棋譜帳に送る";
 
-/** `/shortcut` で作るトークンの名前。作り直すと、同じ名前の古いトークンを取り消す */
+/** `/shortcut` で作るトークンの名前。作り直すと、名前と権限が同じ古いトークンを取り消す */
 export const SHORTCUT_TOKEN_NAME = "iPhone のショートカット";
 
 /** ショートカットが棋譜を送る先。ショートカットの中に書いてあるので、プレビューのサイトから登録しても送り先はここになる */
