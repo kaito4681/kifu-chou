@@ -120,6 +120,7 @@ Better Auth が管理する。スキーマは Void が生成するので変え�
 - **指し手は分解して保存しない**：再生や書き出しのたびに原本を読む
 - **保存に上限を設ける**：KIF は 64KB まで。読めない KIF、開始日時や名前がない KIF は保存しない。1 人あたりの件数にも上限を設ける
 - **日時は unix ミリ秒**：範囲の絞り込みと並び替えが簡単
+- **CHECK 制約は値が増えない列だけ**：`mySide` と `winner` は取りうる値が決まっているので CHECK で縛る。`source`・`timeControl`・`handicap`・`resultReason` は対応を広げると値が増え、SQLite では CHECK を変えるたびに表の作り直しになるので、型（`src/shogi/types.ts`）だけで縛る
 
 ## 将来
 
