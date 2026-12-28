@@ -43,7 +43,7 @@ iPhone のショートカット（[`shortcut.md`](./shortcut.md)）が、Cookie 
 | ------------- | ----------------- |
 | `games:write` | `POST /api/games` |
 
-前にあった `analysis`（手元の解析ツール用）はなくした。解析はブラウザの中で行う。保存したトークンの権限に `analysis` が残っていても読み飛ばすので、`analysis` だけのトークンはどの API も 403 `insufficient_scope` になる。
+前にあった `analysis`（手元の解析ツール用）はなくした。解析はブラウザの中で行う。保存済みのトークンの権限からはマイグレーションで `analysis` を消した（docs/database.md）。`analysis` だけだったトークンは権限が空になり、どの API も 403 `insufficient_scope` になる。一覧の `scopes` は空の配列 `[]` になる。
 
 | status | `error`              | いつ                                         |
 | ------ | -------------------- | -------------------------------------------- |

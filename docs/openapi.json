@@ -1494,7 +1494,7 @@
           },
           "scopes": {
             "type": "array",
-            "minItems": 1,
+            "description": "トークンの権限。なくした権限（analysis など）は入れないので、権限がすべてなくなったトークンでは空の配列になる。空のトークンはどの API も呼べない",
             "items": {
               "$ref": "#/components/schemas/ApiScope"
             }
