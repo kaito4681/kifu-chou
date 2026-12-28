@@ -19,7 +19,9 @@ import type { LoadProgress, UsiEngine } from "./engine";
 import {
   AnalysisRunner,
   PASS_MOVETIME_MS,
+  targetKey,
   type CurrentEval,
+  type CurrentTarget,
   type PositionEval,
   type RunnerSnapshot,
 } from "./runner";
@@ -57,23 +59,25 @@ export function useAnalysis({
   movesHash,
   record,
   replay,
-  ply,
+  target,
 }: {
   gameId: string;
   movesHash: string;
   record: KifRecord | null;
   replay: Replay | null;
-  ply: number;
+  /** 今の局面の解析で読む局面（本譜の手数か、分岐・編集した局面）。null なら読まない */
+  target: CurrentTarget | null;
 }): AnalysisView {
   const [engine, setEngine] = useState<EngineState>({ status: "idle" });
   const [snapshot, setSnapshot] = useState<RunnerSnapshot | null>(null);
   const [cached, setCached] = useState<CachedAnalysis | null>(null);
   const runnerRef = useRef<AnalysisRunner | null>(null);
   const engineRef = useRef<UsiEngine | null>(null);
-  const plyRef = useRef(ply);
+  const targetRef = useRef(target);
   useEffect(() => {
-    plyRef.current = ply;
-  }, [ply]);
+    targetRef.current = target;
+  }, [target]);
+  const currentKey = target ? targetKey(target) : null;
 
   const game = useMemo(() => {
     if (!record || !replay) return null;
@@ -121,13 +125,13 @@ export function useAnalysis({
   // 対局を離れたら、エンジンを止める
   useEffect(() => shutdown, []);
 
-  // 手数が変わったら、少し待ってから今の局面を読む
+  // 局面が変わったら、少し待ってから今の局面を読む（対象は key で見分ける）
   useEffect(() => {
     const runner = runnerRef.current;
     if (!runner) return;
-    const timer = setTimeout(() => runner.setCurrent(ply), CURRENT_DEBOUNCE_MS);
+    const timer = setTimeout(() => runner.setCurrent(targetRef.current), CURRENT_DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [ply, engine.status]);
+  }, [currentKey, engine.status]);
 
   const start = () => {
     if (!game) return;
@@ -192,7 +196,7 @@ export function useAnalysis({
         setSnapshot(runner.snapshot());
         setEngine({ status: "ready", label });
         runner.startPass();
-        runner.setCurrent(plyRef.current);
+        runner.setCurrent(targetRef.current);
       } catch (e) {
         if (!abort.signal.aborted) fail(e);
       }

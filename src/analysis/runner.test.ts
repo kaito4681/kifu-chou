@@ -16,7 +16,11 @@ class FakeEngine implements SearchEngine {
   calls: Call[] = [];
   stopsEarly = true;
   stops = 0;
-  search(position: string, movetimeMs: number, onInfo?: (info: UsiInfo) => void) {
+  search(
+    position: string,
+    movetimeMs: number,
+    onInfo?: (info: UsiInfo) => void,
+  ) {
     return new Promise<SearchResult>((resolve, reject) => {
       this.calls.push({ position, movetimeMs, onInfo, resolve, reject });
     });
@@ -28,7 +32,13 @@ class FakeEngine implements SearchEngine {
   async finish(cp: number, pv = ["7g7f"]) {
     const call = this.calls.shift();
     if (!call) throw new Error("no search running");
-    call.resolve({ score: { cp, mate: null }, pv, depth: 10, nodes: 100, bestmove: pv[0] });
+    call.resolve({
+      score: { cp, mate: null },
+      pv,
+      depth: 10,
+      nodes: 100,
+      bestmove: pv[0],
+    });
     await flush();
     return call;
   }
@@ -48,7 +58,9 @@ const game = {
   moves: [null, "7g7f", "3c3d"],
 };
 
-function setup(options: Partial<ConstructorParameters<typeof AnalysisRunner>[2]> = {}) {
+function setup(
+  options: Partial<ConstructorParameters<typeof AnalysisRunner>[2]> = {},
+) {
   const engine = new FakeEngine();
   const snapshots: RunnerSnapshot[] = [];
   const runner = new AnalysisRunner(engine, game, {
@@ -62,9 +74,17 @@ function setup(options: Partial<ConstructorParameters<typeof AnalysisRunner>[2]>
 describe("toPositionEval", () => {
   it("converts the side-to-move score to sente's view", () => {
     const result = { score: { cp: 120, mate: null }, pv: ["3c3d"], depth: 8 };
-    expect(toPositionEval(result, "gote").score).toEqual({ cp: -120, mate: null });
-    expect(toPositionEval(result, "sente").score).toEqual({ cp: 120, mate: null });
-    expect(toPositionEval({ ...result, score: { cp: null, mate: 3 } }, "gote").score).toEqual({
+    expect(toPositionEval(result, "gote").score).toEqual({
+      cp: -120,
+      mate: null,
+    });
+    expect(toPositionEval(result, "sente").score).toEqual({
+      cp: 120,
+      mate: null,
+    });
+    expect(
+      toPositionEval({ ...result, score: { cp: null, mate: 3 } }, "gote").score,
+    ).toEqual({
       cp: null,
       mate: -3,
     });
@@ -105,7 +125,10 @@ describe("AnalysisRunner", () => {
     await flush();
     runner.setCurrent(2);
     await engine.finish(50); // ply 0 の全体の解析
-    expect(engine.calls[0]).toMatchObject({ position: game.positions[2], movetimeMs: 1000 });
+    expect(engine.calls[0]).toMatchObject({
+      position: game.positions[2],
+      movetimeMs: 1000,
+    });
     engine.calls[0].onInfo?.({
       depth: 5,
       multipv: 1,
@@ -115,6 +138,7 @@ describe("AnalysisRunner", () => {
       pv: ["2g2f"],
     });
     expect(last()?.current).toEqual({
+      key: "ply:2",
       ply: 2,
       eval: { score: { cp: 30, mate: null }, pv: ["2g2f"], depth: 5 },
       final: false,
@@ -122,7 +146,10 @@ describe("AnalysisRunner", () => {
     await engine.finish(40, ["2g2f", "8c8d"]);
     expect(last()?.current).toMatchObject({ ply: 2, final: true });
     expect(last()?.current?.eval?.score).toEqual({ cp: 40, mate: null });
-    expect(engine.calls[0]).toMatchObject({ position: game.positions[1], movetimeMs: 200 });
+    expect(engine.calls[0]).toMatchObject({
+      position: game.positions[1],
+      movetimeMs: 200,
+    });
   });
 
   it("does not search the current position again after it is done", async () => {
@@ -147,9 +174,19 @@ describe("AnalysisRunner", () => {
     runner.setCurrent(1);
     runner.setCurrent(2);
     expect(engine.stops).toBe(2);
-    expect(last()?.current).toEqual({ ply: 2, eval: null, final: false });
+    expect(last()?.current).toEqual({
+      key: "ply:2",
+      ply: 2,
+      eval: null,
+      final: false,
+    });
     await engine.finish(10); // ply 0 の結果（今は見ていない）
-    expect(last()?.current).toEqual({ ply: 2, eval: null, final: false });
+    expect(last()?.current).toEqual({
+      key: "ply:2",
+      ply: 2,
+      eval: null,
+      final: false,
+    });
     expect(engine.calls[0].position).toBe(game.positions[2]);
   });
 
@@ -177,6 +214,115 @@ describe("AnalysisRunner", () => {
     expect(engine.calls[0].position).toBe(game.positions[0]);
   });
 
+  it("searches variation positions by key, keeps them apart from the game and remembers them", async () => {
+    const onProgress = vi.fn();
+    const { engine, runner, last } = setup({ onProgress });
+    const target = {
+      kind: "position" as const,
+      key: "sfen-a",
+      position: "position startpos moves 6g6f",
+      side: "gote" as const,
+    };
+    runner.setCurrent(target);
+    await flush();
+    expect(engine.calls[0]).toMatchObject({
+      position: target.position,
+      movetimeMs: 1000,
+    });
+    expect(last()?.current).toEqual({
+      key: "position:sfen-a",
+      ply: null,
+      eval: null,
+      final: false,
+    });
+    engine.calls[0].onInfo?.({
+      depth: 3,
+      multipv: 1,
+      nodes: 1,
+      score: { cp: 80, mate: null },
+      bound: null,
+      pv: ["3c3d"],
+    });
+    expect(last()?.current?.eval?.score).toEqual({ cp: -80, mate: null });
+    await engine.finish(90, ["3c3d"]);
+    expect(last()?.current).toMatchObject({
+      key: "position:sfen-a",
+      final: true,
+    });
+    expect(last()?.current?.eval?.score).toEqual({ cp: -90, mate: null });
+    // 対局の結果（保存するもの）には入れない
+    expect(onProgress).not.toHaveBeenCalled();
+    expect(last()?.deep).toEqual([null, null, null]);
+    // 戻ってきたら読み直さない
+    runner.setCurrent(0);
+    await flush();
+    await engine.finish(1);
+    runner.setCurrent(target);
+    await flush();
+    expect(engine.calls).toHaveLength(0);
+    expect(last()?.current).toMatchObject({
+      key: "position:sfen-a",
+      final: true,
+    });
+  });
+
+  it("supersedes a variation search when the target changes", async () => {
+    const { engine, runner, last } = setup();
+    runner.setCurrent({
+      kind: "position",
+      key: "a",
+      position: "position startpos",
+      side: "sente",
+    });
+    await flush();
+    runner.setCurrent({
+      kind: "position",
+      key: "b",
+      position: "position sfen x",
+      side: "sente",
+    });
+    expect(engine.stops).toBe(1);
+    await engine.finish(10); // a の結果（今は見ていない）
+    expect(last()?.current).toMatchObject({
+      key: "position:b",
+      eval: null,
+      final: false,
+    });
+    expect(engine.calls[0].position).toBe("position sfen x");
+    runner.setCurrent(null);
+    expect(engine.stops).toBe(2);
+    expect(last()?.current).toBeNull();
+  });
+
+  it("does not remember a stopped variation search and searches it again on return", async () => {
+    const { engine, runner, last } = setup();
+    const a = {
+      kind: "position" as const,
+      key: "a",
+      position: "position startpos",
+      side: "sente" as const,
+    };
+    const b = {
+      kind: "position" as const,
+      key: "b",
+      position: "position sfen x",
+      side: "sente" as const,
+    };
+    runner.setCurrent(a);
+    await flush();
+    runner.setCurrent(b);
+    runner.setCurrent(a); // 止めた読みがまだ返ってきていないうちに戻る
+    await engine.finish(10); // a の途中で止めた読み
+    // 見ている局面なので出すが、読み終えた扱いにはしない
+    expect(last()?.current).toMatchObject({ key: "position:a", final: false });
+    expect(last()?.current?.eval?.score).toEqual({ cp: 10, mate: null });
+    // 覚えていないので読み直す
+    expect(engine.calls[0].position).toBe("position startpos");
+    await engine.finish(30);
+    expect(last()?.current).toMatchObject({ key: "position:a", final: true });
+    expect(last()?.current?.eval?.score).toEqual({ cp: 30, mate: null });
+  });
+
   it("re-searches the positions around candidate marks for longer before finishing", async () => {
     const progress = vi.fn();
     const { engine, runner, last } = setup({ onProgress: progress });
@@ -188,7 +334,10 @@ describe("AnalysisRunner", () => {
     expect(last()?.passRunning).toBe(true);
     expect(last()?.verifying).toEqual({ done: 0, total: 2 });
     expect(progress.mock.calls.at(-1)?.[0].complete).toBe(false);
-    expect(engine.calls[0]).toMatchObject({ position: game.positions[0], movetimeMs: 1000 });
+    expect(engine.calls[0]).toMatchObject({
+      position: game.positions[0],
+      movetimeMs: 1000,
+    });
     await engine.finish(0, ["2g2f"]);
     expect(last()?.verifying).toEqual({ done: 1, total: 2 });
     // 長く読むと 1 手目のあとはほぼ互角だった → 候補が消えて確かめ終わる
@@ -196,7 +345,11 @@ describe("AnalysisRunner", () => {
     expect(engine.calls).toHaveLength(0);
     expect(last()?.passRunning).toBe(false);
     expect(last()?.verifying).toBeNull();
-    expect(last()?.deep.map((e) => e?.score?.cp ?? null)).toEqual([0, -20, null]);
+    expect(last()?.deep.map((e) => e?.score?.cp ?? null)).toEqual([
+      0,
+      -20,
+      null,
+    ]);
     expect(progress.mock.calls.at(-1)?.[0].complete).toBe(true);
   });
 
@@ -218,9 +371,16 @@ describe("AnalysisRunner", () => {
   });
 
   it("keeps the best move from bestmove when the search printed no pv", () => {
-    const result = { score: { cp: 10, mate: null }, pv: [], depth: 1, bestmove: "7g7f" };
+    const result = {
+      score: { cp: 10, mate: null },
+      pv: [],
+      depth: 1,
+      bestmove: "7g7f",
+    };
     expect(toPositionEval(result, "sente").pv).toEqual(["7g7f"]);
-    expect(toPositionEval({ ...result, bestmove: "resign" }, "sente").pv).toEqual([]);
+    expect(
+      toPositionEval({ ...result, bestmove: "resign" }, "sente").pv,
+    ).toEqual([]);
   });
 
   it("stops and reports errors from the engine", async () => {

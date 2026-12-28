@@ -84,7 +84,7 @@ export function GameReplay({ game }: { game: GameDetail }) {
     movesHash: game.movesHash,
     record: loaded.status === "ready" ? loaded.record : null,
     replay,
-    ply,
+    target: replay ? { kind: "ply", ply } : null,
   });
   const { evals, deep, sides, moves } = analysis;
   const graph = useMemo(
