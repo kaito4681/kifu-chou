@@ -7,11 +7,17 @@ describe("cursor", () => {
     expect(decodeCursor(cursor)).toEqual({ startedAt: 1_700_000_000_000, id: "a1b2-c3" });
   });
 
+  it("round-trips games from before 1970", () => {
+    const cursor = encodeCursor({ startedAt: -1_234_567_890_000, id: "old-1" });
+    expect(decodeCursor(cursor)).toEqual({ startedAt: -1_234_567_890_000, id: "old-1" });
+  });
+
   it("rejects malformed values", () => {
     expect(decodeCursor("")).toBeNull();
     expect(decodeCursor("abc_def")).toBeNull();
     expect(decodeCursor("1_'; DROP TABLE game; --")).toBeNull();
     expect(decodeCursor(null)).toBeNull();
+    expect(decodeCursor("--1_a")).toBeNull();
   });
 });
 

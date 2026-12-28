@@ -97,7 +97,15 @@ export function GameList({
 }) {
   const { games, nextCursor } = list;
 
-  if (games.length === 0 && nextCursor === null) return <NoGames />;
+  // 最初の 1 局を保存したあとの読み直しが失敗したときも、エラーを出す
+  if (games.length === 0 && nextCursor === null) {
+    return (
+      <>
+        <NoGames />
+        <LoadError error={list.error} className="mt-4" />
+      </>
+    );
+  }
 
   return (
     <div className="mt-4 grid gap-5">
@@ -152,11 +160,7 @@ export function GameList({
           ))}
         </table>
       </div>
-      {list.error && (
-        <p role="alert" className={`px-4 py-3 text-[0.9rem] font-bold ${notice.error}`}>
-          {list.error}
-        </p>
-      )}
+      <LoadError error={list.error} />
       {nextCursor && (
         <div className="grid justify-items-center">
           <button
@@ -287,5 +291,14 @@ function NoGames() {
         将棋ウォーズなどで棋譜（KIF）をコピーして、「クリップボードから読み込む」を押すと、ここに並びます。
       </p>
     </div>
+  );
+}
+
+function LoadError({ error, className = "" }: { error: string | null; className?: string }) {
+  if (!error) return null;
+  return (
+    <p role="alert" className={`${className} px-4 py-3 text-[0.9rem] font-bold ${notice.error}`}>
+      {error}
+    </p>
   );
 }
