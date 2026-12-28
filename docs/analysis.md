@@ -6,7 +6,7 @@
 ## 前提と方針
 
 - エンジンは [やねうら王](https://github.com/yaneurao/YaneuraOu)（GPL-3.0）を自分たちで WebAssembly にビルドしたもの。評価関数は [つようら王11micro](https://yaneurao.fanbox.cc/posts/12761272)（MIT、約 4.9MB）
-- まずは **1 スレッド版**。SharedArrayBuffer を使わないので、COOP・COEP のヘッダーが要らず、iPhone の Safari でも動く
+- まずは **1 スレッド版**。SharedArrayBuffer を使わないので、COOP・COEP のヘッダーが要らず、iPhone の Safari でも動く（Emscripten 7 の既定で Safari 15.4 以上）
   - スレッドを使う版はあとで足せる。パッチは `WASM_SINGLE_THREAD=1` のときだけ効き、外せば元のスレッド版になる。そのときは解析のページにだけ COOP・COEP を付ける
 - エンジンと評価関数は「解析する」を押したときに初めて読み込む（`src/analysis/engine.ts` も、そのときに読み込む）。ページを開いただけでは読み込まない
 - エンジンは専用の Web Worker で動かし、ページとは USI の文字の行だけでやりとりする
@@ -106,7 +106,7 @@ IndexedDB の `kifu-analysis` データベースの `analyses` に、全体の�
 | 場所                                    | 中身                                                         |
 | --------------------------------------- | ------------------------------------------------------------ |
 | `vendor/YaneuraOu`                      | やねうら王のソース（git submodule。コミットで固定）          |
-| `tools/engine-wasm/Dockerfile`          | Emscripten（`emscripten/emsdk:3.1.43`）                      |
+| `tools/engine-wasm/Dockerfile`          | Emscripten（`emscripten/emsdk:7.0.5`）                       |
 | `tools/engine-wasm/single-thread.patch` | 1 スレッド版にするパッチ                                     |
 | `tools/engine-wasm/compile.sh`          | パッチを当てて `make`（Docker の中で動く）                   |
 | `tools/engine-wasm/finish.mjs`          | 評価関数を取ってきて sha256 を確かめ、`manifest.json` を書く |
@@ -121,8 +121,8 @@ IndexedDB の `kifu-analysis` データベースの `analyses` に、全体の�
 
 | ファイル                                             | 大きさ   |
 | ---------------------------------------------------- | -------- |
-| `yaneuraou.wasm`                                     | 約 1.0MB |
-| `yaneuraou.js`                                       | 約 42KB  |
+| `yaneuraou.wasm`                                     | 約 1.3MB |
+| `yaneuraou.js`                                       | 約 34KB  |
 | `nn.bin`                                             | 約 3.7MB |
 | `progress.bin`                                       | 約 1.0MB |
 | `usi-worker.js`・`eval_options.txt`・`manifest.json` | 数 KB    |
@@ -161,7 +161,10 @@ nix develop -c bun run dev
 どちらも `engine.yml` がエンジンを作り直してスモークテストを動かす。パッチが当たらない・ビルドできない・評価関数を読めないときは落ちるので、パッチを直すか PR を閉じる。
 マージすると engineId が変わるので、保存してあった結果は使われず、次の「解析する」で読み直す。
 
-上流の Makefile は emsdk 3.1.43 を前提にしている。新しい emsdk の PR が落ちたら、急がずに閉じてよい。
+上流の Makefile は emsdk 3.1.43 を前提にしている（上流の README の版）。こちらは 7.0.5 でビルドし、パッチで次の 1 点を足して動かしている。新しい emsdk の PR が落ちたら、ChangeLog を見てパッチを直すか、急がずに閉じる。
+
+- **受け取る設定を明示する**: 上流は `-s STRICT=1` でリンクする。Emscripten 3.1.46 から STRICT は `INCOMING_MODULE_JS_API` を空にするので、`YaneuraOu({...})` に渡した設定も、`wasm_pre.js` が `Module` に置く `print`・`postRun` も読まれない（wasm をもう一度取りに行き、USI の返事も来ない）。パッチで `print`・`printErr`・`postRun`・`onAbort`・`locateFile`・`wasmBinary` を `INCOMING_MODULE_JS_API` に並べる。`usi-worker.js`・`smoke-test.mjs` で渡す設定を増やすときは、ここにも足す（`onUsiLine` は `wasm_pre.js` が `Module` から直接読むので要らない）
+- 3.1.43 と比べて（同じやねうら王のコミット）: `go nodes` の結果（最善手・点数・深さ）は同じ、`go movetime 1000` の nps はほぼ同じ（±3%）。`yaneuraou.wasm` は約 1.0MB → 1.3MB（brotli で 247KB → 273KB）、`yaneuraou.js` は約 42KB → 34KB
 
 ### 評価関数（手で更新）
 

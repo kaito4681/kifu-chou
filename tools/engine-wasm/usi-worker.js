@@ -19,10 +19,11 @@ function fail(error) {
 
 async function init({ wasm, files }) {
   importScripts(new URL("yaneuraou.js", self.location.href).href);
+  // The glue reads only the Module properties listed in INCOMING_MODULE_JS_API
+  // (single-thread.patch). Add a property there before passing a new one here.
   const module = await YaneuraOu({
     wasmBinary: wasm,
     locateFile: (name) => new URL(name, self.location.href).href,
-    mainScriptUrlOrBlob: new URL("yaneuraou.js", self.location.href).href,
     // Called synchronously for every line, even while a search blocks this worker.
     onUsiLine: (line) => self.postMessage(line),
     printErr: () => {},

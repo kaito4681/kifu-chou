@@ -6,12 +6,14 @@ without COOP/COEP headers (including iPhone Safari). Search jobs run on the
 calling thread, so `go` returns after `bestmove`; use `go movetime`.
 Also lets the caller override EM_INITIAL_MEMORY_SIZE and EM_STACK_SIZE, and
 adds Module.onUsiLine so USI output reaches JS while a search is running.
+Lists the Module properties the glue reads (INCOMING_MODULE_JS_API): upstream
+links with -s STRICT=1, which empties that list since Emscripten 3.1.46.
 
 The approach follows ShogiAnalyzer-Wasm (https://github.com/retroaegx/ShogiAnalyzer-Wasm).
 Building without WASM_SINGLE_THREAD keeps the upstream threaded build.
 
 diff --git a/source/Makefile b/source/Makefile
-index 8f506f69..04adeba1 100644
+index 8f506f69..5534f41d 100644
 --- a/source/Makefile
 +++ b/source/Makefile
 @@ -242,7 +242,8 @@ else
@@ -24,7 +26,7 @@ index 8f506f69..04adeba1 100644
  		CPPFLAGS += -Wno-unused-parameter
  		# 🚧 ワークアラウンド : USE_WASM_SIMDは定義しない。
  		#     nnue/wasm_simd.cppのカーネルは重みを行優先の配置で読むが、
-@@ -255,16 +256,23 @@ else
+@@ -255,16 +256,28 @@ else
  		CPPFLAGS += -DUSE_SSE42 -msse4.2
  		# Stockfish同様、WASMではRelaxedAtomicの軽量経路を使う。
  		# ただしポインター幅より大きな型などは、RelaxedAtomic側の判定でatomicを維持する。
@@ -37,6 +39,11 @@ index 8f506f69..04adeba1 100644
 +		endif
  		CPPFLAGS += -s STRICT=1
  		LDFLAGS += --pre-js wasm_pre.js
++		# STRICT=1 empties INCOMING_MODULE_JS_API since Emscripten 3.1.46, so the glue
++		# would ignore every Module property (even print/postRun set by wasm_pre.js).
++		# List the ones wasm_pre.js and the callers (usi-worker.js, smoke-test.mjs) set.
++		# onUsiLine needs no entry: wasm_pre.js reads it from Module itself.
++		LDFLAGS += -s "INCOMING_MODULE_JS_API=['print','printErr','postRun','onAbort','locateFile','wasmBinary']"
  		# LDFLAGS += --preload-file eval/nn.bin
  		LDFLAGS += -s MODULARIZE=1 -s EXPORT_NAME="$(EM_EXPORT_NAME)" -s ENVIRONMENT=web,worker,node
 -		LDFLAGS += -s PTHREAD_POOL_SIZE=32
@@ -51,7 +58,7 @@ index 8f506f69..04adeba1 100644
  		# LDFLAGS += -s PROXY_TO_PTHREAD
  		# LDFLAGS += -s ALLOW_UNIMPLEMENTED_SYSCALLS
  		# LDFLAGS += -s ASSERTIONS
-@@ -316,7 +324,9 @@ endif
+@@ -316,7 +329,9 @@ endif
  # CPPFLAGS  += -g3 -ggdb
  
  CPPFLAGS += -DNO_EXCEPTIONS

@@ -20,6 +20,7 @@ rmSync(tmp, { recursive: true, force: true });
 const errors = [];
 let waiter = null;
 const lines = [];
+// The glue reads only the Module properties listed in INCOMING_MODULE_JS_API (single-thread.patch).
 const engine = await YaneuraOu({
   wasmBinary: readFileSync(join(dir, "yaneuraou.wasm")),
   onUsiLine: (line) => {
