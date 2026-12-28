@@ -4,8 +4,9 @@ name: Dependabot merge
 #
 #   - JavaScript dependencies (bun), GitHub Actions, the emsdk image (docker):
 #     minor and patch updates.
-#   - The YaneuraOu submodule (vendor/YaneuraOu). Dependabot only proposes upstream commits
-#     that are at least 30 days old (cooldown in .github/dependabot.yml).
+#   - The YaneuraOu submodule (vendor/YaneuraOu).
+# Dependabot checks weekly and only proposes versions at least 7 days old (cooldown in
+# .github/dependabot.yml).
 #   - Major updates are never merged here; a person merges them.
 #
 # The required checks come from the main branch ruleset (format, lint, typecheck, test,

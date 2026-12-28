@@ -5,11 +5,11 @@ updates:
   - package-ecosystem: gitsubmodule
     directory: /
     schedule:
-      interval: monthly
-    # Only propose upstream commits that are at least 30 days old, so a bad upstream change
-    # has time to be noticed before it reaches users. PRs that pass CI are merged right away.
+      interval: weekly
+    # Only propose versions released at least 7 days ago, so a broken or malicious release
+    # has time to be noticed. PRs that pass CI are merged automatically (dependabot-merge.yml).
     cooldown:
-      default-days: 30
+      default-days: 7
     commit-message:
       prefix: chore
 
@@ -17,7 +17,11 @@ updates:
   - package-ecosystem: docker
     directory: /tools/engine-wasm
     schedule:
-      interval: monthly
+      interval: weekly
+    # Only propose versions released at least 7 days ago, so a broken or malicious release
+    # has time to be noticed. PRs that pass CI are merged automatically (dependabot-merge.yml).
+    cooldown:
+      default-days: 7
     commit-message:
       prefix: chore
 
@@ -27,7 +31,11 @@ updates:
       - /
       - /.github/actions/*
     schedule:
-      interval: monthly
+      interval: weekly
+    # Only propose versions released at least 7 days ago, so a broken or malicious release
+    # has time to be noticed. PRs that pass CI are merged automatically (dependabot-merge.yml).
+    cooldown:
+      default-days: 7
     commit-message:
       prefix: chore
 
@@ -38,6 +46,10 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # Only propose versions released at least 7 days ago, so a broken or malicious release
+    # has time to be noticed. PRs that pass CI are merged automatically (dependabot-merge.yml).
+    cooldown:
+      default-days: 7
     commit-message:
       prefix: chore
     groups:
