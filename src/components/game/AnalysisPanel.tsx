@@ -89,7 +89,7 @@ export function AnalysisPanel({
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <h2 id="analysis-title" className="text-[0.95rem] font-black">
           解析
-          {ply === null && position && (
+          {ply === null && position?.target && (
             <span className="ml-2 rounded-full bg-variation-soft px-2 py-0.5 align-[0.1em] text-[0.72rem] font-black text-variation">
               分岐の局面
             </span>
@@ -181,6 +181,10 @@ export function AnalysisPanel({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[0.8rem] text-ink-soft">
                     <span id="pv-label">読み筋</span>
+                    {/* 並びの中に「…」を入れると手と重なったり折り返しが変わったりするので、見出しに出す */}
+                    {pvTexts.length === PV_LIMIT && pvTruncated && (
+                      <span className="ml-1.5 text-[0.75rem]">（{PV_LIMIT}手まで）</span>
+                    )}
                     {/* 評価値の行に出すと折り返して下が動くので、ここに出す */}
                     {thinking && <span className="ml-2 text-[0.75rem]">読んでいます…</span>}
                   </span>
@@ -216,15 +220,6 @@ export function AnalysisPanel({
                         </button>
                       </li>
                     ))
-                  )}
-                  {pvTexts.length === PV_LIMIT && pvTruncated && (
-                    // 並びに入れると折り返しが変わって手がずれるので、枠の右下に重ねる
-                    <li
-                      className="pointer-events-none absolute right-1 bottom-0 text-ink-soft"
-                      aria-label="この先は省略"
-                    >
-                      …
-                    </li>
                   )}
                 </ol>
               </div>

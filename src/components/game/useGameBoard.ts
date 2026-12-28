@@ -83,6 +83,8 @@ export type EditorState = {
   startPly: number;
   /** 完了できなかった理由 */
   errors: string[];
+  /** 編集を始める前の盤の表示（読み筋を見ていたなら読み筋のまま）。何も変えずに終えたら戻す */
+  viewBefore: BoardView;
 };
 
 /** 解析の欄に渡す、今の局面（読み筋を見ているときも、読んだ局面） */
@@ -326,6 +328,11 @@ export function useGameBoard({
 
   const editMove = (source: EditSource, target: EditTarget) => {
     if (!editor) return;
+    if (source.kind === "hand" && target.kind === "hand" && source.side === target.side) {
+      // 同じ持ち駒の欄へ戻しただけなら何も変えない
+      setEditor({ ...editor, selected: null });
+      return;
+    }
     const message =
       target.kind === "hand" && source.kind === "square" ? "玉は持ち駒にできません" : undefined;
     applyEdit(moveEditPiece(editor.sfen, source, target), message);
@@ -388,7 +395,14 @@ export function useGameBoard({
     },
     onDrop: (source, target: DropTarget | null) => {
       if (editor) {
-        if (target && !(target.kind === "square" && sameSource(source, target))) {
+        const sameHand =
+          target?.kind === "hand" && source.kind === "hand" && source.side === target.side;
+        if (!target || sameHand) {
+          // 盤の外で離した・同じ持ち駒の欄へ戻したなら、何も変えずに選択を外す
+          setEditor((e) => e && { ...e, selected: null });
+          return;
+        }
+        if (!(target.kind === "square" && sameSource(source, target))) {
           editMove(toEditSource(source), target);
         }
         return;
@@ -462,8 +476,10 @@ export function useGameBoard({
       const sfen = position.getSFEN(1);
       setPromotion(null);
       setSelected(null);
+      const viewBefore = view;
       setViewState((v) => closePv(v));
       setEditor({
+        viewBefore,
         sfen,
         history: [],
         selected: null,
@@ -473,7 +489,10 @@ export function useGameBoard({
         errors: [],
       });
     },
-    cancel: () => setEditor(null),
+    cancel: () => {
+      if (editor) setViewState(editor.viewBefore);
+      setEditor(null);
+    },
     finish: () => {
       if (!editor) return;
       const result = validateEdit(editor.sfen);
@@ -483,7 +502,10 @@ export function useGameBoard({
         return;
       }
       setEditor(null);
-      if (sfenKey(editor.sfen) === sfenKey(editor.startSfen)) return;
+      if (sfenKey(editor.sfen) === sfenKey(editor.startSfen)) {
+        setViewState(editor.viewBefore);
+        return;
+      }
       setView(startEditedVariation(view, editor.sfen, editor.startPly));
       if (result.warnings.length > 0) notify(result.warnings[0]);
     },

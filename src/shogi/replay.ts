@@ -11,6 +11,7 @@ import {
 } from "tsshogi";
 import { timeoutWord } from "./kif";
 import type { Side } from "./types";
+import { compactMoveText } from "./move-text";
 
 /** 盤上の駒（表示用）。 */
 export type BoardPiece = {
@@ -160,7 +161,7 @@ export function buildReplay(record: ImmutableRecord, kif: string): Replay {
       moves.push({
         ply: moves.length + 1,
         // KIF の `同` のあとの全角スペースは表では間延びするので詰める
-        text: node.displayText.replace("同\u3000", "同"),
+        text: compactMoveText(node.displayText),
         side: sideOf(move.color),
         elapsedMs: node.elapsedMs,
       });

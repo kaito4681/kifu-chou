@@ -3,6 +3,7 @@
  */
 import { formatMove, InitialPositionSFEN, Move, Position } from "tsshogi";
 import { positionFrame, type Frame } from "./replay";
+import { compactMoveText } from "./move-text";
 
 export type Line = {
   /** 最初の局面の SFEN */
@@ -59,7 +60,7 @@ export function lineTexts(line: Line, from = 0, to = line.moves.length): string[
   const texts: string[] = [];
   played.forEach((move, i) => {
     if (i >= from) {
-      texts.push(formatMove(position, move, { lastMove: played[i - 1] }).replace("同　", "同"));
+      texts.push(compactMoveText(formatMove(position, move, { lastMove: played[i - 1] })));
     }
     position.doMove(move, { ignoreValidation: true });
   });

@@ -1,6 +1,7 @@
 import { formatMove, Move, Position, type ImmutableRecord } from "tsshogi";
 import { lineTexts, type Line } from "./line";
 import { sfenAt } from "./usi";
+import { compactMoveText } from "./move-text";
 
 /**
  * 読み筋（USI の指し手）を、ply 手指したあとの局面から `☗２六歩` のように書く。
@@ -22,7 +23,7 @@ export function pvToText(
   for (const usi of usiMoves) {
     const move = position.createMoveByUSI(usi);
     if (!move || !position.isValidMove(move)) break;
-    texts.push(formatMove(position, move, { lastMove }).replace("同　", "同"));
+    texts.push(compactMoveText(formatMove(position, move, { lastMove })));
     position.doMove(move, { ignoreValidation: true });
     lastMove = move;
   }
