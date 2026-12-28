@@ -130,7 +130,8 @@ export function EvalGraph({
           x2={ply}
           y1={0}
           y2={HEIGHT}
-          className="stroke-primary"
+          className="stroke-ink-soft"
+          strokeDasharray="3 3"
           strokeWidth={2}
           vectorEffect="non-scaling-stroke"
         />
@@ -153,7 +154,7 @@ export function EvalGraph({
       {current !== null && (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute size-2.5 -translate-1/2 rounded-full border-2 border-surface bg-primary"
+          className="pointer-events-none absolute size-2.5 -translate-1/2 rounded-full border-2 border-surface bg-ink"
           style={dot(ply, current)}
         />
       )}
