@@ -133,7 +133,10 @@ const FEATURES: readonly Feature[] = [
     title: "棋譜は、コピーして保存するだけ",
     body: "将棋ウォーズの棋譜解析で棋譜（KIF）をコピーしたら、あとは保存するだけです。",
     points: [
-      <>iPhone なら、ショートカット「{SHORTCUT_NAME}」で背中を 3 回たたくと保存できます。</>,
+      <>
+        iPhone なら、ショートカット「{SHORTCUT_NAME}
+        」を背面タップ（トリプルタップ）で動かすと保存できます。
+      </>,
       <>棋譜一覧の「クリップボードから読み込む」でも保存できます。</>,
     ],
     visual: <ShortcutMock />,

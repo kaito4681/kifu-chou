@@ -52,8 +52,7 @@ export default function ShortcutPage({ hasShortcutToken }: Props) {
       <div className="mt-2 grid gap-1 text-[0.92rem] [word-break:auto-phrase] text-ink-soft">
         <p>
           将棋ウォーズの棋譜解析で棋譜をコピーして、ショートカット「{SHORTCUT_NAME}
-          」を動かすと、棋譜帳に保存できます。背面タップに割り当てておくと、iPhone の背中を 3
-          回たたくだけで送れます。
+          」を動かすと、棋譜帳に保存できます。背面タップに割り当てておくと、トリプルタップだけで送れます。
         </p>
         <p>
           <Link href="/usage" className="font-extrabold">
@@ -119,7 +118,7 @@ export default function ShortcutPage({ hasShortcutToken }: Props) {
               <Ui>バナーを表示</Ui>をオンにすると、たたけたかどうかが画面の上に出ます。
             </li>
             <li>
-              厚いケースを付けていると反応しにくいです。カメラの少し下を、しっかりたたいてください。
+              厚いケースを付けていると背面タップが反応しにくいです。カメラの少し下を、しっかりタップしてください。
             </li>
             <li>
               割り当てなくても使えます。ショートカット App の ▶︎
@@ -139,7 +138,7 @@ export default function ShortcutPage({ hasShortcutToken }: Props) {
           <ol className="grid list-decimal gap-1 pl-6">
             <li>将棋ウォーズの棋譜解析で、棋譜をコピーする。</li>
             <li>
-              iPhone の背中を 3 回たたく（またはショートカット App で「{SHORTCUT_NAME}」の ▶︎
+              背面タップ（トリプルタップ）する（またはショートカット App で「{SHORTCUT_NAME}」の ▶︎
               を押す）。
             </li>
             <li>
@@ -182,7 +181,7 @@ export default function ShortcutPage({ hasShortcutToken }: Props) {
           <Trouble term="「クリップボードに棋譜がありません」と出る">
             将棋ウォーズの棋譜解析で、棋譜をコピーしてから送ってください。予備の「コピー」でトークンを登録した直後は、クリップボードが「（棋譜帳のトークンを登録しました）」になっているので、棋譜をコピーし直してください。
           </Trouble>
-          <Trouble term="間違えて背中をたたいた">
+          <Trouble term="間違えて背面タップした">
             棋譜が残っていれば「保存済みです」、なければ「クリップボードに棋譜がありません」と出るだけで、害はありません。
           </Trouble>
           <Trouble term="「送る回数の上限です」と出る">しばらく待ってから送ってください。</Trouble>
