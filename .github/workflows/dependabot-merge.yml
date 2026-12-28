@@ -1,17 +1,17 @@
 name: Dependabot merge
 
-# Merges Dependabot PRs whose required checks on main all pass, then starts the deploy.
+# Merges Dependabot PRs whose required checks on main all pass, including major updates:
+# JavaScript dependencies (bun), the emsdk image (docker), the YaneuraOu submodule and
+# GitHub Actions. Dependabot checks weekly and only proposes versions at least 7 days old
+# (cooldown in .github/dependabot.yml). The required checks come from the main branch
+# ruleset (format, lint, typecheck, test, app-build, engine).
 #
-#   - JavaScript dependencies (bun) and the emsdk image (docker), including major updates.
-#   - The YaneuraOu submodule (vendor/YaneuraOu).
-# GitHub Actions updates are left for a person: they change .github/workflows/*.yml, and
-# GITHUB_TOKEN cannot merge workflow changes (it has no `workflows` permission).
-# Dependabot checks weekly and only proposes versions at least 7 days old (cooldown in
-# .github/dependabot.yml).
-#
-# The required checks come from the main branch ruleset (format, lint, typecheck, test,
-# app-build, engine). A merge made with GITHUB_TOKEN does not trigger push workflows, so this
-# workflow starts deploy.yml itself.
+# Merges use the DEPENDABOT_MERGE_TOKEN secret: a fine-grained token for this repository with
+# Contents, Pull requests and Workflows (read and write). With it, GitHub Actions updates
+# (which change .github/workflows/*.yml) can be merged, and the merge's push to main starts
+# deploy.yml as usual. Without the secret the workflow falls back to GITHUB_TOKEN, which can't
+# merge workflow changes (those PRs are skipped) and whose pushes don't trigger workflows (so
+# this workflow starts deploy.yml itself).
 
 on:
   schedule:
@@ -33,10 +33,12 @@ jobs:
     steps:
       - name: Merge eligible Dependabot PRs
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.DEPENDABOT_MERGE_TOKEN || secrets.GITHUB_TOKEN }}
+          HAS_MERGE_TOKEN: ${{ secrets.DEPENDABOT_MERGE_TOKEN != '' }}
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
+          echo "has_merge_token=$HAS_MERGE_TOKEN" >> "$GITHUB_ENV"
           merged=0
           prs=$(gh pr list --author app/dependabot --state open --limit 50 \
             --json number,headRefName,title,isDraft,mergeable)
@@ -54,7 +56,9 @@ jobs:
               dependabot/bun/* | dependabot/npm_and_yarn/* | dependabot/docker/*)
                 ;;
               dependabot/github_actions/*)
-                echo "#$number: skip (GitHub Actions: GITHUB_TOKEN cannot merge workflow changes)"; continue ;;
+                if [ "$HAS_MERGE_TOKEN" != "true" ]; then
+                  echo "#$number: skip (GitHub Actions needs DEPENDABOT_MERGE_TOKEN to merge workflow changes)"; continue
+                fi ;;
               *)
                 echo "#$number: skip (unknown ecosystem $branch)"; continue ;;
             esac
@@ -70,8 +74,9 @@ jobs:
             fi
           done < <(jq -c '.[]' <<<"$prs")
           echo "merged=$merged" >> "$GITHUB_ENV"
+      # Only needed for GITHUB_TOKEN merges; with DEPENDABOT_MERGE_TOKEN the push starts deploy.yml.
       - name: Deploy
-        if: env.merged != '0'
+        if: env.merged != '0' && env.has_merge_token != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
