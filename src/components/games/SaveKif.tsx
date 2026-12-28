@@ -114,7 +114,6 @@ export function useSaveKif({ onSaved }: { onSaved?: () => Promise<void> } = {}) 
   return {
     status,
     busy: status.kind === "reading" || status.kind === "saving",
-    savedId: status.kind === "saved" ? status.game.id : null,
     pasteOpen,
     openPaste: () => setPasteOpen(true),
     closePaste: () => setPasteOpen(false),

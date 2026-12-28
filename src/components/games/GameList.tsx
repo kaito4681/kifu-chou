@@ -112,13 +112,7 @@ function groupByDay(games: GameSummary[]): [string, GameSummary[]][] {
   return [...groups.entries()];
 }
 
-export function GameList({
-  list,
-  justSavedId,
-}: {
-  list: GameListState;
-  justSavedId: string | null;
-}) {
+export function GameList({ list }: { list: GameListState }) {
   const { games, nextCursor } = list;
 
   // 最初の 1 局を保存したあとの読み直しが失敗したときも、エラーを出す
@@ -178,7 +172,7 @@ export function GameList({
                 </th>
               </tr>
               {dayGames.map((game) => (
-                <GameRow key={game.id} game={game} isNew={game.id === justSavedId} />
+                <GameRow key={game.id} game={game} />
               ))}
             </tbody>
           ))}
@@ -205,7 +199,7 @@ export function GameList({
  * 一覧の 1 局を表の 1 行で表す。行のどこを押しても詳細に移れるよう、相手の名前のリンクを行いっぱいに広げる。
  * 自分の側が決まっていない対局は、相手が分からないので両方の名前を出す。
  */
-function GameRow({ game, isNew }: { game: GameSummary; isNew: boolean }) {
+function GameRow({ game }: { game: GameSummary }) {
   const outcome = myOutcome(game);
   const mine = game.mySide === "sente" || game.mySide === "gote" ? game.mySide : null;
   const opponent =
@@ -217,9 +211,7 @@ function GameRow({ game, isNew }: { game: GameSummary; isNew: boolean }) {
   const cell = "px-1.5 py-2.5 whitespace-nowrap md:px-2";
 
   return (
-    <tr
-      className={`relative border-b border-line last:border-b-0 hover:bg-tint ${isNew ? "bg-win-soft/60" : ""}`}
-    >
+    <tr className="relative border-b border-line last:border-b-0 hover:bg-tint">
       <td className={`${cell} pl-3 font-extrabold md:pl-4 ${OUTCOME_TEXT[outcome]}`}>
         {OUTCOME_LABEL[outcome]}
       </td>
@@ -243,15 +235,10 @@ function GameRow({ game, isNew }: { game: GameSummary; isNew: boolean }) {
             {opponent.rank}
           </span>
         )}
-        {(isNew || game.source !== "shogiwars") && (
+        {/* 将棋ウォーズがほとんどなので、それ以外のときだけ出す */}
+        {game.source !== "shogiwars" && (
           <span className="mt-0.5 flex gap-1.5">
-            {isNew && (
-              <span className="rounded-full bg-win-soft px-2 text-[0.72rem] leading-[1.7] font-extrabold text-win">
-                保存した
-              </span>
-            )}
-            {/* 将棋ウォーズがほとんどなので、それ以外のときだけ出す */}
-            {game.source !== "shogiwars" && <Tag>{SOURCE_LABEL[game.source]}</Tag>}
+            <Tag>{SOURCE_LABEL[game.source]}</Tag>
           </span>
         )}
       </td>

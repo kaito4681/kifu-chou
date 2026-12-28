@@ -81,7 +81,7 @@ function Games({ data }: { data: GameListData }) {
       {(list.stats === null || list.stats.total > 0 || activeFilterCount(list.filter) > 0) && (
         <GameSearch filter={list.filter} summary={list.stats && <ListStats stats={list.stats} />} />
       )}
-      <GameList list={list} justSavedId={save.savedId} />
+      <GameList list={list} />
       {/* スマホでは親指で押せるよう、画面の下に置く。一覧の終わりでは本文の後ろに収まる */}
       <div className="sticky-bar mt-6 md:hidden">
         <SaveButton save={save} className="w-full" />
