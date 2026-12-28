@@ -7,10 +7,9 @@ import { API_SCOPES, type ApiScope } from "../../tokens/scopes";
 import type { ApiTokenSummary } from "../../tokens/store";
 import { button, field } from "../ui";
 
-/** 権限の画面での名前 */
+/** 権限の画面での名前。権限が 1 つしかないので、作るときは選ばせず、すべての権限で作る */
 export const SCOPE_LABELS: Readonly<Record<ApiScope, { label: string; detail: string }>> = {
   "games:write": { label: "棋譜を送る", detail: "iPhone のショートカットなどから棋譜を保存する" },
-  analysis: { label: "解析ツール", detail: "手元の解析ツールが対局を読み、解析の結果を書く" },
 };
 
 /** トークンの API（/api/tokens）のエラーの文言 */
@@ -119,6 +118,10 @@ function TokenRow({ token, onDeleted }: { token: ApiTokenSummary; onDeleted: () 
                 {SCOPE_LABELS[scope].label}
               </span>
             ))}
+            {token.scopes.length === 0 && (
+              // 今はない権限（前にあった「解析ツール」など）だけを持つトークン
+              <span className="text-[0.78rem] font-bold text-ink-soft">使える権限がありません</span>
+            )}
           </p>
           <p className="mt-1 text-[0.8rem] text-ink-soft">
             作成 {formatJstDateTime(token.createdAt)}・
@@ -180,20 +183,15 @@ function TokenRow({ token, onDeleted }: { token: ApiTokenSummary; onDeleted: () 
 
 function CreateTokenForm({ onCreated }: { onCreated: (created: CreatedToken) => void }) {
   const [name, setName] = useState("");
-  const [scopes, setScopes] = useState<ApiScope[]>(["games:write"]);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (scopes.length === 0) {
-      setError("使い道を 1 つ以上選んでください");
-      return;
-    }
     setPending(true);
     setError(null);
     try {
-      onCreated(await fetch("/api/tokens", { method: "POST", body: { name, scopes } }));
+      onCreated(await fetch("/api/tokens", { method: "POST", body: { name, scopes: API_SCOPES } }));
       setName("");
     } catch (err) {
       setError(apiErrorMessage(err, TOKEN_ERROR_TEXT, "作れませんでした"));
@@ -218,32 +216,18 @@ function CreateTokenForm({ onCreated }: { onCreated: (created: CreatedToken) => 
         aria-describedby={error ? "new-token-error" : undefined}
         className={`${field} mt-1.5 w-full`}
       />
-      <fieldset className="mt-3">
-        <legend className="text-[0.85rem] font-extrabold text-ink-soft">使い道</legend>
-        <div className="mt-1 grid gap-1">
-          {API_SCOPES.map((scope) => (
-            <label key={scope} className="flex min-h-11 cursor-pointer items-start gap-2.5 py-1">
-              <input
-                type="checkbox"
-                className="mt-1 size-4.5 accent-primary"
-                checked={scopes.includes(scope)}
-                onChange={(e) =>
-                  setScopes((now) =>
-                    e.target.checked ? [...now, scope] : now.filter((s) => s !== scope),
-                  )
-                }
-              />
-              <span>
-                <span className="font-bold">{SCOPE_LABELS[scope].label}</span>
-                <span className="block text-[0.82rem] text-ink-soft">
-                  {SCOPE_LABELS[scope].detail}
-                </span>
-              </span>
-            </label>
-          ))}
-        </div>
-      </fieldset>
-      <button type="submit" className={`${primaryButton} mt-2`} disabled={pending}>
+      <div className="mt-2 text-[0.85rem]">
+        <p>
+          <span className="font-extrabold text-ink-soft">権限: </span>
+          <span className="font-bold">
+            {API_SCOPES.map((scope) => SCOPE_LABELS[scope].label).join("、")}
+          </span>
+        </p>
+        <p className="text-[0.82rem] text-ink-soft">
+          {API_SCOPES.map((scope) => SCOPE_LABELS[scope].detail).join("。")}
+        </p>
+      </div>
+      <button type="submit" className={`${primaryButton} mt-3`} disabled={pending}>
         作る
       </button>
       {error && (

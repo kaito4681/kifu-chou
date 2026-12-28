@@ -77,7 +77,7 @@ erDiagram
         text userId FK
         text name "例: iPhone のショートカット"
         text tokenHash UK "トークンの SHA-256。トークンそのものは持たない"
-        text scopes "空白区切り。games:write / analysis"
+        text scopes "空白区切り。今は games:write だけ"
         integer createdAt
         integer lastUsedAt "NULL 可"
     }
@@ -132,7 +132,7 @@ Better Auth が管理する。スキーマは Void が生成するので変え�
 
 ### `api_token`
 
-iPhone のショートカットや手元のツールが、Cookie の代わりに使うトークン（docs/api.md の「API トークン」）。
+iPhone のショートカットが、Cookie の代わりに使うトークン（docs/api.md の「API トークン」）。
 
 - 1 人 5 個まで。トークンそのものは作ったときに 1 回だけ返し、ここには SHA-256 だけを入れる。認証では `tokenHash` で探す
 - `scopes` は許す操作。どの API を呼べるかは `src/tokens/scopes.ts` で決める

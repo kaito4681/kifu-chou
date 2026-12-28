@@ -91,7 +91,7 @@ export const apiToken = sqliteTable(
     name: text("name").notNull(),
     // トークンの SHA-256（16 進）。認証ではこれで行を探す
     tokenHash: text("tokenHash").notNull().unique(),
-    // 許す操作。空白で区切る（例: "games:write analysis"）
+    // 許す操作。空白で区切る（例: "games:write"）。知らない権限は読むときに読み飛ばす
     scopes: text("scopes").notNull(),
     createdAt: integer("createdAt", { mode: "timestamp_ms" })
       .notNull()

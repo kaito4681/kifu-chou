@@ -2,16 +2,12 @@
  * API トークンで呼べる API（docs/api.md の「API トークン」）。
  * トークンで呼べるのはここに書いた API だけ。ほかはすべて 403 insufficient_scope になる。
  * API を足すときは、その権限の配列に `"メソッド パス"` を 1 行足す（パスの `:id` は 1 つの区切りに当たる）。
+ * 権限を足すときは、ここに 1 つ足す（マイページの名前は ApiTokens.tsx の SCOPE_LABELS）。
+ * 前にあった `analysis`（解析ツール）はなくした。保存した文字列に残っていても parseScopes が読み飛ばす。
  */
 export const SCOPE_ROUTES = {
   /** 棋譜を送る（iPhone のショートカット） */
   "games:write": ["POST /api/games"],
-  /** 手元の解析ツール。対局を読み、解析の結果を書く */
-  analysis: [
-    "GET /api/games",
-    "GET /api/games/:id",
-    // 解析の結果を書く API ができたら、ここに "PUT /api/games/:id/analysis" を足す
-  ],
 } as const satisfies Record<string, readonly string[]>;
 
 export type ApiScope = keyof typeof SCOPE_ROUTES;
@@ -26,7 +22,7 @@ export function isApiScope(value: string): value is ApiScope {
   return Object.hasOwn(SCOPE_ROUTES, value);
 }
 
-/** 保存した文字列（空白区切り）から、知っている権限だけを取り出す */
+/** 保存した文字列（空白区切り）から、知っている権限だけを取り出す。知らない権限（なくした `analysis` など）は読み飛ばす */
 export function parseScopes(stored: string): ApiScope[] {
   return API_SCOPES.filter((scope) => stored.split(" ").includes(scope));
 }

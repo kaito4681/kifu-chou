@@ -27,7 +27,7 @@ docker run --rm -p 8080:8080 -e SWAGGER_JSON=/spec/openapi.json -v "$PWD/docs:/s
 
 ## API トークン
 
-iPhone のショートカット（[`shortcut.md`](./shortcut.md)）や手元の解析ツールが、Cookie の代わりに使う。
+iPhone のショートカット（[`shortcut.md`](./shortcut.md)）が、Cookie の代わりに使う。
 
 - `Authorization: Bearer kc_…` を付けて `/api/*` を呼ぶ。`/api/auth/*` と `/api/health` とページでは見ない
 - Bearer が付いていれば、トークンだけで見分ける。Cookie があっても見ない
@@ -37,12 +37,13 @@ iPhone のショートカット（[`shortcut.md`](./shortcut.md)）や手元の�
 - `/api/tokens`（トークンの一覧・作成・取り消し）は Cookie でだけ呼べる。トークンでトークンを扱えないようにする
 - `lastUsedAt`（最後に使った日時）は、D1 の書き込みを減らすため 1 時間に 1 回までしか書き換えない
 
-権限（scope）ごとに呼べる API。決まりは `src/tokens/scopes.ts` の `SCOPE_ROUTES` だけにあり、API を足すときはそこに 1 行足す。
+権限（scope）ごとに呼べる API。決まりは `src/tokens/scopes.ts` の `SCOPE_ROUTES` だけにあり、API や権限を足すときはそこに 1 行足す。今の権限は `games:write` だけで、対局を読む API（`GET /api/games`、`GET /api/games/{id}`）は Cookie でだけ呼べる。
 
-| 権限          | 呼べる API                                                                       |
-| ------------- | -------------------------------------------------------------------------------- |
-| `games:write` | `POST /api/games`                                                                |
-| `analysis`    | `GET /api/games`、`GET /api/games/{id}`（解析の結果を書く API は、できたら足す） |
+| 権限          | 呼べる API        |
+| ------------- | ----------------- |
+| `games:write` | `POST /api/games` |
+
+前にあった `analysis`（手元の解析ツール用）はなくした。解析はブラウザの中で行う。保存したトークンの権限に `analysis` が残っていても読み飛ばすので、`analysis` だけのトークンはどの API も 403 `insufficient_scope` になる。
 
 | status | `error`              | いつ                                         |
 | ------ | -------------------- | -------------------------------------------- |
@@ -178,7 +179,7 @@ iPhone のショートカット（[`shortcut.md`](./shortcut.md)）や手元の�
 ## API トークン（`/api/tokens`）
 
 - Cookie でログインしているときだけ呼べる（トークンでは 403 `insufficient_scope`）
-- 作るときの本文は `{ "name": "…", "scopes": ["games:write"] }`。名前は前後の空白を除いて 1〜30 文字、権限は 1 つ以上
+- 作るときの本文は `{ "name": "…", "scopes": ["games:write"] }`。名前は前後の空白を除いて 1〜30 文字。`scopes` は今は `["games:write"]` だけで、知らない権限は 400 `invalid_request`。マイページは権限を選ばせず、いつも `games:write` で作る
 - 作ったら `201 { token, apiToken }`。`token` はこのときしか返さない
 - 一覧の `apiToken` は `{ id, name, scopes, createdAt, lastUsedAt }`（トークンそのものは入れない）
 - 取り消したトークンは、すぐに 401 `invalid_token` になる
