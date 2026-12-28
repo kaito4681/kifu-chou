@@ -213,7 +213,8 @@ function GameRow({ game }: { game: GameSummary }) {
   return (
     <tr className="relative border-b border-line last:border-b-0 hover:bg-tint">
       <td className={`${cell} pl-3 font-extrabold md:pl-4 ${OUTCOME_TEXT[outcome]}`}>
-        {OUTCOME_LABEL[outcome]}
+        {/* どちらが自分か答えていない対局は、結果を空けておく */}
+        {outcome === "unanswered" ? null : OUTCOME_LABEL[outcome]}
       </td>
       <td className={`${cell} max-w-[18rem] max-md:max-w-[8.5rem]`}>
         <span className="block truncate font-extrabold text-ink">
