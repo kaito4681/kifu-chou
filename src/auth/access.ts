@@ -5,6 +5,8 @@ export const BETTER_AUTH_PREFIX = "/api/auth/";
 
 const PUBLIC_PATHS: ReadonlySet<string> = new Set([
   "/",
+  // 使い方のページ。ログインする前に読めるようにする
+  "/usage",
   "/api/health",
   "/api/auth",
   "/logout",

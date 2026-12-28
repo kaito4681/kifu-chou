@@ -320,6 +320,9 @@ function NoGames() {
       <p className="max-w-[30em] [word-break:auto-phrase] text-ink-soft">
         将棋ウォーズなどで棋譜（KIF）をコピーして、「クリップボードから読み込む」を押すと、ここに並びます。
       </p>
+      <Link href="/usage" className={`${secondaryButton} mt-3`}>
+        使い方を見る
+      </Link>
     </div>
   );
 }

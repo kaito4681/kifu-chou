@@ -12,10 +12,10 @@
  */
 import { apiRateLimit } from "@schema";
 import { db, eq, sql } from "void/db";
+import { UPLOAD_WINDOW_MINUTES, UPLOADS_PER_DAY, UPLOADS_PER_WINDOW } from "./limits";
 
-export const UPLOAD_WINDOW_MS = 10 * 60 * 1000;
-export const UPLOADS_PER_WINDOW = 10;
-export const UPLOADS_PER_DAY = 100;
+export { UPLOADS_PER_DAY, UPLOADS_PER_WINDOW };
+export const UPLOAD_WINDOW_MS = UPLOAD_WINDOW_MINUTES * 60 * 1000;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** 日本時間は UTC より 9 時間進んでいる（夏時間はない） */

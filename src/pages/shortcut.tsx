@@ -7,11 +7,13 @@ import { CopyField } from "../components/tokens/ApiTokens";
 import { button } from "../components/ui";
 import {
   KIF_MARKERS,
+  SHORTCUT_MIN_IOS,
   SHORTCUT_NAME,
   SHORTCUT_SERVER_ORIGIN,
   SHORTCUT_SHARE_URL,
   shortcutRegisterUrl,
 } from "../shortcut/config";
+import { UPLOAD_LIMIT_TEXT } from "../tokens/limits";
 import { MAX_API_TOKENS } from "../tokens/name";
 import type { Props } from "./shortcut.server";
 
@@ -53,12 +55,17 @@ export default function ShortcutPage({ hasShortcutToken }: Props) {
           」を動かすと、棋譜帳に保存できます。背面タップに割り当てておくと、iPhone の背中を 3
           回たたくだけで送れます。
         </p>
+        <p>
+          <Link href="/usage" className="font-extrabold">
+            棋譜帳の使い方
+          </Link>
+        </p>
       </div>
 
       <div className="mt-4 rounded-xl bg-tint px-4 py-3 text-[0.9rem] [word-break:auto-phrase]">
         <p className="font-extrabold">使う前に</p>
         <ul className="mt-1 grid list-disc gap-1 pl-5">
-          <li>iOS 27 以上の iPhone で使えます。</li>
+          <li>iOS {SHORTCUT_MIN_IOS} 以上の iPhone で使えます。</li>
           <li>
             このページは <span className="font-extrabold">Safari</span> で開いてください。LINE
             などのアプリの中で開くと、手順 3 の登録のリンクが開きません。
@@ -155,7 +162,7 @@ export default function ShortcutPage({ hasShortcutToken }: Props) {
           </p>
           <p className="text-ink-soft">
             コピーした文字に「{KIF_MARKERS.join("」と「")}
-            」が含まれていないときは送りません。送れるのは、10 分に 10 回、1 日に 100 回までです。
+            」が含まれていないときは送りません。送れるのは、{UPLOAD_LIMIT_TEXT}までです。
           </p>
         </Step>
       </ol>
