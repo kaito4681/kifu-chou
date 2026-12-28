@@ -62,7 +62,7 @@ export function GameReplay({ game }: { game: GameDetail }) {
         status: "ready",
         record: result.record,
         meta: result.meta,
-        replay: buildReplay(result.record),
+        replay: buildReplay(result.record, game.kif),
       });
     });
     return () => {
@@ -75,6 +75,8 @@ export function GameReplay({ game }: { game: GameDetail }) {
   const go = (n: number) => setPly(Math.max(0, Math.min(total, n)));
 
   useEffect(() => {
+    // ボタンと同じく、棋譜を読み込むまで（読めなかったときも）手数を動かさない
+    if (!replay) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
       const target = e.target as HTMLElement | null;
@@ -89,7 +91,7 @@ export function GameReplay({ game }: { game: GameDetail }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [total]);
+  }, [replay, total]);
 
   // 今の手が見えるよう、棋譜の欄の中だけをスクロールする（ページ全体は動かさない）
   useEffect(() => {

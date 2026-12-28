@@ -4,7 +4,7 @@ import { buildReplay, formatElapsed, pieceLabel, SQUARES, squareName, type Frame
 import { FORMAT_A_KIF, FORMAT_B_KIF } from "./test-fixtures";
 import { parseOk } from "./test-helpers";
 
-const replay = buildReplay((await parseOk(FORMAT_B_KIF)).record);
+const replay = buildReplay((await parseOk(FORMAT_B_KIF)).record, FORMAT_B_KIF);
 
 function at(frame: Frame, file: number, rank: number) {
   return frame.cells[SQUARES.findIndex((s) => s.file === file && s.rank === rank)];
@@ -79,12 +79,17 @@ describe("buildReplay", () => {
 
   it("shows a time-out ending as 時間切れ", async () => {
     const text = FORMAT_A_KIF.replace("23 投了", "23 時間切れ");
-    expect(buildReplay((await parseOk(text)).record).ending).toBe("時間切れ");
+    expect(buildReplay((await parseOk(text)).record, text).ending).toBe("時間切れ");
+  });
+
+  it("keeps 切れ負け when the record wrote it that way", async () => {
+    const text = FORMAT_A_KIF.replace("23 投了", "23 切れ負け");
+    expect(buildReplay((await parseOk(text)).record, text).ending).toBe("切れ負け");
   });
 
   it("knows when a record has no times", async () => {
     const text = FORMAT_A_KIF.replace(/ +\( [\d:/]+\)/g, "");
-    const noTime = buildReplay((await parseOk(text)).record);
+    const noTime = buildReplay((await parseOk(text)).record, text);
     expect(noTime.hasTime).toBe(false);
     expect(noTime.moves).toHaveLength(22);
   });

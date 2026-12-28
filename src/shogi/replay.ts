@@ -9,6 +9,7 @@ import {
   SpecialMoveType,
   Square,
 } from "tsshogi";
+import { timeoutWord } from "./kif";
 import type { Side } from "./types";
 
 /** 盤上の駒（表示用）。 */
@@ -121,7 +122,7 @@ function frameOf(position: ImmutablePosition, move: Move | null): Frame {
  * 棋譜を、手数ごとの局面と指し手の一覧にする。
  * 再生のたびに並べ直さずに済むよう、全部の局面を先に作っておく（250 手でも数ミリ秒）。
  */
-export function buildReplay(record: ImmutableRecord): Replay {
+export function buildReplay(record: ImmutableRecord, kif: string): Replay {
   const position = record.initialPosition.clone();
   const frames: Frame[] = [frameOf(position, null)];
   const moves: MoveEntry[] = [];
@@ -139,8 +140,8 @@ export function buildReplay(record: ImmutableRecord): Replay {
       position.doMove(move, { ignoreValidation: true });
       frames.push(frameOf(position, move));
     } else if (move.type !== SpecialMoveType.START) {
-      // kif.ts は `時間切れ` を tsshogi が読める `切れ負け` に直して読むので、表示は元の語に戻す
-      ending = move.type === SpecialMoveType.TIMEOUT ? "時間切れ" : node.displayText;
+      // kif.ts は `時間切れ` を tsshogi が読める `切れ負け` に直して読むので、表示は元の KIF の語に戻す
+      ending = move.type === SpecialMoveType.TIMEOUT ? timeoutWord(kif) : node.displayText;
     }
   }
   return { frames, moves, ending, hasTime: moves.some((m) => m.elapsedMs > 0) };
