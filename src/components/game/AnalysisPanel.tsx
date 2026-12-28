@@ -23,6 +23,9 @@ export type PvPlayback = {
 };
 
 /** 読み筋の 1 手（押すとその手まで盤で見る） */
+/** 読み筋を出す手数。これより先は省く */
+export const PV_LIMIT = 12;
+
 const pvChip =
   "inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-lg px-1.5 font-heading text-[0.88rem] font-extrabold tabular-nums transition pointer-coarse:min-h-11";
 
@@ -70,8 +73,9 @@ export function AnalysisPanel({
   const live = key !== null && current?.key === key ? current.eval : null;
   const shown = live ?? (ply !== null ? (graph?.evals[ply] ?? evals?.[ply] ?? null) : null);
   const score = formatScore(shown?.score);
-  const pvMoves = shown?.pv ?? [];
+  const pvMoves = (shown?.pv ?? []).slice(0, PV_LIMIT);
   const pvTexts = position && shown ? pvTextsOnLine(position.line, position.origin, pvMoves) : [];
+  const pvTruncated = (shown?.pv.length ?? 0) > PV_LIMIT;
   const done = evals ? evals.filter((e) => e !== null).length : 0;
   const mark = ply !== null ? (graph?.marks[ply] ?? null) : null;
   const thinking =
@@ -187,9 +191,9 @@ export function AnalysisPanel({
                     <span aria-hidden="true">▶</span> 読み筋を見る
                   </button>
                 </div>
-                {/* 読み筋の長さで下が動かないよう、高さを決めて中でスクロールする */}
+                {/* 読み筋の長さで下が動かないよう、12 手（4 行）が収まる高さを取っておく。スクロールはさせない */}
                 <ol
-                  className="flex h-[4.75rem] flex-wrap content-start items-center gap-x-0.5 gap-y-0.5 overflow-y-auto overscroll-contain text-ink pointer-coarse:h-[5.75rem]"
+                  className="flex min-h-[9.5rem] flex-wrap content-start items-center gap-x-0.5 gap-y-0.5 text-ink pointer-coarse:min-h-[11.5rem]"
                   aria-labelledby="pv-label"
                 >
                   {pvTexts.length === 0 ? (
@@ -207,6 +211,11 @@ export function AnalysisPanel({
                         </button>
                       </li>
                     ))
+                  )}
+                  {pvTexts.length === PV_LIMIT && pvTruncated && (
+                    <li className="px-1 text-ink-soft" aria-label="この先は省略">
+                      …
+                    </li>
                   )}
                 </ol>
               </div>
