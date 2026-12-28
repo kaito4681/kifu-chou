@@ -1,5 +1,7 @@
+import { Link } from "@void/react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { fetch } from "void/client";
+import type { Href } from "void/routes";
 import { apiErrorBody, apiErrorMessage } from "../../api/error-message";
 import {
   REASON_LABEL,
@@ -228,6 +230,14 @@ function GameLine({ game }: { game: GameSummary }) {
   );
 }
 
+function GameLink({ gameId, label }: { gameId: string; label: string }) {
+  return (
+    <Link href={`/games/${gameId}` as Href} className={`${secondaryButton} mt-3`}>
+      {label}
+    </Link>
+  );
+}
+
 /** 保存の結果。ボタンの下に出す。 */
 export function SaveResult({ save }: { save: SaveKif }) {
   const { status } = save;
@@ -298,7 +308,9 @@ export function SaveResult({ save }: { save: SaveKif }) {
           title="この対局は保存済みです"
           onClose={save.dismiss}
           message={<GameLine game={status.game} />}
-        />
+        >
+          <GameLink gameId={status.game.id} label="保存済みの対局を見る" />
+        </Banner>
       );
       break;
     case "saved":
@@ -308,7 +320,9 @@ export function SaveResult({ save }: { save: SaveKif }) {
           title="保存しました"
           onClose={save.dismiss}
           message={<GameLine game={status.game} />}
-        />
+        >
+          <GameLink gameId={status.game.id} label="対局を見る" />
+        </Banner>
       );
       break;
   }

@@ -1,6 +1,7 @@
 import { Link } from "@void/react";
 import { useRef, useState } from "react";
 import { fetch } from "void/client";
+import type { Href } from "void/routes";
 import { apiErrorMessage } from "../../api/error-message";
 import {
   OUTCOME_LABEL,
@@ -217,7 +218,10 @@ function GameRow({ game }: { game: GameSummary }) {
         {outcome === "unanswered" ? null : OUTCOME_LABEL[outcome]}
       </td>
       <td className={`${cell} max-w-[18rem] max-md:max-w-[8.5rem]`}>
-        <span className="block truncate font-extrabold text-ink">
+        <Link
+          href={`/games/${game.id}` as Href}
+          className="block truncate font-extrabold text-ink no-underline after:absolute after:inset-0 hover:text-ink focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-primary"
+        >
           {opponent ? (
             opponent.name
           ) : (
@@ -229,7 +233,7 @@ function GameRow({ game }: { game: GameSummary }) {
               {game.goteName}
             </>
           )}
-        </span>
+        </Link>
         {/* スマホでは段級の列を出さないので、名前の下に添える */}
         {opponent?.rank && (
           <span className="block text-[0.78rem] font-bold text-ink-soft md:hidden">
