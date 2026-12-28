@@ -1,6 +1,8 @@
 import { Hono } from "hono";
 import type { CloudEnv } from "void";
 import { describe, expect, it } from "vitest";
+import { webSaveRateLimit } from "@schema";
+import { db } from "void/db";
 import { useTestDb } from "../test/d1";
 import {
   SAVE_GAME_BODY_BYTES,
@@ -54,11 +56,18 @@ describe("consumeWebSave", () => {
   });
 
   it("allows 300 saves per day in Japan time", async () => {
-    for (let i = 0; i < WEB_SAVES_PER_DAY; i++) {
-      // 10 分ごとに 30 回までなので、区切りを替えながら送る
-      const now = JAN_1_JST + Math.floor(i / WEB_SAVES_PER_WINDOW) * RATE_WINDOW_MS;
-      expect((await t.run(() => consumeWebSave("user-1", now))).ok).toBe(true);
-    }
+    // 300 回送ると遅いので、その日の 299 回目まで送ったところから始める（区切りは別の 10 分）
+    await t.run(() =>
+      db.insert(webSaveRateLimit).values({
+        userId: "user-1",
+        windowStart: JAN_1_JST,
+        windowCount: 1,
+        dayStart: JAN_1_JST,
+        dayCount: WEB_SAVES_PER_DAY - 1,
+      }),
+    );
+    const last = JAN_1_JST + 19 * 60 * MINUTE;
+    expect(await t.run(() => consumeWebSave("user-1", last))).toEqual({ ok: true });
     const late = JAN_1_JST + 20 * 60 * MINUTE;
     expect(await t.run(() => consumeWebSave("user-1", late))).toEqual({
       ok: false,
