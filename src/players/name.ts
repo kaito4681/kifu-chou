@@ -5,7 +5,7 @@ export const MAX_PLAYER_NAME_LENGTH = 50;
 export const MAX_PLAYER_NAMES = 20;
 
 /** 見た目の文字数（結合文字や絵文字も 1 文字と数える）。 */
-function countCharacters(text: string): number {
+export function countCharacters(text: string): number {
   let n = 0;
   for (const _ of new Intl.Segmenter("ja", { granularity: "grapheme" }).segment(text)) n++;
   return n;

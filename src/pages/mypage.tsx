@@ -1,7 +1,9 @@
+import { Link } from "@void/react";
 import { useState, type FormEvent } from "react";
 import { fetch } from "void/client";
 import { apiErrorMessage } from "../api/error-message";
 import { BackLink } from "../components/BackLink";
+import { ApiTokens } from "../components/tokens/ApiTokens";
 import { button, field } from "../components/ui";
 import { MAX_PLAYER_NAME_LENGTH, MAX_PLAYER_NAMES } from "../players/name";
 import type { PlayerName } from "../players/store";
@@ -45,7 +47,7 @@ function useNames(initial: PlayerName[]) {
 
 type Names = ReturnType<typeof useNames>;
 
-export default function MyPage({ names: initial }: Props) {
+export default function MyPage({ names: initial, tokens }: Props) {
   const names = useNames(initial);
   return (
     <section className="container-page max-w-205 pt-4 pb-8 md:pt-6">
@@ -75,6 +77,22 @@ export default function MyPage({ names: initial }: Props) {
         )}
 
         <AddNameForm names={names} />
+      </div>
+
+      <div className="mt-6 card px-4 py-5 md:px-6">
+        <h2 className="text-[1.1rem] font-black">API トークン</h2>
+        <div className="mt-1 grid gap-1 text-[0.9rem] [word-break:auto-phrase] text-ink-soft">
+          <p>
+            iPhone のショートカットや手元のツールから、ログインせずに棋譜を送るための合言葉です。
+            作ったときに一度だけ表示されます。
+          </p>
+          <p>
+            <Link href="/shortcut" className="font-extrabold">
+              iPhone のショートカットで棋譜を送る方法
+            </Link>
+          </p>
+        </div>
+        <ApiTokens initial={tokens} />
       </div>
     </section>
   );

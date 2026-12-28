@@ -1,6 +1,6 @@
 import { userTable } from "@auth-schema";
 import { sql } from "void/db";
-import { check, integer, sqliteTable, text, uniqueIndex } from "void/schema-d1";
+import { check, index, integer, sqliteTable, text, uniqueIndex } from "void/schema-d1";
 import type { Handicap, ResultReason, Side, Source, TimeControlKind, Winner } from "../shogi/types";
 
 /** 自分の側。他人の対局なら none。 */
@@ -75,7 +75,41 @@ export const game = sqliteTable(
   ],
 );
 
+/**
+ * API トークン（docs/database.md）。iPhone のショートカットなど、Cookie を使えないところから API を呼ぶのに使う。
+ * トークンそのものは持たず、SHA-256 のハッシュだけを持つ。
+ */
+export const apiToken = sqliteTable(
+  "api_token",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    userId: text("userId")
+      .notNull()
+      .references(() => userTable.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    // トークンの SHA-256（16 進）。認証ではこれで行を探す
+    tokenHash: text("tokenHash").notNull().unique(),
+    // 許す操作。空白で区切る（例: "games:write analysis"）
+    scopes: text("scopes").notNull(),
+    createdAt: integer("createdAt", { mode: "timestamp_ms" })
+      .notNull()
+      .$defaultFn(() => new Date()),
+    // 最後に使った日時。書き込みを減らすため、1 時間に 1 回までしか書き換えない
+    lastUsedAt: integer("lastUsedAt", { mode: "timestamp_ms" }),
+    // 送る回数の制限（docs/api.md）。いまの 10 分の区切りの始まりと、その中で送った回数
+    limitWindowStart: integer("limitWindowStart").notNull().default(0),
+    limitWindowCount: integer("limitWindowCount").notNull().default(0),
+    // 日本時間の今日の始まりと、今日送った回数
+    limitDayStart: integer("limitDayStart").notNull().default(0),
+    limitDayCount: integer("limitDayCount").notNull().default(0),
+  },
+  (table) => [index("api_token_userId_idx").on(table.userId)],
+);
+
 export type PlayerName = typeof playerName.$inferSelect;
 export type NewPlayerName = typeof playerName.$inferInsert;
 export type Game = typeof game.$inferSelect;
 export type NewGame = typeof game.$inferInsert;
+export type ApiToken = typeof apiToken.$inferSelect;

@@ -1,0 +1,86 @@
+import { describe, expect, it } from "vitest";
+import { useTestDb } from "../test/d1";
+import { authorizeToken, usesTokenAuth } from "./auth";
+import { UPLOADS_PER_WINDOW } from "./rate-limit";
+import type { ApiScope } from "./scopes";
+import { createApiToken, deleteApiToken, findApiToken } from "./store";
+
+describe("usesTokenAuth", () => {
+  it("covers the app's API but not Better Auth, public APIs or pages", () => {
+    expect(usesTokenAuth("/api/games")).toBe(true);
+    expect(usesTokenAuth("/api/tokens")).toBe(true);
+    expect(usesTokenAuth("/api/auth/get-session")).toBe(false);
+    expect(usesTokenAuth("/api/health")).toBe(false);
+    expect(usesTokenAuth("/mypage")).toBe(false);
+    expect(usesTokenAuth("/apis")).toBe(false);
+  });
+});
+
+describe("authorizeToken", () => {
+  const t = useTestDb(["user-1"]);
+  const NOW = Date.UTC(2027, 0, 1);
+
+  async function newToken(scopes: ApiScope[]) {
+    const result = await t.run(() => createApiToken("user-1", "x", scopes));
+    if (!result.ok) throw new Error("expected a token");
+    return result;
+  }
+
+  it("accepts a token for a route its scopes allow", async () => {
+    const { token, apiToken } = await newToken(["games:write"]);
+    expect(await t.run(() => authorizeToken(token, "POST", "/api/games", NOW))).toEqual({
+      ok: true,
+      token: expect.objectContaining({ id: apiToken.id, userId: "user-1" }),
+      route: "POST /api/games",
+    });
+  });
+
+  it("rejects unknown, malformed and revoked tokens with invalid_token", async () => {
+    const { token, apiToken } = await newToken(["games:write"]);
+    await t.run(() => deleteApiToken("user-1", apiToken.id));
+    for (const value of [token, "", "kc_nope", `kc_${"B".repeat(43)}`]) {
+      expect(await t.run(() => authorizeToken(value, "POST", "/api/games", NOW))).toEqual({
+        ok: false,
+        status: 401,
+        error: "invalid_token",
+      });
+    }
+  });
+
+  it("rejects routes outside the scopes with insufficient_scope", async () => {
+    const { token } = await newToken(["games:write"]);
+    for (const [method, path] of [
+      ["GET", "/api/games"],
+      ["DELETE", "/api/games/g1"],
+      ["GET", "/api/tokens"],
+      ["POST", "/api/tokens"],
+    ] as const) {
+      expect(await t.run(() => authorizeToken(token, method, path, NOW))).toEqual({
+        ok: false,
+        status: 403,
+        error: "insufficient_scope",
+      });
+    }
+  });
+
+  it("rate-limits uploads and answers when to retry", async () => {
+    const { token } = await newToken(["games:write"]);
+    for (let i = 0; i < UPLOADS_PER_WINDOW; i++) {
+      expect((await t.run(() => authorizeToken(token, "POST", "/api/games", NOW))).ok).toBe(true);
+    }
+    expect(await t.run(() => authorizeToken(token, "POST", "/api/games", NOW))).toEqual({
+      ok: false,
+      status: 429,
+      error: "rate_limited",
+      retryAfterSeconds: 600,
+    });
+  });
+
+  it("does not rate-limit reads and records their last use", async () => {
+    const { token } = await newToken(["analysis"]);
+    for (let i = 0; i < UPLOADS_PER_WINDOW + 1; i++) {
+      expect((await t.run(() => authorizeToken(token, "GET", "/api/games", NOW))).ok).toBe(true);
+    }
+    expect((await t.run(() => findApiToken(token)))?.lastUsedAt).toBe(NOW);
+  });
+});
