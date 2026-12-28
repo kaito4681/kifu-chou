@@ -11,6 +11,7 @@ import {
 } from "tsshogi";
 import { movesHash } from "./hash";
 import { parseKifDateTime, timeControlKind } from "./header";
+import { MAX_KIF_BYTES } from "./limits";
 import { decideResult } from "./result";
 import type { GameMeta, Handicap, Side } from "./types";
 
@@ -19,8 +20,8 @@ export type { KifRecord };
 /** 読み方を変えて保存済みの値が変わるときに上げる（GameMeta.parserVersion）。 */
 export const PARSER_VERSION = 1;
 
-/** 受け付ける KIF の大きさの上限（UTF-8 のバイト数）。250 手でも 10KB ほどなので十分に余裕がある。 */
-export const MAX_KIF_BYTES = 64 * 1024;
+// 画面からも使うので、tsshogi を読み込まない limits.ts に置く
+export { MAX_KIF_BYTES };
 
 export type KifParseErrorCode =
   | "too_large"

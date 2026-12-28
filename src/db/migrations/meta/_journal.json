@@ -43,6 +43,13 @@
       "when": 1798490870130,
       "tag": "20261228204750_clear_oauth_tokens",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1798491923220,
+      "tag": "20261228210523_add_web_save_rate_limit",
+      "breakpoints": true
     }
   ]
 }

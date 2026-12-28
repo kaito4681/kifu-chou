@@ -5,7 +5,7 @@ import { throwApiError } from "../../../api/errors";
 import { currentUserId } from "../../../api/user";
 import { CURSOR_PATTERN } from "../../../games/cursor";
 import { parseFilter } from "../../../games/filters";
-import { saveKif } from "../../../games/save";
+import { saveGameBody, saveKif } from "../../../games/save";
 import { listGames, PAGE_SIZE } from "../../../games/store";
 
 /** 絞り込みの値。知らない値は parseFilter が「すべて」として扱うので、ここでは形だけを見る */
@@ -34,8 +34,7 @@ export const GET = defineHandler.withValidator({
 
 /** 貼り付けた KIF を保存する。docs/api.md */
 export const POST = defineHandler.withValidator({
-  // 大きさの上限は saveKif が確かめ、どれだけ大きくても invalid_kif（too_large）で返す
-  body: z.strictObject({ kif: z.string() }),
+  body: saveGameBody,
 })(async (c, { body }) => {
   const outcome = await saveKif(currentUserId(c), body.kif);
   if (outcome.kind === "duplicate") {

@@ -1,4 +1,5 @@
 import { db } from "void/db";
+import { z } from "zod";
 import { MAX_PLAYER_NAMES } from "../players/name";
 import { canRememberName, insertNameQuery, myNames } from "../players/store";
 import { MAX_KIF_BYTES, parseKif, type KifParseError } from "../shogi/kif";
@@ -28,6 +29,13 @@ export function invalidKif(error: KifParseError): InvalidKif {
   const reason = REASON_OF[error.code];
   return error.ply === undefined ? { reason } : { reason, ply: error.ply };
 }
+
+/**
+ * POST /api/games の本文。UTF-8 のバイト数は UTF-16 の文字数より少なくならないので、
+ * 文字数で MAX_KIF_BYTES を超えれば必ず大きすぎる。ここでは極端に長い入力だけを 400 にし、
+ * 64KB の上限そのもの（バイト数）は saveKif と parseKif が確かめて invalid_kif（too_large）で返す。
+ */
+export const saveGameBody = z.strictObject({ kif: z.string().max(MAX_KIF_BYTES) });
 
 /**
  * KIF を読んで保存する。同じ対局が保存済みなら保存せずにそれを返す。

@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { fetch } from "void/client";
 import type { Href } from "void/routes";
 import { apiErrorBody, apiErrorMessage } from "../../api/error-message";
+import { WEB_SAVE_LIMIT_TEXT } from "../../api/limits";
 import {
   REASON_LABEL,
   SIDE_LABEL,
@@ -11,7 +12,12 @@ import {
   formatJstDateTime,
   resultSummary,
 } from "../../games/labels";
-import { invalidKifMessage, readSaveFailure, type SaveFailure } from "../../games/save-failure";
+import {
+  invalidKifMessage,
+  isTooLargeKif,
+  readSaveFailure,
+  type SaveFailure,
+} from "../../games/save-failure";
 import type { GameSummary, SideAnswer, SideQuestion } from "../../games/types";
 import { button, iconButton, notice, primaryButton, secondaryButton } from "../ui";
 import { CloseIcon } from "../icons";
@@ -67,6 +73,7 @@ const CLIP_FAILURE_TEXT: Readonly<Record<ClipFailure, string>> = {
 /** 保存の API（POST /api/games）のエラーの文言。invalid_kif と duplicate は帯の形を変えて出す */
 const SAVE_ERROR_TEXT: Readonly<Record<string, string>> = {
   game_limit: "保存できる対局は 1 人 10,000 局までです。",
+  rate_limited: `続けて保存できるのは ${WEB_SAVE_LIMIT_TEXT}までです。しばらく待ってから、もう一度試してください。`,
 };
 
 /**
@@ -82,6 +89,10 @@ export function useSaveKif({ onChange }: { onChange?: () => Promise<void> } = {}
   const saveText = async (text: string, id: number) => {
     if (!text.trim()) {
       setStatus({ kind: "empty" });
+      return;
+    }
+    if (isTooLargeKif(text)) {
+      setStatus({ kind: "invalid-kif", detail: { reason: "too_large" } });
       return;
     }
     setStatus({ kind: "saving" });
