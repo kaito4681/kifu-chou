@@ -4,17 +4,32 @@ import { created } from "../../../api/created";
 import { throwApiError } from "../../../api/errors";
 import { currentUserId } from "../../../api/user";
 import { CURSOR_PATTERN } from "../../../games/cursor";
+import { parseFilter } from "../../../games/filters";
 import { saveKif } from "../../../games/save";
 import { listGames, PAGE_SIZE } from "../../../games/store";
 
-/** 対局の一覧。新しい順に 20 局ずつ。docs/api.md */
+/** 絞り込みの値。知らない値は parseFilter が「すべて」として扱うので、ここでは形だけを見る */
+const filterValue = z.union([z.string(), z.array(z.string())]).optional();
+
+/** 対局の一覧。絞り込みに合う対局を新しい順に 20 局ずつ。docs/api.md */
 export const GET = defineHandler.withValidator({
   query: z.object({
-    // 前のページの nextCursor。読めない値は 400（知らない絞り込みの値とは違い、手で作るものではない）
+    tc: filterValue,
+    result: filterValue,
+    side: filterValue,
+    opponent: filterValue,
+    from: filterValue,
+    to: filterValue,
+    source: filterValue,
+    // 前のページの nextCursor。読めない値は 400（絞り込みの値とは違い、手で作るものではない）
     after: z.string().regex(CURSOR_PATTERN).optional(),
   }),
 })(async (c, { query }) => {
-  return listGames(currentUserId(c), { after: query.after ?? null, limit: PAGE_SIZE });
+  const { after, ...filter } = query;
+  return listGames(currentUserId(c), parseFilter(filter), {
+    after: after ?? null,
+    limit: PAGE_SIZE,
+  });
 });
 
 /** 貼り付けた KIF を保存する。docs/api.md */

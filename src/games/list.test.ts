@@ -3,6 +3,7 @@ import { db } from "void/db";
 import { describe, expect, it } from "vitest";
 import { useTestDb } from "../test/d1";
 import { newestFirst } from "./cursor";
+import { EMPTY_FILTER } from "./filters";
 import { myOutcome } from "./outcome";
 import { listGames } from "./store";
 import { makeSyntheticGames } from "./test-fixtures";
@@ -36,7 +37,7 @@ describe("listGames", () => {
     const pages = [];
     let after: string | null = null;
     do {
-      const page = await t.run(() => listGames(userId, { after, limit }));
+      const page = await t.run(() => listGames(userId, EMPTY_FILTER, { after, limit }));
       pages.push(page);
       after = page.nextCursor;
     } while (after !== null && pages.length < 100);
@@ -86,12 +87,14 @@ describe("listGames", () => {
     await t.run(() => insert(USER, MINE));
     await t.run(() => insert(OTHER, THEIRS));
     const [theirFirst] = await listAll(OTHER, 3);
-    const page = await t.run(() => listGames(USER, { after: theirFirst.nextCursor, limit: 100 }));
+    const page = await t.run(() =>
+      listGames(USER, EMPTY_FILTER, { after: theirFirst.nextCursor, limit: 100 }),
+    );
     expect(page.games.every((g) => MINE.some((m) => m.id === g.id))).toBe(true);
   });
 
   it("returns an empty page for a user with no games", async () => {
-    const page = await t.run(() => listGames(USER, { after: null, limit: 20 }));
+    const page = await t.run(() => listGames(USER, EMPTY_FILTER, { after: null, limit: 20 }));
     expect(page).toEqual({
       games: [],
       nextCursor: null,
@@ -101,7 +104,9 @@ describe("listGames", () => {
 
   it("starts from the beginning when the cursor is broken", async () => {
     await t.run(() => insert(USER, MINE));
-    const page = await t.run(() => listGames(USER, { after: "'; DROP TABLE game; --", limit: 3 }));
+    const page = await t.run(() =>
+      listGames(USER, EMPTY_FILTER, { after: "'; DROP TABLE game; --", limit: 3 }),
+    );
     expect(page.games.map((g) => g.id)).toEqual(
       [...MINE]
         .sort(newestFirst)

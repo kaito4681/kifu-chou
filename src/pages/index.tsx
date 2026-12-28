@@ -1,14 +1,15 @@
 import { signInWithGoogle } from "../auth/client";
 import { AppIcon } from "../components/AppIcon";
+import { GameSearch } from "../components/games/GameFilters";
 import { GameList, ListStats, useGameList, type GameListData } from "../components/games/GameList";
 import { PasteDialog, SaveButton, SaveResult, useSaveKif } from "../components/games/SaveKif";
 import { notice, primaryButton } from "../components/ui";
+import { activeFilterCount } from "../games/filters";
 import type { Props } from "./index.server";
 
 export default function HomePage({ user, loginError, loggedOut, list }: Props) {
   return user && list ? (
-    // loader が読み直したら（同じページへ移ったときなど）、読んだ続きを捨てて最初からにする
-    <Games key={list.now} data={list} />
+    <Games data={list} />
   ) : (
     <Landing loginError={loginError} loggedOut={loggedOut} />
   );
@@ -76,10 +77,9 @@ function Games({ data }: { data: GameListData }) {
       </div>
       <SaveResult save={save} />
       <PasteDialog save={save} />
-      {list.stats && list.stats.total > 0 && (
-        <div className="mt-4">
-          <ListStats stats={list.stats} />
-        </div>
+      {/* 対局がひとつもなければ、探すものがないので出さない */}
+      {(list.stats === null || list.stats.total > 0 || activeFilterCount(list.filter) > 0) && (
+        <GameSearch filter={list.filter} summary={list.stats && <ListStats stats={list.stats} />} />
       )}
       <GameList list={list} justSavedId={save.savedId} />
       {/* スマホでは親指で押せるよう、画面の下に置く。一覧の終わりでは本文の後ろに収まる */}

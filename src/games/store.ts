@@ -7,8 +7,8 @@
 import { game } from "@schema";
 import { and, count, db, desc, eq, sql, type SQL } from "void/db";
 import { decodeCursor, encodeCursor } from "./cursor";
-import { cursorCondition, RESULT_CONDITION } from "./query";
-import type { GameListPage, GameStats, GameSummary, MySide } from "./types";
+import { cursorCondition, filterConditions, RESULT_CONDITION } from "./query";
+import type { GameFilter, GameListPage, GameStats, GameSummary, MySide } from "./types";
 import type { GameMeta } from "../shogi/types";
 
 /** 1 人が保存できる対局の数の上限。1 局 10KB として 100MB ほど */
@@ -41,12 +41,13 @@ function countWhere(condition: SQL) {
   return sql<number>`coalesce(sum(CASE WHEN ${condition} THEN 1 ELSE 0 END), 0)`;
 }
 
-/** 新しい順（開始日時、同じなら ID の降順）に、after の続きから limit 局を返す。 */
+/** 絞り込みに合う対局を、新しい順（開始日時、同じなら ID の降順）に、after の続きから limit 局返す。 */
 export async function listGames(
   userId: string,
+  filter: GameFilter,
   page: { after: string | null; limit: number },
 ): Promise<GameListPage> {
-  const where = eq(game.userId, userId);
+  const where = and(eq(game.userId, userId), ...filterConditions(filter));
   const after = decodeCursor(page.after);
   const pageQuery = db
     .select(summaryColumns)
@@ -64,7 +65,7 @@ export async function listGames(
       stats,
     };
   };
-  // 集計は対局をすべて読むので、続きのページでは数え直さない（画面は最初のページの値を使う）
+  // 集計は絞り込みに合う対局をすべて読むので、続きのページでは数え直さない（画面は最初のページの値を使う）
   if (after) return toPage(await pageQuery, null);
   const [rows, [stats]] = await db.batch([
     pageQuery,
