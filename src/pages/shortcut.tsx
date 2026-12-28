@@ -49,8 +49,9 @@ export default function ShortcutPage({ hasShortcutToken }: Props) {
       <h1 className="mt-2 page-title">ショートカットで送る</h1>
       <div className="mt-2 grid gap-1 text-[0.92rem] [word-break:auto-phrase] text-ink-soft">
         <p>
-          将棋ウォーズの棋譜解析で棋譜をコピーして、iPhone の背中を 3
-          回たたくと、棋譜帳に保存できます。
+          将棋ウォーズの棋譜解析で棋譜をコピーして、ショートカット「{SHORTCUT_NAME}
+          」を動かすと、棋譜帳に保存できます。背面タップに割り当てておくと、iPhone の背中を 3
+          回たたくだけで送れます。
         </p>
       </div>
 
@@ -78,6 +79,10 @@ export default function ShortcutPage({ hasShortcutToken }: Props) {
               ショートカットを追加
             </a>
           </p>
+          <p className="text-[0.85rem] text-ink-soft">
+            ボタンが開かないときは、このリンクを Safari で開いてください。
+          </p>
+          <CopyField value={SHORTCUT_SHARE_URL} label="ショートカットのリンク" />
           <ul className="grid list-disc gap-1 pl-5 text-ink-soft">
             <li>
               名前は「{SHORTCUT_NAME}」のまま変えないでください。手順 3 のリンクが名前で探します。
@@ -89,14 +94,31 @@ export default function ShortcutPage({ hasShortcutToken }: Props) {
           </ul>
         </Step>
 
-        <Step n={2} title="背面タップに割り当てる">
-          <p>
-            <Ui>設定</Ui>→<Ui>アクセシビリティ</Ui>→<Ui>タッチ</Ui>→<Ui>背面タップ</Ui>→
-            <Ui>トリプルタップ</Ui>を開き、一番下にある<Ui>{SHORTCUT_NAME}</Ui>を選びます。
-          </p>
-          <p className="text-ink-soft">
-            背面タップが合わなければ、アクションボタン・コントロールセンター・ホーム画面のアイコンからでも、同じショートカットを動かせます。
-          </p>
+        <Step n={2} title="背面タップに割り当てる（おすすめ）">
+          <ol className="grid list-decimal gap-1 pl-6">
+            <li>
+              <Ui>設定</Ui>→<Ui>アクセシビリティ</Ui>→<Ui>タッチ</Ui>
+              （「身体機能および動作」の中）を開く。
+            </li>
+            <li>
+              一番下の<Ui>背面タップ</Ui>→<Ui>トリプルタップ</Ui>を開く。
+            </li>
+            <li>
+              一番下の「ショートカット」の中にある<Ui>{SHORTCUT_NAME}</Ui>を選ぶ。
+            </li>
+          </ol>
+          <ul className="grid list-disc gap-1 pl-5 text-ink-soft">
+            <li>
+              <Ui>バナーを表示</Ui>をオンにすると、たたけたかどうかが画面の上に出ます。
+            </li>
+            <li>
+              厚いケースを付けていると反応しにくいです。カメラの少し下を、しっかりたたいてください。
+            </li>
+            <li>
+              割り当てなくても使えます。ショートカット App の ▶︎
+              や、ホーム画面のアイコン・アクションボタン・コントロールセンターからでも送れます。
+            </li>
+          </ul>
         </Step>
 
         <Step n={3} title="トークンを登録する">
@@ -109,11 +131,18 @@ export default function ShortcutPage({ hasShortcutToken }: Props) {
         <Step n={4} title="使う">
           <ol className="grid list-decimal gap-1 pl-6">
             <li>将棋ウォーズの棋譜解析で、棋譜をコピーする。</li>
-            <li>iPhone の背中を 3 回たたく。</li>
+            <li>
+              iPhone の背中を 3 回たたく（またはショートカット App で「{SHORTCUT_NAME}」の ▶︎
+              を押す）。
+            </li>
             <li>
               <Ui>保存しました</Ui>と通知が出れば完了です。
             </li>
           </ol>
+          <p className="text-ink-soft">
+            棋譜がクリップボードにあれば、どのアプリの上でも、ショートカット App の ▶︎
+            でも送れます。将棋ウォーズに戻る必要はありません。
+          </p>
           <p className="text-ink-soft">
             初めて動かしたときは、クリップボードの読み取り・{SERVER_HOST} への接続・通知の 3
             つの許可を聞かれます。どれも許可してください。
@@ -138,7 +167,10 @@ export default function ShortcutPage({ hasShortcutToken }: Props) {
             同じ対局がもう保存してあります。新しい対局のつもりなら、コピーし忘れて前の棋譜が残っています。もう一度コピーしてください。
           </Trouble>
           <Trouble term="「クリップボードに棋譜がありません」と出る">
-            将棋ウォーズの棋譜解析で、棋譜をコピーしてから送ってください。将棋ウォーズの外で、棋譜がないときは何も出ません。
+            将棋ウォーズの棋譜解析で、棋譜をコピーしてから送ってください。予備の「コピー」でトークンを登録した直後は、クリップボードが「（棋譜帳のトークンを登録しました）」になっているので、棋譜をコピーし直してください。
+          </Trouble>
+          <Trouble term="間違えて背中をたたいた">
+            棋譜が残っていれば「保存済みです」、なければ「クリップボードに棋譜がありません」と出るだけで、害はありません。
           </Trouble>
           <Trouble term="「送る回数の上限です」と出る">しばらく待ってから送ってください。</Trouble>
           <Trouble term="「サーバーにつながりませんでした」と出る">
@@ -243,7 +275,11 @@ function ShortcutToken({ hasShortcutToken }: { hasShortcutToken: boolean }) {
           <div className="mt-3 border-t border-line pt-3 text-[0.85rem] text-ink-soft">
             <p>
               開かないときは、トークンをコピーしてから、ショートカット App で「{SHORTCUT_NAME}
-              」を一度動かしてください。コピーしたトークンを登録して、クリップボードからは消します。
+              」の ▶︎
+              を一度押してください。コピーしたトークンを登録して、クリップボードは「（棋譜帳のトークンを登録しました）」に変わります。
+            </p>
+            <p className="mt-1">
+              このときは登録のあと、将棋ウォーズで棋譜をコピーし直してから送ってください。
             </p>
             <CopyField value={token} label="トークン" />
             <p className="mt-2">トークンは今しか表示されません。人には見せないでください。</p>
