@@ -1,0 +1,200 @@
+/**
+ * 詳細ページの解析の状態（エンジンの読み込み・全体の解析・今の局面の解析・ブラウザへの保存）。
+ * エンジンは「解析する」を押したときに初めて読み込む（engine.ts も、そのときに読み込む）。
+ */
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { KifRecord } from "../shogi/kif";
+import type { Replay } from "../shogi/replay";
+import { usiPosition } from "../shogi/usi";
+import type { Side } from "../shogi/types";
+import { isUsable, loadCached, loadLatestForGame, saveCached, type CachedAnalysis } from "./cache";
+import type { LoadProgress, UsiEngine } from "./engine";
+import {
+  AnalysisRunner,
+  PASS_MOVETIME_MS,
+  type CurrentEval,
+  type PositionEval,
+  type RunnerSnapshot,
+} from "./runner";
+
+/** 手数を動かしてから今の局面を読み始めるまでの待ち時間（続けて動かしている間は読まない） */
+const CURRENT_DEBOUNCE_MS = 150;
+
+export type EngineState =
+  | { status: "idle" }
+  | { status: "loading"; progress: LoadProgress | null }
+  | { status: "ready"; label: string }
+  | { status: "error"; message: string };
+
+export type AnalysisView = {
+  engine: EngineState;
+  /** 全体の解析の結果（evals[n] は n 手指したあとの局面）。何もなければ null */
+  evals: (PositionEval | null)[] | null;
+  /** 結果を出したエンジンの名前（保存してあった結果を見せているときも） */
+  evalsLabel: string | null;
+  passRunning: boolean;
+  /** 今の局面の解析 */
+  current: CurrentEval | null;
+  /** sides[n] は n 手指したあとの局面の手番 */
+  sides: Side[];
+  start: () => void;
+  stopPass: () => void;
+};
+
+export function useAnalysis({
+  gameId,
+  movesHash,
+  record,
+  replay,
+  ply,
+}: {
+  gameId: string;
+  movesHash: string;
+  record: KifRecord | null;
+  replay: Replay | null;
+  ply: number;
+}): AnalysisView {
+  const [engine, setEngine] = useState<EngineState>({ status: "idle" });
+  const [snapshot, setSnapshot] = useState<RunnerSnapshot | null>(null);
+  const [cached, setCached] = useState<CachedAnalysis | null>(null);
+  const runnerRef = useRef<AnalysisRunner | null>(null);
+  const engineRef = useRef<UsiEngine | null>(null);
+  const plyRef = useRef(ply);
+  useEffect(() => {
+    plyRef.current = ply;
+  }, [ply]);
+
+  const game = useMemo(() => {
+    if (!record || !replay) return null;
+    const positions = replay.frames.map((_, n) => usiPosition(record, n));
+    // 手番は局面から決める（駒落ちは後手から指す）
+    const sides = replay.frames.map((f) => f.toMove);
+    return { positions, sides };
+  }, [record, replay]);
+
+  // 前に解析した結果があれば、エンジンを読み込まずに見せる
+  useEffect(() => {
+    if (!game) return;
+    let cancelled = false;
+    loadLatestForGame({
+      gameId,
+      movesHash,
+      positions: game.positions.length,
+      movetimeMs: PASS_MOVETIME_MS,
+    })
+      .then((r) => {
+        if (!cancelled && r) setCached(r);
+      })
+      .catch(() => {
+        // 読めなければ、保存した結果がないものとして扱う
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [game, gameId, movesHash]);
+
+  /** エンジンを止めて捨てる（次に「解析する」を押したら読み込み直す） */
+  const shutdown = () => {
+    runnerRef.current?.dispose();
+    engineRef.current?.dispose();
+    runnerRef.current = null;
+    engineRef.current = null;
+  };
+
+  // 対局を離れたら、エンジンを止める
+  useEffect(() => shutdown, []);
+
+  // 手数が変わったら、少し待ってから今の局面を読む
+  useEffect(() => {
+    const runner = runnerRef.current;
+    if (!runner) return;
+    const timer = setTimeout(() => runner.setCurrent(ply), CURRENT_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [ply, engine.status]);
+
+  const start = () => {
+    if (!game) return;
+    if (runnerRef.current) {
+      runnerRef.current.startPass();
+      return;
+    }
+    if (engine.status === "loading") return;
+    setEngine({ status: "loading", progress: null });
+    void (async () => {
+      try {
+        // サーバーで描くときは押せないが、エンジンのコードをサーバーの束に入れないよう明示しておく
+        if (import.meta.env.SSR) return;
+        const { loadEngine, engineLabel } = await import("./engine");
+        const usi = await loadEngine({
+          onProgress: (progress) => setEngine({ status: "loading", progress }),
+        });
+        engineRef.current = usi;
+        const { manifest } = usi;
+        const label = engineLabel(manifest);
+        const key = {
+          gameId,
+          engineId: manifest.engine.id,
+          evalId: manifest.eval.id,
+          movetimeMs: PASS_MOVETIME_MS,
+        };
+        const saved = await loadCached(key).catch(() => undefined);
+        const initial = isUsable(saved, { movesHash, positions: game.positions.length })
+          ? saved.evals
+          : undefined;
+        const runner = new AnalysisRunner(usi, game, {
+          initial,
+          onChange: setSnapshot,
+          onPassProgress: (evals, complete) => {
+            const r: CachedAnalysis = {
+              ...key,
+              movesHash,
+              engineLabel: label,
+              evals: [...evals],
+              complete,
+              updatedAt: Date.now(),
+            };
+            setCached(r);
+            saveCached(r).catch(() => {
+              // 保存できなくても解析は続ける（次に開いたときに読み直すだけ）
+            });
+          },
+          onError: (e) => fail(e),
+        });
+        usi.onFailure((e) => fail(e));
+        runnerRef.current = runner;
+        setSnapshot(runner.snapshot());
+        setEngine({ status: "ready", label });
+        runner.startPass();
+        runner.setCurrent(plyRef.current);
+      } catch (e) {
+        fail(e);
+      }
+    })();
+  };
+
+  const fail = (e: unknown) => {
+    shutdown();
+    setSnapshot((s) => s && { ...s, passRunning: false, current: null });
+    setEngine({ status: "error", message: errorMessage(e) });
+  };
+
+  const stopPass = () => runnerRef.current?.stopPass();
+
+  const fromRunner = snapshot && snapshot.evals.some((e) => e !== null);
+  return {
+    engine,
+    evals: fromRunner ? snapshot.evals : (cached?.evals ?? (snapshot ? snapshot.evals : null)),
+    evalsLabel:
+      fromRunner && engine.status === "ready" ? engine.label : (cached?.engineLabel ?? null),
+    passRunning: snapshot?.passRunning ?? false,
+    current: snapshot?.current ?? null,
+    sides: game?.sides ?? [],
+    start,
+    stopPass,
+  };
+}
+
+function errorMessage(e: unknown): string {
+  if (e instanceof Error) return e.message;
+  return String(e);
+}

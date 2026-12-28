@@ -24,6 +24,12 @@ export function Footer() {
             >
               使い方
             </Link>
+            <Link
+              href="/licenses"
+              className="ml-3 inline-flex min-h-11 items-center px-1 font-extrabold text-ink-soft"
+            >
+              ライセンス
+            </Link>
           </nav>
         </div>
         <div className="grid gap-0.5 text-[0.78rem] md:text-right">

@@ -1,0 +1,155 @@
+import { Link } from "@void/react";
+import type { GraphData } from "../../analysis/graph";
+import { graphSummary } from "../../analysis/graph";
+import { describeScore, formatScore, MARK_LABEL } from "../../analysis/score";
+import type { AnalysisView } from "../../analysis/useAnalysis";
+import type { KifRecord } from "../../shogi/kif";
+import { pvToText } from "../../shogi/pv";
+import { button } from "../ui";
+import { EvalGraph } from "./EvalGraph";
+
+function megabytes(bytes: number): string {
+  return (bytes / 1024 / 1024).toFixed(1);
+}
+
+/**
+ * 解析（評価値のグラフ・今の局面の最善手と読み筋）。
+ * 解析はこのブラウザの中だけで行い、結果もこのブラウザに保存する（サーバーには送らない）。
+ */
+export function AnalysisPanel({
+  view,
+  graph,
+  record,
+  total,
+  ply,
+  onSelect,
+}: {
+  view: AnalysisView;
+  graph: GraphData | null;
+  /** 読み込んだ棋譜。読み込み中は null */
+  record: KifRecord | null;
+  total: number;
+  ply: number;
+  onSelect: (ply: number) => void;
+}) {
+  const { engine, evals, current, passRunning } = view;
+  // 今の局面は、じっくり読んだ結果（途中でも）を優先し、なければ全体の解析の結果を見せる
+  const shown = (current?.ply === ply ? current.eval : null) ?? evals?.[ply] ?? null;
+  const score = formatScore(shown?.score);
+  const pv = record && shown ? pvToText(record, ply, shown.pv) : [];
+  const done = evals ? evals.filter((e) => e !== null).length : 0;
+  const mark = graph?.marks[ply] ?? null;
+  const thinking = engine.status === "ready" && current?.ply === ply && !current.final;
+
+  return (
+    <section
+      className="grid w-full max-w-140 gap-2 card px-4 pt-3 pb-3.5"
+      aria-labelledby="analysis-title"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h2 id="analysis-title" className="text-[0.95rem] font-black">
+          解析
+        </h2>
+        {engine.status === "ready" && passRunning ? (
+          <button type="button" className={button("secondary", "sm")} onClick={view.stopPass}>
+            止める（{done} / {total + 1}）
+          </button>
+        ) : (
+          <button
+            type="button"
+            className={button("primary", "sm")}
+            onClick={view.start}
+            disabled={!record || engine.status === "loading"}
+          >
+            {engine.status === "loading" ? "準備中…" : "解析する"}
+          </button>
+        )}
+      </div>
+
+      {engine.status === "idle" && !evals && (
+        <p className="text-[0.8rem] text-ink-soft">
+          このブラウザの中で将棋エンジンを動かして、評価値のグラフと最善手を出します。初めは約 5MB
+          を読み込みます。
+        </p>
+      )}
+      {engine.status === "loading" && (
+        <div className="grid gap-1" aria-live="polite">
+          <progress
+            className="h-2 w-full accent-primary"
+            max={engine.progress?.total ?? 1}
+            value={engine.progress?.loaded ?? 0}
+            aria-label="エンジンの読み込み"
+          />
+          <p className="text-[0.8rem] text-ink-soft">
+            エンジンを読み込んでいます
+            {engine.progress &&
+              `（${megabytes(engine.progress.loaded)} / ${megabytes(engine.progress.total)} MB）`}
+          </p>
+        </div>
+      )}
+      {engine.status === "error" && (
+        <p role="alert" className="text-[0.85rem] font-extrabold text-primary-ink">
+          解析できませんでした: {engine.message}
+        </p>
+      )}
+
+      {(evals || engine.status === "ready") && (
+        <>
+          <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+            <p className="flex items-baseline gap-1.5">
+              <span className="text-[0.8rem] text-ink-soft">評価値</span>
+              <strong
+                className="font-heading text-[1.1rem] font-black tabular-nums"
+                title={describeScore(shown?.score) ?? undefined}
+              >
+                {score ?? "—"}
+              </strong>
+              {score && <span className="sr-only">（{describeScore(shown?.score)}）</span>}
+            </p>
+            <p className="flex min-w-0 items-baseline gap-1.5">
+              <span className="text-[0.8rem] text-ink-soft">最善手</span>
+              <strong className="font-heading font-black">{pv[0] ?? "—"}</strong>
+            </p>
+            {mark && (
+              <span
+                className={`rounded-full px-2.5 text-[0.8rem] font-extrabold ${
+                  mark === "blunder" ? "bg-primary-soft text-primary-ink" : "bg-draw-soft text-draw"
+                }`}
+              >
+                {ply}手目は{MARK_LABEL[mark]}
+              </span>
+            )}
+            {thinking && <span className="text-[0.75rem] text-ink-soft">読んでいます…</span>}
+          </div>
+          <p className="min-h-[1.5em] text-[0.85rem] break-words text-ink-soft">
+            <span className="mr-1.5">読み筋</span>
+            <span className="text-ink">{pv.length > 0 ? pv.join(" ") : "—"}</span>
+          </p>
+          {graph && evals && (
+            <EvalGraph
+              data={graph}
+              summary={graphSummary(evals)}
+              total={total}
+              ply={ply}
+              onSelect={onSelect}
+            />
+          )}
+        </>
+      )}
+
+      <p className="text-[0.75rem] text-ink-soft">
+        {(evals || engine.status === "ready") && (
+          <>
+            先手から見た値です（上が先手よし）。グラフを押すとその手に移ります。
+            <br />
+          </>
+        )}
+        {view.evalsLabel && `${view.evalsLabel}・`}
+        結果はこのブラウザにだけ保存します。
+        <Link href="/licenses" className="ml-1 underline">
+          エンジンのライセンス
+        </Link>
+      </p>
+    </section>
+  );
+}
