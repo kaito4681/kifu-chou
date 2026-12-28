@@ -38,14 +38,15 @@ export function consumeWebSave(userId: string, now: number): Promise<RateLimitRe
   );
 }
 
-/**
- * Cookie で呼んだ POST /api/games の回数を数え、上限なら 429 の答えを返す。数えて通すなら null。
- * トークンで呼んだときは、01.shared.ts がトークンの回数として数え終えている。
- */
 /** Cookie で呼んだ POST /api/games（画面からの保存）か */
 function isWebSave(c: Context<CloudEnv>): boolean {
   return c.req.method === "POST" && c.req.path === "/api/games" && !c.get("tokenRequest");
 }
+
+/**
+ * Cookie で呼んだ POST /api/games の回数を数え、上限なら 429 の答えを返す。数えて通すなら null。
+ * トークンで呼んだときは、01.shared.ts がトークンの回数として数え終えている。
+ */
 
 async function limitWebSaves(c: Context<CloudEnv>): Promise<Response | null> {
   if (!isWebSave(c)) return null;
