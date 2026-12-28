@@ -928,8 +928,8 @@
       "sessionCookie": {
         "type": "apiKey",
         "in": "cookie",
-        "name": "better-auth.session_token",
-        "description": "Better Auth のセッションの Cookie。HTTPS では `__Secure-better-auth.session_token`。Google でログインすると付く"
+        "name": "__Host-better-auth.session_token",
+        "description": "Better Auth のセッションの Cookie。本番（HTTPS）の名前。http の開発では `better-auth.session_token`。Google でログインすると付く"
       },
       "bearerToken": {
         "type": "http",
