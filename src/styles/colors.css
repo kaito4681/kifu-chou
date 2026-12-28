@@ -22,6 +22,17 @@
   --color-draw: light-dark(#86621f, #e0b66a);
   --color-draw-soft: light-dark(#f6e8cc, #3a2e1c);
 
+  /*
+   * 解析の悪手・疑問手の印（棋譜の欄・グラフの点・凡例で同じ色を使う）。塗りつぶしの地に文字を載せる。
+   * 悪手は白い文字で 6.3:1（ライト）・4.7:1（ダーク）、疑問手は濃い文字で 8.4:1・10.8:1。
+   * 疑問手の黄色は白い地の上で見えにくいので、ライトでは縁（--color-dubious-edge）を付ける
+   */
+  --color-blunder: light-dark(#be123c, #e11d48);
+  --color-on-blunder: #ffffff;
+  --color-dubious: light-dark(#f59e0b, #fbbf24);
+  --color-on-dubious: #1c1511;
+  --color-dubious-edge: light-dark(#a16207, #fbbf24);
+
   /* 将棋盤と駒（木の色。ダークでも明るさを落としすぎず、駒の文字が読めるようにする） */
   --color-board: light-dark(#efc77f, #c99a52);
   --color-board-line: light-dark(#a77735, #6e4a1c);

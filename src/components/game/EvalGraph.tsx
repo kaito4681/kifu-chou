@@ -1,6 +1,7 @@
 import { useId, useRef } from "react";
 import type { GraphData } from "../../analysis/graph";
 import { GRAPH_LIMIT } from "../../analysis/score";
+import { MarkDot } from "./MarkBadge";
 
 /** グラフの中の座標。横は手数、縦は評価値（上が先手） */
 const HEIGHT = 2 * GRAPH_LIMIT;
@@ -73,7 +74,7 @@ export function EvalGraph({
         viewBox={`0 0 ${width} ${HEIGHT}`}
         preserveAspectRatio="none"
         role="img"
-        aria-label={summary}
+        aria-label={`${summary}。グラフを押すと、その手数の局面に移ります`}
         className="block h-28 w-full cursor-pointer touch-pan-y rounded-xl border-[1.5px] border-line-strong bg-surface sm:h-32"
         onPointerDown={(e) => {
           dragging.current = true;
@@ -139,11 +140,11 @@ export function EvalGraph({
         const v = values[n];
         if (!mark || v === null || v === undefined) return null;
         return (
-          <span
+          <MarkDot
             key={n}
-            aria-hidden="true"
-            className={`pointer-events-none absolute size-2 -translate-1/2 rounded-full ${
-              mark === "blunder" ? "bg-primary-ink" : "bg-draw"
+            mark={mark}
+            className={`pointer-events-none absolute -translate-1/2 ring-1 ring-surface ${
+              mark === "blunder" ? "size-3" : "size-2.5"
             }`}
             style={dot(n, v)}
           />

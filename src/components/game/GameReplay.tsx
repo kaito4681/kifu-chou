@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { graphData } from "../../analysis/graph";
-import { MARK_LABEL, type MoveMark } from "../../analysis/score";
+import type { MoveMark } from "../../analysis/score";
 import { useAnalysis } from "../../analysis/useAnalysis";
 import { downloadBaseName } from "../../games/labels";
 import type { GameDetail } from "../../games/types";
@@ -18,6 +18,7 @@ import {
 } from "../icons";
 import { ShogiBoard, type BoardPlayer } from "../shogi/ShogiBoard";
 import { AnalysisPanel } from "./AnalysisPanel";
+import { MarkBadge } from "./MarkBadge";
 import { button, notice } from "../ui";
 
 type Loaded =
@@ -372,17 +373,10 @@ function MoveRow({
         <span className="text-[0.95rem] font-extrabold">
           {text}
           {mark && (
-            <span
-              className={`ml-1.5 rounded-full px-1.5 text-[0.7rem] font-extrabold ${
-                current
-                  ? "bg-on-primary/20"
-                  : mark === "blunder"
-                    ? "bg-primary-soft text-primary-ink"
-                    : "bg-draw-soft text-draw"
-              }`}
-            >
-              {MARK_LABEL[mark]}
-            </span>
+            <MarkBadge
+              mark={mark}
+              className={`ml-1.5 align-[0.1em] text-[0.7rem] ${current ? "ring-2 ring-on-primary" : ""}`}
+            />
           )}
         </span>
         <span className={`text-[0.75rem] ${current ? "opacity-85" : "text-ink-soft"}`}>{time}</span>

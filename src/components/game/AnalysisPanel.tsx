@@ -1,12 +1,12 @@
-import { Link } from "@void/react";
 import type { GraphData } from "../../analysis/graph";
 import { graphSummary } from "../../analysis/graph";
-import { describeScore, formatScore, MARK_LABEL } from "../../analysis/score";
+import { describeScore, formatScore, MARK_LABEL, MARK_SYMBOL } from "../../analysis/score";
 import type { AnalysisView } from "../../analysis/useAnalysis";
 import type { KifRecord } from "../../shogi/kif";
 import { pvToText } from "../../shogi/pv";
 import { button } from "../ui";
 import { EvalGraph } from "./EvalGraph";
+import { MarkBadge, MarkDot } from "./MarkBadge";
 
 function megabytes(bytes: number): string {
   return (bytes / 1024 / 1024).toFixed(1);
@@ -111,15 +111,7 @@ export function AnalysisPanel({
               <span className="text-[0.8rem] text-ink-soft">最善手</span>
               <strong className="font-heading font-black">{pv[0] ?? "—"}</strong>
             </p>
-            {mark && (
-              <span
-                className={`rounded-full px-2.5 text-[0.8rem] font-extrabold ${
-                  mark === "blunder" ? "bg-primary-soft text-primary-ink" : "bg-draw-soft text-draw"
-                }`}
-              >
-                {ply}手目は{MARK_LABEL[mark]}
-              </span>
-            )}
+            {mark && <MarkBadge mark={mark} prefix={`${ply}手目は`} className="text-[0.8rem]" />}
             {thinking && <span className="text-[0.75rem] text-ink-soft">読んでいます…</span>}
           </div>
           <p className="min-h-[1.5em] text-[0.85rem] break-words text-ink-soft">
@@ -127,35 +119,33 @@ export function AnalysisPanel({
             <span className="text-ink">{pv.length > 0 ? pv.join(" ") : "—"}</span>
           </p>
           {graph && (
-            <EvalGraph
-              data={graph}
-              summary={graphSummary(graph.evals)}
-              total={total}
-              ply={ply}
-              onSelect={onSelect}
-            />
-          )}
-          {verifying && (
-            <p aria-live="polite" className="text-[0.75rem] text-ink-soft">
-              悪手を確かめています（{verifying.done}/{verifying.total}）
-            </p>
+            <>
+              <EvalGraph
+                data={graph}
+                summary={graphSummary(graph.evals)}
+                total={total}
+                ply={ply}
+                onSelect={onSelect}
+              />
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.75rem] text-ink-soft">
+                {(["blunder", "dubious"] as const).map((m) => (
+                  <span key={m} className="inline-flex items-center gap-1">
+                    <MarkDot mark={m} className="size-2.5" />
+                    <span>
+                      {MARK_LABEL[m]}（{MARK_SYMBOL[m]}）
+                    </span>
+                  </span>
+                ))}
+                {verifying && (
+                  <span aria-live="polite">
+                    悪手を確かめています（{verifying.done}/{verifying.total}）
+                  </span>
+                )}
+              </div>
+            </>
           )}
         </>
       )}
-
-      <p className="text-[0.75rem] text-ink-soft">
-        {(evals || engine.status === "ready") && (
-          <>
-            先手から見た値です（上が先手よし）。グラフを押すとその手に移ります。
-            <br />
-          </>
-        )}
-        {view.evalsLabel && `${view.evalsLabel}・`}
-        結果はこのブラウザにだけ保存します。
-        <Link href="/licenses" className="ml-1 underline">
-          エンジンのライセンス
-        </Link>
-      </p>
     </section>
   );
 }

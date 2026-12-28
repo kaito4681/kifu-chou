@@ -39,8 +39,6 @@ export type AnalysisView = {
   evals: (PositionEval | null)[] | null;
   /** 長く読んだ結果（今の局面の解析・悪手の確かめ）。何もなければ null */
   deep: (PositionEval | null)[] | null;
-  /** 結果を出したエンジンの名前（保存してあった結果を見せているときも） */
-  evalsLabel: string | null;
   passRunning: boolean;
   /** 悪手を確かめている途中なら、その進み具合 */
   verifying: RunnerSnapshot["verifying"];
@@ -202,8 +200,6 @@ export function useAnalysis({
     engine,
     evals: source?.evals ?? null,
     deep: source?.deep ?? null,
-    evalsLabel:
-      fromRunner && engine.status === "ready" ? engine.label : (cached?.engineLabel ?? null),
     passRunning: snapshot?.passRunning ?? false,
     verifying: snapshot?.verifying ?? null,
     current: snapshot?.current ?? null,
