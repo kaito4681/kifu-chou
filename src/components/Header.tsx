@@ -1,18 +1,69 @@
-import { Link } from "@void/react";
+import { Link, useRouter } from "@void/react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { AppUser } from "../shared";
 import { AppIcon } from "./AppIcon";
-import { UserIcon } from "./icons";
+import { CloseIcon, HelpIcon, ListIcon, LogInIcon, LogOutIcon, MenuIcon, UserIcon } from "./icons";
 import { ThemeToggle } from "./ThemeToggle";
-import { button } from "./ui";
+import { button, roundIconButton } from "./ui";
 
 export type HeaderProps = {
   user: AppUser | null;
   onLogin?: () => void;
 };
 
-const headerButton = button("secondary", "sm");
+/** 今のページなら Link が aria-current="page" を付けるので、枠と文字を朱色にする */
+const headerButton = `${button("secondary", "sm")} aria-[current=page]:border-primary aria-[current=page]:text-primary-ink`;
+
+/** スマホのメニューの 1 行。Link は今のページなら aria-current="page" を付けるので、それで色を変える */
+const menuItem =
+  "flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-left font-heading font-black text-ink no-underline transition hover:bg-tint hover:text-ink aria-[current=page]:bg-primary-soft/60 aria-[current=page]:text-primary-ink";
 
 export function Header({ user, onLogin }: HeaderProps) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuId = useId();
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  // ページが変わったらメニューを閉じる（描画中に前のパスと比べて state を直す）
+  const { path } = useRouter();
+  const [shownPath, setShownPath] = useState(path);
+  if (path !== shownPath) {
+    setShownPath(path);
+    setMenuOpen(false);
+  }
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    panelRef.current?.querySelector<HTMLElement>("a, button")?.focus();
+
+    function onPointerDown(event: PointerEvent) {
+      const target = event.target as Node;
+      if (panelRef.current?.contains(target) || menuButtonRef.current?.contains(target)) return;
+      setMenuOpen(false);
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      setMenuOpen(false);
+      menuButtonRef.current?.focus();
+    }
+    // 画面が広くなってメニューのボタンが消えたら閉じる
+    const wide = window.matchMedia("(min-width: 48rem)");
+    function onWide() {
+      if (wide.matches) setMenuOpen(false);
+    }
+
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    wide.addEventListener("change", onWide);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+      wide.removeEventListener("change", onWide);
+    };
+  }, [menuOpen]);
+
+  const closeMenu = () => setMenuOpen(false);
+
   return (
     <header className="sticky top-0 z-20 border-b border-line bg-bg/88 pt-[env(safe-area-inset-top,0px)] backdrop-blur-[10px]">
       <div className="container-page flex h-15 items-center gap-4">
@@ -30,52 +81,113 @@ export function Header({ user, onLogin }: HeaderProps) {
         </Link>
         <div className="ml-auto flex items-center gap-2">
           <ThemeToggle />
-          {user && (
-            <Link
-              href="/mypage"
-              className={`${headerButton} max-md:w-11 max-md:px-0`}
-              aria-label="マイページ"
-            >
-              <UserIcon size={18} />
-              <span className="max-md:hidden">マイページ</span>
+          <div className="flex items-center gap-2 max-md:hidden">
+            {user && (
+              <Link href="/" className={headerButton}>
+                <ListIcon size={18} />
+                対局一覧
+              </Link>
+            )}
+            <Link href="/usage" className={headerButton}>
+              <HelpIcon size={18} />
+              使い方
             </Link>
-          )}
-          {user ? (
-            <form method="post" action="/logout">
-              <button type="submit" className={headerButton}>
-                <LogOutIcon />
-                ログアウト
-              </button>
-            </form>
-          ) : (
-            onLogin && (
-              <button type="button" className={headerButton} onClick={onLogin}>
-                ログイン
-              </button>
-            )
-          )}
+            {user && (
+              <Link href="/mypage" className={headerButton}>
+                <UserIcon size={18} />
+                マイページ
+              </Link>
+            )}
+            {user ? (
+              <form method="post" action="/logout">
+                <button type="submit" className={headerButton}>
+                  <LogOutIcon size={18} />
+                  ログアウト
+                </button>
+              </form>
+            ) : (
+              onLogin && (
+                <button type="button" className={headerButton} onClick={onLogin}>
+                  ログイン
+                </button>
+              )
+            )}
+          </div>
+          <button
+            ref={menuButtonRef}
+            type="button"
+            className={`${roundIconButton} md:hidden`}
+            aria-label="メニュー"
+            aria-expanded={menuOpen}
+            aria-controls={menuId}
+            onClick={() => setMenuOpen((open) => !open)}
+          >
+            {menuOpen ? <CloseIcon size={20} /> : <MenuIcon size={20} />}
+          </button>
         </div>
       </div>
+      <div
+        ref={panelRef}
+        id={menuId}
+        hidden={!menuOpen}
+        className="absolute inset-x-0 top-full border-b border-line bg-bg shadow-pop md:hidden"
+      >
+        <nav
+          aria-label="メニュー"
+          className="container-page max-h-[calc(100dvh-3.75rem-env(safe-area-inset-top,0px))] overflow-y-auto pt-2 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))]"
+        >
+          <ul className="grid gap-1">
+            {user && (
+              <li>
+                <Link href="/" className={menuItem} onClick={closeMenu}>
+                  <ListIcon size={20} />
+                  対局一覧
+                </Link>
+              </li>
+            )}
+            <li>
+              <Link href="/usage" className={menuItem} onClick={closeMenu}>
+                <HelpIcon size={20} />
+                使い方
+              </Link>
+            </li>
+            {user && (
+              <li>
+                <Link href="/mypage" className={menuItem} onClick={closeMenu}>
+                  <UserIcon size={20} />
+                  マイページ
+                </Link>
+              </li>
+            )}
+            {user ? (
+              <li>
+                <form method="post" action="/logout">
+                  <button type="submit" className={menuItem}>
+                    <LogOutIcon size={20} />
+                    ログアウト
+                  </button>
+                </form>
+              </li>
+            ) : (
+              onLogin && (
+                <li>
+                  <button
+                    type="button"
+                    className={menuItem}
+                    onClick={() => {
+                      closeMenu();
+                      onLogin();
+                    }}
+                  >
+                    <LogInIcon size={20} />
+                    ログイン
+                  </button>
+                </li>
+              )
+            )}
+          </ul>
+        </nav>
+      </div>
     </header>
-  );
-}
-
-function LogOutIcon() {
-  return (
-    <svg
-      width="18"
-      height="18"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-      <path d="m16 17 5-5-5-5" />
-      <path d="M21 12H9" />
-    </svg>
   );
 }

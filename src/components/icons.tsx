@@ -116,3 +116,61 @@ export function UserIcon({ size }: { size?: number }) {
     </Icon>
   );
 }
+
+/** メニューを開く（三本線）の印 */
+export function MenuIcon({ size }: { size?: number }) {
+  return (
+    <Icon size={size}>
+      <path d="M4 6h16" />
+      <path d="M4 12h16" />
+      <path d="M4 18h16" />
+    </Icon>
+  );
+}
+
+/** 使い方（丸の中の ?）の印 */
+export function HelpIcon({ size }: { size?: number }) {
+  return (
+    <Icon size={size}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6" />
+      <path d="M12 17h.01" />
+    </Icon>
+  );
+}
+
+/** ログアウト（扉から出る矢印）の印 */
+export function LogOutIcon({ size }: { size?: number }) {
+  return (
+    <Icon size={size}>
+      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+      <path d="m16 17 5-5-5-5" />
+      <path d="M21 12H9" />
+    </Icon>
+  );
+}
+
+/** ログイン（扉へ入る矢印）の印 */
+export function LogInIcon({ size }: { size?: number }) {
+  return (
+    <Icon size={size}>
+      <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
+      <path d="m10 17 5-5-5-5" />
+      <path d="M15 12H3" />
+    </Icon>
+  );
+}
+
+/** 対局一覧（点と線の並び）の印 */
+export function ListIcon({ size }: { size?: number }) {
+  return (
+    <Icon size={size}>
+      <path d="M8 6h13" />
+      <path d="M8 12h13" />
+      <path d="M8 18h13" />
+      <path d="M3 6h.01" />
+      <path d="M3 12h.01" />
+      <path d="M3 18h.01" />
+    </Icon>
+  );
+}
