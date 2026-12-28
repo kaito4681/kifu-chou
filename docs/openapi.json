@@ -833,7 +833,7 @@
             }
           },
           "422": {
-            "description": "token_limit（ほかの名前のトークンが 5 個ある）",
+            "description": "token_limit（名前と権限が同じもの以外のトークンが 5 個ある）",
             "content": {
               "application/json": {
                 "schema": {
