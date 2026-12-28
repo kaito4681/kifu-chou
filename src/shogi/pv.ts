@@ -1,0 +1,29 @@
+import { formatMove, Move, Position, type ImmutableRecord } from "tsshogi";
+import { sfenAt } from "./usi";
+
+/**
+ * 読み筋（USI の指し手）を、ply 手指したあとの局面から `☗２六歩` のように書く。
+ * 指せない手が来たら、そこで止める（古い解析と棋譜が合わないときも画面を壊さない）。
+ */
+export function pvToText(
+  record: ImmutableRecord,
+  ply: number,
+  usiMoves: readonly string[],
+): string[] {
+  const position = Position.newBySFEN(sfenAt(record, ply));
+  if (!position) return [];
+  let lastMove: Move | undefined;
+  let n = 0;
+  for (const node of record.moves) {
+    if (node.move instanceof Move && ++n === ply) lastMove = node.move;
+  }
+  const texts: string[] = [];
+  for (const usi of usiMoves) {
+    const move = position.createMoveByUSI(usi);
+    if (!move || !position.isValidMove(move)) break;
+    texts.push(formatMove(position, move, { lastMove }).replace("同　", "同"));
+    position.doMove(move, { ignoreValidation: true });
+    lastMove = move;
+  }
+  return texts;
+}
