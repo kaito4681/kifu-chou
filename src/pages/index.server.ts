@@ -2,6 +2,7 @@ import { HTTPException } from "hono/http-exception";
 import { defineHandler, defineHead, type InferProps } from "void";
 import { loginErrorMessage } from "../auth/login-error";
 import { sanitizeNextPath } from "../auth/next-path";
+import { parseFilter } from "../games/filters";
 import { listGames, PAGE_SIZE } from "../games/store";
 
 export type Props = InferProps<typeof loader>;
@@ -24,13 +25,15 @@ export const loader = defineHandler(async (c) => {
     };
   }
   // 最初のページは API を通さずに読む。続きはブラウザが GET /api/games で読む
-  const page = await listGames(user.id, { after: null, limit: PAGE_SIZE });
+  const filter = parseFilter(c.req.query());
+  const page = await listGames(user.id, filter, { after: null, limit: PAGE_SIZE });
   return {
     user,
     loginError: null,
     loggedOut: false,
     list: {
       ...page,
+      filter,
       /** 日付の見出しで今年かどうかを見るための今の時刻 */
       now: Date.now(),
     },

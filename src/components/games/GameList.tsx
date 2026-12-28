@@ -1,3 +1,4 @@
+import { Link } from "@void/react";
 import { useRef, useState } from "react";
 import { fetch } from "void/client";
 import { apiErrorMessage } from "../../api/error-message";
@@ -13,65 +14,88 @@ import {
   jstDateKey,
 } from "../../games/labels";
 import { myOutcome } from "../../games/outcome";
-import type { GameListPage, GameStats, GameSummary } from "../../games/types";
+import { activeFilterCount, filterToQuery } from "../../games/filters";
+import type { GameFilter, GameListPage, GameStats, GameSummary } from "../../games/types";
 import { notice, secondaryButton } from "../ui";
 import { OUTCOME_TEXT, Tag } from "./bits";
 
 /** ページの loader が読んだ最初のページ */
 export type GameListData = GameListPage & {
+  filter: GameFilter;
   /** 日付の見出しで今年かどうかを見るための今の時刻 */
   now: number;
 };
 
 type ListState = {
+  /** この状態の元になった loader のデータ。絞り込みを変えるなどで変わったら最初からにする */
+  source: GameListData;
   games: GameSummary[];
   nextCursor: string | null;
   /** 続きのページは数え直さないので、最初のページの値を使い続ける */
   stats: GameStats | null;
+  loading: boolean;
+  error: string | null;
 };
+
+function initialState(source: GameListData): ListState {
+  return {
+    source,
+    games: source.games,
+    nextCursor: source.nextCursor,
+    stats: source.stats,
+    loading: false,
+    error: null,
+  };
+}
 
 const LOAD_ERROR = "対局を読み込めませんでした。";
 
 /**
- * 一覧の状態。最初のページは loader から受け取り、「もっと見る」と読み直しは GET /api/games で読む。
- * loader が読み直したときに最初からにするため、使う側は loader のデータごとに作り直すこと（key）。
+ * 一覧の状態。最初のページは loader から受け取り、「もっと見る」と読み直しは GET /api/games で、
+ * 同じ絞り込みの条件を付けて読む。
  */
 export function useGameList(data: GameListData) {
-  const [state, setState] = useState<ListState>(() => ({
-    games: data.games,
-    nextCursor: data.nextCursor,
-    stats: data.stats,
-  }));
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [state, setState] = useState(() => initialState(data));
   // 古いリクエストの結果で、新しい一覧を上書きしないための番号
   const run = useRef(0);
 
+  let current = state;
+  if (state.source !== data) {
+    current = initialState(data);
+    setState(current);
+  }
+
   const request = async (after: string | null) => {
     const id = ++run.current;
-    setLoading(true);
-    setError(null);
+    const { source } = current;
+    // 条件が変わって作り直した一覧や、あとから始めたリクエストの結果には手を出さない
+    const update = (next: (s: ListState) => ListState) =>
+      setState((s) => (s.source === source && id === run.current ? next(s) : s));
+    update((s) => ({ ...s, loading: true, error: null }));
     try {
-      const page = await fetch("/api/games", { query: after ? { after } : {} });
-      if (id !== run.current) return;
-      setState((s) =>
+      const query = filterToQuery(source.filter);
+      const page = await fetch("/api/games", { query: after ? { ...query, after } : query });
+      update((s) =>
         after
           ? { ...s, games: [...s.games, ...page.games], nextCursor: page.nextCursor }
           : { ...s, games: page.games, nextCursor: page.nextCursor, stats: page.stats },
       );
     } catch (e) {
-      if (id === run.current) setError(apiErrorMessage(e, {}, LOAD_ERROR));
+      update((s) => ({ ...s, error: apiErrorMessage(e, {}, LOAD_ERROR) }));
     } finally {
-      if (id === run.current) setLoading(false);
+      update((s) => ({ ...s, loading: false }));
     }
   };
 
   return {
-    ...state,
+    games: current.games,
+    nextCursor: current.nextCursor,
+    stats: current.stats,
+    filter: data.filter,
     now: data.now,
-    loading,
-    error,
-    loadMore: () => (state.nextCursor ? request(state.nextCursor) : Promise.resolve()),
+    loading: current.loading,
+    error: current.error,
+    loadMore: () => (current.nextCursor ? request(current.nextCursor) : Promise.resolve()),
     /** 最初のページから読み直す。保存した対局は一番新しいことが多いので、読んだ続きは捨てる */
     reload: () => request(null),
   };
@@ -88,20 +112,14 @@ function groupByDay(games: GameSummary[]): [string, GameSummary[]][] {
   return [...groups.entries()];
 }
 
-export function GameList({
-  list,
-  justSavedId,
-}: {
-  list: GameListState;
-  justSavedId: string | null;
-}) {
+export function GameList({ list }: { list: GameListState }) {
   const { games, nextCursor } = list;
 
   // 最初の 1 局を保存したあとの読み直しが失敗したときも、エラーを出す
   if (games.length === 0 && nextCursor === null) {
     return (
       <>
-        <NoGames />
+        {activeFilterCount(list.filter) > 0 ? <NoMatch filter={list.filter} /> : <NoGames />}
         <LoadError error={list.error} className="mt-4" />
       </>
     );
@@ -154,7 +172,7 @@ export function GameList({
                 </th>
               </tr>
               {dayGames.map((game) => (
-                <GameRow key={game.id} game={game} isNew={game.id === justSavedId} />
+                <GameRow key={game.id} game={game} />
               ))}
             </tbody>
           ))}
@@ -181,7 +199,7 @@ export function GameList({
  * 一覧の 1 局を表の 1 行で表す。行のどこを押しても詳細に移れるよう、相手の名前のリンクを行いっぱいに広げる。
  * 自分の側が決まっていない対局は、相手が分からないので両方の名前を出す。
  */
-function GameRow({ game, isNew }: { game: GameSummary; isNew: boolean }) {
+function GameRow({ game }: { game: GameSummary }) {
   const outcome = myOutcome(game);
   const mine = game.mySide === "sente" || game.mySide === "gote" ? game.mySide : null;
   const opponent =
@@ -193,11 +211,10 @@ function GameRow({ game, isNew }: { game: GameSummary; isNew: boolean }) {
   const cell = "px-1.5 py-2.5 whitespace-nowrap md:px-2";
 
   return (
-    <tr
-      className={`relative border-b border-line last:border-b-0 hover:bg-tint ${isNew ? "bg-win-soft/60" : ""}`}
-    >
+    <tr className="relative border-b border-line last:border-b-0 hover:bg-tint">
       <td className={`${cell} pl-3 font-extrabold md:pl-4 ${OUTCOME_TEXT[outcome]}`}>
-        {OUTCOME_LABEL[outcome]}
+        {/* どちらが自分か答えていない対局は、結果を空けておく */}
+        {outcome === "unanswered" ? null : OUTCOME_LABEL[outcome]}
       </td>
       <td className={`${cell} max-w-[18rem] max-md:max-w-[8.5rem]`}>
         <span className="block truncate font-extrabold text-ink">
@@ -219,15 +236,10 @@ function GameRow({ game, isNew }: { game: GameSummary; isNew: boolean }) {
             {opponent.rank}
           </span>
         )}
-        {(isNew || game.source !== "shogiwars") && (
+        {/* 将棋ウォーズがほとんどなので、それ以外のときだけ出す */}
+        {game.source !== "shogiwars" && (
           <span className="mt-0.5 flex gap-1.5">
-            {isNew && (
-              <span className="rounded-full bg-win-soft px-2 text-[0.72rem] leading-[1.7] font-extrabold text-win">
-                保存した
-              </span>
-            )}
-            {/* 将棋ウォーズがほとんどなので、それ以外のときだけ出す */}
-            {game.source !== "shogiwars" && <Tag>{SOURCE_LABEL[game.source]}</Tag>}
+            <Tag>{SOURCE_LABEL[game.source]}</Tag>
           </span>
         )}
       </td>
@@ -279,6 +291,20 @@ export function ListStats({ stats }: { stats: GameStats }) {
       <span className="text-ink-soft" title="引き分け・不明・他人の対局を除いた勝率">
         勝率 <strong className="text-ink">{rate === null ? "—" : `${rate}%`}</strong>
       </span>
+    </div>
+  );
+}
+
+function NoMatch({ filter }: { filter: GameFilter }) {
+  return (
+    <div className="mt-4 grid justify-items-center gap-2 card px-5 py-10 text-center">
+      <h2 className="text-[1.1rem] font-bold">条件に合う対局がありません</h2>
+      <p className="text-ink-soft">
+        絞り込みの条件（{activeFilterCount(filter)} 件）を変えてみてください。
+      </p>
+      <Link href="/" className={`${secondaryButton} mt-3`}>
+        条件をクリア
+      </Link>
     </div>
   );
 }

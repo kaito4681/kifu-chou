@@ -1,5 +1,5 @@
 import type { MySide as StoredMySide } from "../db/schema";
-import type { GameMeta } from "../shogi/types";
+import type { GameMeta, Side, Source, TimeControlKind } from "../shogi/types";
 
 /** 自分の側。他人の対局なら "none"、まだ答えていなければ null（docs/database.md の game.mySide）。 */
 export type MySide = StoredMySide | null;
@@ -45,10 +45,23 @@ export type SaveOutcome =
   | { kind: "invalid_kif"; detail: InvalidKif }
   | { kind: "game_limit" };
 
-/** 自分から見た結果。 */
+/** 一覧の絞り込みで選べる、自分から見た結果。 */
 export type ResultFilter = "win" | "loss" | "draw" | "unknown";
 
-/** 一覧の対局の数と勝敗（ページ分けの前の全体）。 */
+/** 一覧の絞り込みの条件。null は「すべて」。 */
+export type GameFilter = {
+  timeControl: TimeControlKind | null;
+  result: ResultFilter | null;
+  side: Side | null;
+  /** 相手の名前の一部 */
+  opponent: string | null;
+  /** 日本時間の日付（YYYY-MM-DD）。両端を含む */
+  from: string | null;
+  to: string | null;
+  source: Source | null;
+};
+
+/** 絞り込みに合う対局の数と勝敗（ページ分けの前の全体）。 */
 export type GameStats = {
   total: number;
   win: number;
@@ -60,6 +73,6 @@ export type GameListPage = {
   games: GameSummary[];
   /** 続きを読むときに `after` に渡す値。続きがなければ null */
   nextCursor: string | null;
-  /** 対局の数と勝敗。続きのページ（after あり）では数え直さないので null */
+  /** 絞り込みに合う対局の数と勝敗。続きのページ（after あり）では数え直さないので null */
   stats: GameStats | null;
 };
