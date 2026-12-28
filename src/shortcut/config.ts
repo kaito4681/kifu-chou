@@ -3,7 +3,7 @@
  * 作り直したら、新しいリンクに差し替える。ショートカットの中身は docs/shortcut.md
  */
 export const SHORTCUT_SHARE_URL =
-  "https://www.icloud.com/shortcuts/356335d5962348b7ae59de179d6166bd";
+  "https://www.icloud.com/shortcuts/f6fe619aa88e43a49d7ecc99950e96ec";
 
 /**
  * ショートカットの名前。`/shortcut` の「ショートカットに登録」のリンクは、この名前でショートカットを起動する。
