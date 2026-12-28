@@ -59,7 +59,14 @@ const MODE_CHIP = {
  * 盤面の再生・盤で指す（分岐）・読み筋・盤面の編集・棋譜・ダウンロード。
  * KIF の読み込みはブラウザだけで行う（サーバーで描くときは空の盤を出す）。
  */
-export function GameReplay({ game }: { game: GameDetail }) {
+export function GameReplay({
+  game,
+  aside = null,
+}: {
+  game: GameDetail;
+  /** 右の列（スマホでは盤と再生の操作の下）の一番上に出すもの */
+  aside?: ReactNode;
+}) {
   const [loaded, setLoaded] = useState<Loaded>({ status: "loading" });
   // 既定は自分の側を下にする。自分が分からなければ先手を下にする
   const [flipped, setFlipped] = useState(game.mySide === "gote");
@@ -412,6 +419,7 @@ export function GameReplay({ game }: { game: GameDetail }) {
       </section>
 
       <aside className="grid min-w-0 gap-4">
+        {aside}
         {variation && !editor && (
           <VariationPanel
             variation={variation}

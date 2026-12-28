@@ -53,19 +53,25 @@ export default function GameDetailPage(props: Props) {
     <div className="container-page flex flex-col pt-1 pb-8 md:pt-6">
       <BackLink className="max-md:order-3 max-md:mt-3" />
       <GameSummary game={game} className="max-md:order-2 max-md:mt-5 max-md:mb-0" />
-      {askSide && (
-        <SidePrompt
-          // 別の対局に移ったときに、選んだ答えを持ち越さない（GameReplay の key と重ならないようにする）
-          key={`side-${game.id}`}
-          game={game}
-          question={askSide}
-          className="mb-4 md:mb-6"
-          framed
-          onAnswer={answer}
-        />
-      )}
       {/* 対局を移ったときに手数や反転を持ち越さないよう、id ごとに作り直す */}
-      <GameReplay key={game.id} game={game} />
+      <GameReplay
+        key={game.id}
+        game={game}
+        // どちらが自分かの問い合わせは、盤を押し下げないよう、右の列（スマホでは盤と再生の操作の下）の一番上に出す
+        aside={
+          askSide && (
+            <SidePrompt
+              // 別の対局に移ったときに、選んだ答えを持ち越さない（GameReplay の key と重ならないようにする）
+              key={`side-${game.id}`}
+              game={game}
+              question={askSide}
+              className=""
+              framed
+              onAnswer={answer}
+            />
+          )
+        }
+      />
       <DeleteGame key={`delete-${game.id}`} gameId={game.id} className="max-md:order-4" />
     </div>
   );
