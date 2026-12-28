@@ -225,7 +225,7 @@ export function ShogiBoard({
               const cellClass = `relative grid aspect-[1/1.1] place-items-center border-board-line not-nth-[9n]:border-r not-nth-[n+73]:border-b ${background}`;
               const pieceNode = piece && (
                 <span
-                  className={`pointer-events-none koma h-[90%] w-[84%] text-[calc(100cqi/9*0.5)] transition-transform duration-150 ${upsideDown ? "rotate-180" : ""} ${piece.promoted ? "text-koma-red" : ""} ${isSelected ? "motion-safe:-translate-y-[6%] motion-safe:scale-105" : ""}`}
+                  className={`pointer-events-none koma h-[90%] w-[84%] text-[calc(100cqi/9*0.5)] transition-[translate,scale] duration-150 ${upsideDown ? "rotate-180" : ""} ${piece.promoted ? "text-koma-red" : ""} ${isSelected ? "motion-safe:-translate-y-[6%] motion-safe:scale-105" : ""}`}
                 >
                   <span className="pt-[10%]">{piece.label}</span>
                 </span>

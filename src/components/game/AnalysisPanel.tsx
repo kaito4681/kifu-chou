@@ -156,7 +156,6 @@ export function AnalysisPanel({
                 <strong className="font-heading font-black">{pvTexts[0] ?? "—"}</strong>
               </p>
               {mark && <MarkBadge mark={mark} prefix={`${ply}手目は`} className="text-[0.8rem]" />}
-              {thinking && <span className="text-[0.75rem] text-ink-soft">読んでいます…</span>}
             </div>
           )}
 
@@ -171,8 +170,10 @@ export function AnalysisPanel({
             !unavailable && (
               <div className="grid gap-1">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[0.8rem] text-ink-soft" id="pv-label">
-                    読み筋
+                  <span className="text-[0.8rem] text-ink-soft">
+                    <span id="pv-label">読み筋</span>
+                    {/* 評価値の行に出すと折り返して下が動くので、ここに出す */}
+                    {thinking && <span className="ml-2 text-[0.75rem]">読んでいます…</span>}
                   </span>
                   <button
                     type="button"
@@ -183,8 +184,9 @@ export function AnalysisPanel({
                     <span aria-hidden="true">▶</span> 読み筋を見る
                   </button>
                 </div>
+                {/* 読み筋の長さで下が動かないよう、高さを決めて中でスクロールする */}
                 <ol
-                  className="flex min-h-9 flex-wrap items-center gap-x-0.5 gap-y-0.5 text-ink"
+                  className="flex h-[4.75rem] flex-wrap content-start items-center gap-x-0.5 gap-y-0.5 overflow-y-auto overscroll-contain text-ink pointer-coarse:h-[5.75rem]"
                   aria-labelledby="pv-label"
                 >
                   {pvTexts.length === 0 ? (
