@@ -10,6 +10,7 @@
   - スレッドを使う版はあとで足せる。パッチは `WASM_SINGLE_THREAD=1` のときだけ効き、外せば元のスレッド版になる。そのときは解析のページにだけ COOP・COEP を付ける
 - エンジンと評価関数は「解析する」を押したときに初めて読み込む（`src/analysis/engine.ts` も、そのときに読み込む）。ページを開いただけでは読み込まない
 - エンジンは専用の Web Worker で動かし、ページとは USI の文字の行だけでやりとりする
+  - Worker には通信をさせない CSP を付けている（`connect-src 'none'`。[security.md](security.md)）。wasm と評価関数はページが取ってきて渡す
 
 ## 画面
 

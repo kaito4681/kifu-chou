@@ -39,10 +39,51 @@ function deployTarget(): DeployTarget {
 
 const target = deployTarget();
 
+/** Google Fonts（head.link で読み込む）。CSS は fonts.googleapis.com、フォントは fonts.gstatic.com から来る */
+const GOOGLE_FONTS_CSS = "https://fonts.googleapis.com";
+const GOOGLE_FONTS_FILES = "https://fonts.gstatic.com";
+
+/**
+ * 解析エンジンの Web Worker（public/engine/）の CSP。
+ * Worker の CSP は Worker のスクリプトのレスポンスのヘッダーで決まる。
+ * エンジン（yaneuraou.js）は importScripts で同じオリジンから読み、wasm と評価関数はページから postMessage で受け取るので、
+ * 通信は一切させない（エンジンが乗っ取られても、利用者の Cookie で /api/* を叩けないようにする）。docs/security.md
+ */
+const ENGINE_WORKER_CSP = [
+  "default-src 'none'",
+  "script-src 'self' 'wasm-unsafe-eval'",
+  "connect-src 'none'",
+  "base-uri 'none'",
+  "form-action 'none'",
+  "frame-ancestors 'none'",
+].join("; ");
+
 export default defineConfig({
   sourceDir: "src",
   routing: {
     typedRoutes: true,
+    // すべてのレスポンス（ページ・API・静的ファイル）に付けるヘッダー。docs/security.md
+    headers: {
+      "/*": [
+        "X-Content-Type-Options: nosniff",
+        "X-Frame-Options: DENY",
+        "Referrer-Policy: same-origin",
+        "Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+        "Strict-Transport-Security: max-age=63072000; includeSubDomains",
+      ],
+      "/engine/*": [`Content-Security-Policy: ${ENGINE_WORKER_CSP}`],
+    },
+  },
+  // ページ（HTML）の CSP。Void がリクエストごとに nonce を作り、インラインのスクリプト（themeInitScript など）に付ける
+  csp: {
+    directives: {
+      styleSrc: ["'self'", GOOGLE_FONTS_CSS],
+      fontSrc: ["'self'", GOOGLE_FONTS_FILES],
+      // 解析エンジンの Worker（/engine/usi-worker.js）
+      workerSrc: ["'self'"],
+      frameAncestors: ["'none'"],
+      formAction: ["'self'"],
+    },
   },
   auth: {
     providers: ["google"],

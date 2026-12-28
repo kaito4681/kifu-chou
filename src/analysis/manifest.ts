@@ -3,6 +3,10 @@
  */
 import { z } from "zod";
 
+// zod は速く読むために new Function が使えるか試す。ページの CSP は eval を許さないので、
+// 試すたびに違反として報告される。使わないよう先に決めておく（ブラウザで zod を使うのはここだけ。docs/security.md）
+z.config({ jitless: true });
+
 /** エンジンのファイルを置く場所（public/engine/ を静的ファイルとして配る） */
 export const ENGINE_BASE = "/engine/";
 
