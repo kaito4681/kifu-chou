@@ -80,7 +80,7 @@ export function SidePrompt({
       <fieldset className="grid gap-1.5">
         <legend className="mb-1 font-heading font-black">どちらがあなたですか？</legend>
         <p id={`${id}-hint`} className="text-[0.86rem] text-ink-soft">
-          登録した名前では決められませんでした。答えるまで、勝ち負けは「未回答」になります。
+          登録した名前では決められませんでした。答えるまで、一覧に勝ち負けは出ません。
         </p>
         {choices.map((c) => (
           <label
