@@ -27,6 +27,8 @@ export interface SearchEngine {
   ): Promise<SearchResult>;
   /** 今の探索を早めに終わらせる（1 スレッド版では効かず、時間まで読む） */
   stop(): void;
+  /** stop で探索が本当に早く終わるか。false なら stop しても時間まで読んだ結果が返る */
+  readonly stopsEarly: boolean;
 }
 
 export type LoadProgress = { loaded: number; total: number };
@@ -255,6 +257,11 @@ export class UsiEngine implements SearchEngine {
 
   stop(): void {
     this.send("stop");
+  }
+
+  /** 1 スレッド版は探索中にメッセージを受け取れないので、stop が効くのは 2 スレッド以上のとき */
+  get stopsEarly(): boolean {
+    return this.manifest.engine.threads > 1;
   }
 
   dispose(): void {

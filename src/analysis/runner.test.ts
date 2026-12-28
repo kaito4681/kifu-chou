@@ -14,6 +14,7 @@ type Call = {
 /** 呼ばれた探索を覚えておき、テストから 1 つずつ終わらせる偽のエンジン */
 class FakeEngine implements SearchEngine {
   calls: Call[] = [];
+  stopsEarly = true;
   stops = 0;
   search(position: string, movetimeMs: number, onInfo?: (info: UsiInfo) => void) {
     return new Promise<SearchResult>((resolve, reject) => {
@@ -150,6 +151,16 @@ describe("AnalysisRunner", () => {
     await engine.finish(10); // ply 0 の結果（今は見ていない）
     expect(last()?.current).toEqual({ ply: 2, eval: null, final: false });
     expect(engine.calls[0].position).toBe(game.positions[2]);
+  });
+
+  it("keeps a full-time result when the engine cannot stop early", async () => {
+    const { engine, runner, last } = setup();
+    engine.stopsEarly = false;
+    runner.setCurrent(0);
+    await flush();
+    runner.setCurrent(1);
+    await engine.finish(10);
+    expect(last()?.deep[0]).not.toBeNull();
   });
 
   it("does not keep a stopped search as a long search result", async () => {

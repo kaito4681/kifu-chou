@@ -173,7 +173,8 @@ export class AnalysisRunner {
     }
     // 別の局面を読んでいたら早めに切り上げる（1 スレッド版では時間まで読む）
     if (this.running?.kind === "current" && this.running.ply !== ply) {
-      this.stopped = this.running;
+      // stop が効かないエンジンでは時間まで読んだ結果が返るので、捨てずに使う
+      if (this.engine.stopsEarly) this.stopped = this.running;
       this.engine.stop();
     }
     this.emit();
