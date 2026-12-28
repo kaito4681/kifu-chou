@@ -14,3 +14,6 @@ dist/
 *.tsbuildinfo
 # void.config.ts のコメントを参照
 void.lock.json
+
+# 解析に使う将棋エンジンと評価関数（tools/engine/setup.sh が置く。Git に入れない）
+.engine/

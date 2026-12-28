@@ -21,6 +21,20 @@
       forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
     in
     {
+      # 棋譜の解析に使う将棋エンジンと評価関数。自分のパソコンだけで動かす（Worker には入れない）。
+      # tools/engine/setup.sh がビルドして .engine/ にリンクを置く。docs/analysis.md
+      packages = forAllSystems (
+        pkgs:
+        {
+          yaneuraou = pkgs.callPackage ./tools/engine/yaneuraou.nix { };
+          eval-hao = pkgs.callPackage ./tools/engine/eval-hao.nix { };
+        }
+        # AVX2 のない古い x86_64 の CPU 向け
+        // nixpkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isx86_64 {
+          yaneuraou-sse42 = pkgs.callPackage ./tools/engine/yaneuraou.nix { targetCpu = "SSE42"; };
+        }
+      );
+
       devShells = forAllSystems (
         pkgs:
         let
