@@ -77,6 +77,9 @@ export function pickLatest(
     .sort((a, b) => Number(b.complete) - Number(a.complete) || b.updatedAt - a.updatedAt)[0];
 }
 
+/** IndexedDB を開くのを待つ長さ。保存は無くても解析はできるので、長く待たない */
+const OPEN_TIMEOUT_MS = 3000;
+
 let dbPromise: Promise<IDBDatabase> | null = null;
 
 function openDb(): Promise<IDBDatabase> {
@@ -88,8 +91,19 @@ function openDb(): Promise<IDBDatabase> {
       const store = req.result.createObjectStore(STORE, { keyPath: [...KEY_PATH] });
       store.createIndex("gameId", "gameId");
     };
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      const db = req.result;
+      // 別のタブで新しい版が開かれたら閉じて、そちらの作り直しを止めない
+      db.onversionchange = () => {
+        db.close();
+        dbPromise = null;
+      };
+      resolve(db);
+    };
     req.onerror = () => reject(req.error ?? new Error("IndexedDB を開けませんでした"));
+    // 古い版を開いたままのタブがあると作り直しが待たされる。待たずに保存なしで進める
+    req.onblocked = () => reject(new Error("IndexedDB を別のタブが使っています"));
+    setTimeout(() => reject(new Error("IndexedDB が応答しません")), OPEN_TIMEOUT_MS);
   }).catch((e: unknown) => {
     dbPromise = null;
     throw e;

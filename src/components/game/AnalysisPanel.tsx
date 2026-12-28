@@ -82,8 +82,11 @@ export function AnalysisPanel({
             aria-label="エンジンの読み込み"
           />
           <p className="text-[0.8rem] text-ink-soft">
-            エンジンを読み込んでいます
+            {engine.progress && engine.progress.loaded >= engine.progress.total
+              ? "エンジンを起動しています（初回は数十秒かかることがあります）"
+              : "エンジンを読み込んでいます"}
             {engine.progress &&
+              engine.progress.loaded < engine.progress.total &&
               `（${megabytes(engine.progress.loaded)} / ${megabytes(engine.progress.total)} MB）`}
           </p>
         </div>
