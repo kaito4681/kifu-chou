@@ -67,16 +67,16 @@ iPhone のショートカット（[`shortcut.md`](./shortcut.md)）や手元の�
 
 トークンで呼んだときだけ、エラーの本文と `POST /api/games` の 201 に短い日本語の `message` を足す。ショートカットはこれをそのまま通知に出す。Cookie で呼んだときは足さない（文言は画面が持つ）。
 
-| いつ                     | `message`                                                    |
-| ------------------------ | ------------------------------------------------------------ |
-| 201                      | `保存しました（先手 対 後手）`（どちらか聞くときは続きあり） |
-| 409 `duplicate`          | `保存済みです（先手 対 後手）`                               |
-| 422 `invalid_kif`        | `棋譜を読めませんでした`                                     |
-| 422 `game_limit`         | `保存できる対局の数の上限です`                               |
-| 429 `rate_limited`       | `送る回数の上限です。しばらくしてから送ってください`         |
-| 401 `invalid_token`      | `トークンが使えません。マイページで作り直してください`       |
-| 403 `insufficient_scope` | `このトークンでは使えない操作です`                           |
-| 400 `invalid_request`    | `送った内容を読めませんでした`                               |
+| いつ                     | `message`                                                                      |
+| ------------------------ | ------------------------------------------------------------------------------ |
+| 201                      | `保存しました（先手 対 後手）`（どちらか聞くときは続きあり）                   |
+| 409 `duplicate`          | `保存済みです（先手 対 後手）`                                                 |
+| 422 `invalid_kif`        | `棋譜を読めませんでした`                                                       |
+| 422 `game_limit`         | `保存できる対局の数の上限です`                                                 |
+| 429 `rate_limited`       | `送る回数の上限です。しばらくしてから送ってください`                           |
+| 401 `invalid_token`      | `トークンが使えません。棋譜帳の『ショートカットで送る』で登録し直してください` |
+| 403 `insufficient_scope` | `このトークンでは使えない操作です`                                             |
+| 400 `invalid_request`    | `送った内容を読めませんでした`                                                 |
 
 ## エラーの形
 
@@ -125,6 +125,7 @@ iPhone のショートカット（[`shortcut.md`](./shortcut.md)）や手元の�
 | DELETE   | `/api/player-names/{id}` | 名前を消す                         | 204                       |
 | GET      | `/api/tokens`            | 自分の API トークンの一覧          | 200 `{ tokens }`          |
 | POST     | `/api/tokens`            | API トークンを作る                 | 201 `{ token, apiToken }` |
+| POST     | `/api/tokens/shortcut`   | ショートカットのトークンを作る     | 201 `{ token, apiToken }` |
 | DELETE   | `/api/tokens/{id}`       | API トークンを取り消す             | 204                       |
 
 日時はすべて unix ミリ秒。対局の列の意味は [`database.md`](./database.md) の `game` と同じ。
@@ -179,3 +180,5 @@ iPhone のショートカット（[`shortcut.md`](./shortcut.md)）や手元の�
 - 作ったら `201 { token, apiToken }`。`token` はこのときしか返さない
 - 一覧の `apiToken` は `{ id, name, scopes, createdAt, lastUsedAt }`（トークンそのものは入れない）
 - 取り消したトークンは、すぐに 401 `invalid_token` になる
+- `POST /api/tokens/shortcut` は `/shortcut` の「トークンを作る」が使う。本文はいらず、名前「iPhone のショートカット」・権限 `games:write` のトークンを作る。同じ名前の古いトークンは、同じ `db.batch`（トランザクション）で取り消す。上限の 5 個には同じ名前のトークンを数えず、作れなかったときは古いトークンを残す
+- `POST /api/tokens` は同じ名前があっても置き換えない（マイページから作るとき）

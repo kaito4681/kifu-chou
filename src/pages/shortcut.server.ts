@@ -1,6 +1,6 @@
 import { HTTPException } from "hono/http-exception";
 import { defineHandler, defineHead, type InferProps } from "void";
-import { SHORTCUT_SHARE_URL } from "../shortcut/config";
+import { SHORTCUT_TOKEN_NAME } from "../shortcut/config";
 import { listApiTokens } from "../tokens/store";
 
 export type Props = InferProps<typeof loader>;
@@ -9,11 +9,10 @@ export type Props = InferProps<typeof loader>;
 export const loader = defineHandler(async (c) => {
   const user = c.get("shared").auth.user;
   if (!user) throw new HTTPException(401);
+  const tokens = await listApiTokens(user.id);
   return {
-    // ショートカットに入れる URL。開いているサイトのものを出す（本番とプレビューで変わる）
-    uploadUrl: new URL("/api/games", c.req.url).href,
-    shareUrl: SHORTCUT_SHARE_URL,
-    tokens: await listApiTokens(user.id),
+    // 前にこのページでトークンを作ったか。作り直すと古いほうは使えなくなる、と知らせる
+    hasShortcutToken: tokens.some((t) => t.name === SHORTCUT_TOKEN_NAME),
   };
 });
 

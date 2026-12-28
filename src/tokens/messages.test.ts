@@ -24,7 +24,10 @@ describe("tokenResponseMessage", () => {
       "棋譜を読めませんでした",
     );
     expect(tokenResponseMessage(null, 429, { error: "rate_limited" })).toContain("上限");
-    expect(tokenResponseMessage(null, 401, { error: "invalid_token" })).toContain("トークン");
+    // ショートカットのページ（/shortcut）の見出しに合わせる
+    expect(tokenResponseMessage(null, 401, { error: "invalid_token" })).toBe(
+      "トークンが使えません。棋譜帳の『ショートカットで送る』で登録し直してください",
+    );
     expect(tokenResponseMessage(null, 403, { error: "insufficient_scope" })).not.toBeNull();
   });
 

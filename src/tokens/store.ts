@@ -5,7 +5,7 @@
  * トークンそのものは保存せず、SHA-256 のハッシュで探す。
  */
 import { apiToken } from "@schema";
-import { and, asc, db, eq, isNull, lt, or, sql } from "void/db";
+import { and, asc, db, eq, isNull, lt, ne, or, sql } from "void/db";
 import { checkTokenName, MAX_API_TOKENS } from "./name";
 import { formatScopes, parseScopes, type ApiScope } from "./scopes";
 import { generateToken, hashToken, looksLikeToken } from "./token";
@@ -81,19 +81,62 @@ export async function createApiToken(
   rawName: string,
   scopes: readonly ApiScope[],
 ): Promise<CreateApiTokenResult> {
+  return insertApiToken(userId, rawName, scopes, false);
+}
+
+/**
+ * 同じ名前の古いトークンを取り消して、新しく作る（ショートカットのページの「トークンを作る」）。
+ * 作るのと取り消すのは 1 つの db.batch（D1 ではひとつのトランザクション）で行う。
+ * 上限の数には同じ名前のトークンを数えない。作れなかったときは古いトークンも残す。
+ */
+export async function replaceApiToken(
+  userId: string,
+  rawName: string,
+  scopes: readonly ApiScope[],
+): Promise<CreateApiTokenResult> {
+  return insertApiToken(userId, rawName, scopes, true);
+}
+
+async function insertApiToken(
+  userId: string,
+  rawName: string,
+  scopes: readonly ApiScope[],
+  replace: boolean,
+): Promise<CreateApiTokenResult> {
   const check = checkTokenName(rawName);
   if (!check.ok) return check;
+  const name = check.name;
   const token = generateToken();
   const id = crypto.randomUUID();
   const now = Date.now();
   // 列の順はテーブルと同じ
-  const [row] = await db
+  const insert = db
     .insert(apiToken)
     .select(
-      sql`SELECT ${id}, ${userId}, ${check.name}, ${await hashToken(token)}, ${formatScopes(scopes)}, ${now}, NULL
-        WHERE (SELECT count(*) FROM ${apiToken} WHERE ${apiToken.userId} = ${userId}) < ${MAX_API_TOKENS}`,
+      sql`SELECT ${id}, ${userId}, ${name}, ${await hashToken(token)}, ${formatScopes(scopes)}, ${now}, NULL
+        WHERE (SELECT count(*) FROM ${apiToken} WHERE ${apiToken.userId} = ${userId}${replace ? sql` AND ${apiToken.name} <> ${name}` : sql``}) < ${MAX_API_TOKENS}`,
     )
     .returning(summaryColumns);
+  let row: SummaryRow | undefined;
+  if (replace) {
+    // 新しいトークンが入ったときだけ、同じ名前のほかのトークンを消す
+    const [inserted] = await db.batch([
+      insert,
+      db
+        .delete(apiToken)
+        .where(
+          and(
+            eq(apiToken.userId, userId),
+            eq(apiToken.name, name),
+            ne(apiToken.id, id),
+            sql`EXISTS (SELECT 1 FROM ${apiToken} WHERE ${apiToken.id} = ${id})`,
+          ),
+        ),
+    ]);
+    row = inserted[0];
+  } else {
+    [row] = await insert;
+  }
   if (!row) return { ok: false, error: "token_limit" };
   return { ok: true, token, apiToken: toSummary(row) };
 }

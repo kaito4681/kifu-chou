@@ -8,7 +8,7 @@ const ERROR_MESSAGES: Readonly<Record<string, string>> = {
   invalid_kif: "棋譜を読めませんでした",
   game_limit: "保存できる対局の数の上限です",
   rate_limited: "送る回数の上限です。しばらくしてから送ってください",
-  invalid_token: "トークンが使えません。マイページで作り直してください",
+  invalid_token: "トークンが使えません。棋譜帳の『ショートカットで送る』で登録し直してください",
   insufficient_scope: "このトークンでは使えない操作です",
   invalid_request: "送った内容を読めませんでした",
   not_found: "見つかりません",
