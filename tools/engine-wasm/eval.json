@@ -1,0 +1,15 @@
+{
+  "id": "tsuyouraou-11micro-20261001",
+  "name": "つようら王11micro",
+  "arch": "SFNN_ka2_2048_8_64_progress8",
+  "license": "MIT",
+  "copyright": "Copyright (c) 2026 やねうら王プロジェクト",
+  "homepage": "https://yaneurao.fanbox.cc/posts/12761272",
+  "url": "https://storage.yaneu.com/yaneuraou/TuyouraOu11micro-SFNN_ka2_2048_8_64_progress8-epoch0010-20261001.7z",
+  "sha256": "d1326e9a620c30d40ae553259dd0b6828d2f4e9fca3b6ab9440566579ab0e8c2",
+  "files": {
+    "nn.bin": "7f9545dbf73b87acf312146daabf59c4f17d0845c87d587fa19caed51707dddb",
+    "progress.bin": "a2d18f0564639c945b5d6469e9b437cd64a526ad4fbcef02ab1d8f547d08e5f1",
+    "eval_options.txt": "7c34b2222d30e2dae828d583dce5973b4a96dc4af427ec2ff174e1df63a57ed7"
+  }
+}

@@ -1,0 +1,41 @@
+name: Engine (WebAssembly)
+description: >-
+  Build the browser analysis engine (YaneuraOu WebAssembly + evaluation files) into
+  public/engine/, or restore it from the cache. Needs a checkout with submodules.
+  See docs/analysis.md.
+
+runs:
+  using: composite
+  steps:
+    - id: hash
+      shell: bash
+      run: |
+        if [[ ! -f vendor/YaneuraOu/source/Makefile ]]; then
+          echo "::error::vendor/YaneuraOu is empty. Check out with submodules: true."
+          exit 1
+        fi
+        echo "hash=$(tools/engine-wasm/build.sh --hash)" >> "$GITHUB_OUTPUT"
+    # The key covers the submodule commit, Dockerfile, patch, build scripts and eval.json,
+    # so a Dependabot update of any of them rebuilds the engine.
+    - id: cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: public/engine
+        key: engine-wasm-${{ steps.hash.outputs.hash }}
+    - if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: tools/engine-wasm/build.sh
+    - shell: bash
+      run: |
+        # Cloudflare Workers static assets must each be under 25 MiB.
+        limit=$((25 * 1024 * 1024))
+        for f in public/engine/*; do
+          size=$(stat -c %s "$f")
+          echo "$f: $size bytes"
+          if (( size >= limit )); then
+            echo "::error file=$f::$f is $size bytes (limit $limit)"
+            exit 1
+          fi
+        done
+    - shell: bash
+      run: node tools/engine-wasm/smoke-test.mjs

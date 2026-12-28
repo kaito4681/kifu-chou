@@ -8,5 +8,5 @@
   "env": {
     "builtin": true
   },
-  "ignorePatterns": [".void/**", ".cloudflare/**"]
+  "ignorePatterns": [".void/**", ".cloudflare/**", "vendor/**", "public/engine/**"]
 }

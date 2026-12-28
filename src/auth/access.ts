@@ -7,6 +7,8 @@ const PUBLIC_PATHS: ReadonlySet<string> = new Set([
   "/",
   // 使い方のページ。ログインする前に読めるようにする
   "/usage",
+  // 解析エンジンのライセンス。GPL の告知なので誰でも読めるようにする
+  "/licenses",
   "/api/health",
   "/api/auth",
   "/logout",
@@ -24,6 +26,9 @@ const PUBLIC_PREFIXES = [
   "/__void/",
   // ビルドしたアセット（JS・CSS など）
   "/assets/",
+  // 解析エンジン（tools/engine-wasm/build.sh が public/engine/ に作る）とライセンスの全文
+  "/engine/",
+  "/licenses/",
 ] as const;
 
 // 開発サーバーではソースのモジュール（`/src/pages/index.tsx` など）もミドルウェアを通る

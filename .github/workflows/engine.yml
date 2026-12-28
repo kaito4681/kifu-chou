@@ -1,0 +1,23 @@
+name: Engine
+
+# Builds the browser analysis engine and checks that it searches with the evaluation files.
+# Runs for every pull request, including Dependabot updates of the YaneuraOu submodule and
+# the emsdk image (the preview deploy is skipped for Dependabot because it has no secrets).
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/engine-wasm

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { HANDICAP_KIF, TOLERANT_KIF } from "./test-fixtures";
 import { parseOk } from "./test-helpers";
-import { sfenAt, usiPosition } from "./usi";
+import { sfenAt, usiMoves, usiPosition } from "./usi";
 
 const STARTPOS = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1";
 
@@ -61,5 +61,13 @@ describe("usiPosition", () => {
     expect(usiPosition(handicap)).toBe(
       "position sfen lnsgkgsn1/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1 moves 3c3d 7g7f",
     );
+  });
+});
+
+describe("usiMoves", () => {
+  it("lists the regular moves in USI form", () => {
+    expect(usiMoves(record).slice(0, 3)).toEqual(["2g2f", "8c8d", "2f2e"]);
+    expect(usiMoves(record).at(-1)).toBe("B*5e");
+    expect(usiMoves(handicap)).toEqual(["3c3d", "7g7f"]);
   });
 });

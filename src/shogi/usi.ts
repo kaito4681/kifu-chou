@@ -41,3 +41,8 @@ export function usiPosition(record: ImmutableRecord, ply?: number): string {
       : `position sfen ${sfen}`;
   return moves.length === 0 ? head : `${head} moves ${moves.map((m) => m.usi).join(" ")}`;
 }
+
+/** 通常の指し手を USI で並べたもの（`["7g7f", "3c3d", …]`）。終局などの特殊な手は除く */
+export function usiMoves(record: ImmutableRecord): string[] {
+  return regularMoves(record).map((m) => m.usi);
+}

@@ -1,4 +1,7 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { graphData } from "../../analysis/graph";
+import type { MoveMark } from "../../analysis/score";
+import { useAnalysis } from "../../analysis/useAnalysis";
 import { downloadBaseName } from "../../games/labels";
 import type { GameDetail } from "../../games/types";
 import { exportCsa, exportKif } from "../../shogi/export";
@@ -14,6 +17,8 @@ import {
   FlipIcon,
 } from "../icons";
 import { ShogiBoard, type BoardPlayer } from "../shogi/ShogiBoard";
+import { AnalysisPanel } from "./AnalysisPanel";
+import { MarkBadge } from "./MarkBadge";
 import { button, notice } from "../ui";
 
 type Loaded =
@@ -73,6 +78,19 @@ export function GameReplay({ game }: { game: GameDetail }) {
   const replay = loaded.status === "ready" ? loaded.replay : null;
   const total = replay ? replay.moves.length : game.moveCount;
   const go = (n: number) => setPly(Math.max(0, Math.min(total, n)));
+
+  const analysis = useAnalysis({
+    gameId: game.id,
+    movesHash: game.movesHash,
+    record: loaded.status === "ready" ? loaded.record : null,
+    replay,
+    ply,
+  });
+  const { evals, deep, sides, moves } = analysis;
+  const graph = useMemo(
+    () => (evals ? graphData({ pass: evals, deep: deep ?? [], sides, moves }) : null),
+    [evals, deep, sides, moves],
+  );
 
   useEffect(() => {
     // ボタンと同じく、棋譜を読み込むまで（読めなかったときも）手数を動かさない
@@ -234,6 +252,15 @@ export function GameReplay({ game }: { game: GameDetail }) {
             <Kbd>←</Kbd> <Kbd>→</Kbd> で1手ずつ動かせます
           </p>
         </div>
+
+        <AnalysisPanel
+          view={analysis}
+          graph={graph}
+          record={loaded.status === "ready" ? loaded.record : null}
+          total={total}
+          ply={ply}
+          onSelect={go}
+        />
       </section>
 
       <aside className="grid gap-4 lg:sticky lg:top-19">
@@ -254,6 +281,7 @@ export function GameReplay({ game }: { game: GameDetail }) {
                 time={replay.hasTime ? formatElapsed(m.elapsedMs) : undefined}
                 current={ply === m.ply}
                 shaded={m.side === "gote"}
+                mark={graph?.marks[m.ply] ?? null}
                 onSelect={go}
               />
             ))}
@@ -313,6 +341,7 @@ function MoveRow({
   time,
   current,
   shaded = false,
+  mark = null,
   onSelect,
 }: {
   ply: number;
@@ -320,6 +349,8 @@ function MoveRow({
   time?: string;
   current: boolean;
   shaded?: boolean;
+  /** 解析で付いた悪手・疑問手の印 */
+  mark?: MoveMark | null;
   onSelect: (ply: number) => void;
 }) {
   return (
@@ -339,7 +370,15 @@ function MoveRow({
         <span className={`text-right text-[0.78rem] ${current ? "opacity-85" : "text-ink-soft"}`}>
           {ply}
         </span>
-        <span className="text-[0.95rem] font-extrabold">{text}</span>
+        <span className="text-[0.95rem] font-extrabold">
+          {text}
+          {mark && (
+            <MarkBadge
+              mark={mark}
+              className={`ml-1.5 align-[0.1em] text-[0.7rem] ${current ? "ring-2 ring-on-primary" : ""}`}
+            />
+          )}
+        </span>
         <span className={`text-[0.75rem] ${current ? "opacity-85" : "text-ink-soft"}`}>{time}</span>
       </button>
     </li>

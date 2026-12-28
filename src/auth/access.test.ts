@@ -8,6 +8,7 @@ describe("decideAccess", () => {
     for (const path of [
       "/",
       "/usage",
+      "/licenses",
       "/api/health",
       "/logout",
       "/api/auth/sign-in/social",
@@ -92,8 +93,20 @@ describe("decideAccess", () => {
 describe("isPublicPath", () => {
   it("covers every file in public/", () => {
     const publicDir = fileURLToPath(new URL("../../public", import.meta.url));
-    for (const name of readdirSync(publicDir)) {
-      expect(isPublicPath(`/${name}`), name).toBe(true);
+    for (const entry of readdirSync(publicDir, { withFileTypes: true, recursive: true })) {
+      if (!entry.isFile()) continue;
+      const path = `${entry.parentPath.slice(publicDir.length)}/${entry.name}`;
+      expect(isPublicPath(path), path).toBe(true);
+    }
+  });
+
+  it("covers the analysis engine built into public/engine/", () => {
+    for (const path of [
+      "/engine/manifest.json",
+      "/engine/yaneuraou.wasm",
+      "/engine/usi-worker.js",
+    ]) {
+      expect(isPublicPath(path), path).toBe(true);
     }
   });
 });

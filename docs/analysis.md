@@ -1,0 +1,155 @@
+# 対局の解析
+
+対局のページの「解析する」で、将棋エンジンを**利用者のブラウザの中で**動かし、評価値のグラフ・悪手・最善手と読み筋を出す。
+エンジンはサーバー（Cloudflare Worker）では動かさない。結果もサーバーに送らず、ブラウザ（IndexedDB）に保存する。
+
+## 前提と方針
+
+- エンジンは [やねうら王](https://github.com/yaneurao/YaneuraOu)（GPL-3.0）を自分たちで WebAssembly にビルドしたもの。評価関数は [つようら王11micro](https://yaneurao.fanbox.cc/posts/12761272)（MIT、約 4.9MB）
+- まずは **1 スレッド版**。SharedArrayBuffer を使わないので、COOP・COEP のヘッダーが要らず、iPhone の Safari でも動く
+  - スレッドを使う版はあとで足せる。パッチは `WASM_SINGLE_THREAD=1` のときだけ効き、外せば元のスレッド版になる。そのときは解析のページにだけ COOP・COEP を付ける
+- エンジンと評価関数は「解析する」を押したときに初めて読み込む（`src/analysis/engine.ts` も、そのときに読み込む）。ページを開いただけでは読み込まない
+- エンジンは専用の Web Worker で動かし、ページとは USI の文字の行だけでやりとりする
+
+## 画面
+
+- **解析する**: 開始局面から最後の局面まで、1 局面 200 ミリ秒ずつ順に読む。読んだそばからグラフに出す
+  - グラフは先手から見た値（上が先手よし）。±3000 で切り、詰みは端に描く。押すとその手に移る
+  - 評価値の欄は `+123` のように出し、詰みは `詰み 7 手（先手勝ち）` と書く
+- **悪手・疑問手**: 棋譜の欄とグラフに印を付ける（決め方は下の「悪手・疑問手の決め方」）
+  - 悪手は赤の地に白い文字で `?? 悪手`、疑問手は黄色の地に濃い文字で `? 疑問手`。グラフの点も同じ色で、グラフの下に凡例を出す
+  - 色だけに頼らないよう記号（`??`・`?`）も付ける。文字と地の差は 4.5:1 以上（色は `src/styles/colors.css` の `--color-blunder`・`--color-dubious`）
+  - 確かめている間は、凡例の横に `悪手を確かめています（3/7）` と出す
+- **今の局面**: 手数を動かすと、150 ミリ秒待ってから、その局面を 1000 ミリ秒読む。最善手と読み筋を日本語の符号（`☗７六歩`）で出す
+  - 全体の解析の途中でも、今の局面を先に読む。読み終えた局面に戻ったときは読み直さない
+  - 1 スレッド版は探索を途中で止められない（`stop` が効かない）。手数を続けて動かしたときは、読んでいる局面を時間まで読んでから次へ移る
+
+## 悪手・疑問手の決め方
+
+1 局面 200 ミリ秒の全体の解析は浅く、点数が 1 手ごとに 150 点以上揺れることがある（手番の側によって偏ることもある）。
+点数の差だけで決めると、最善手にまで印が付くので、次のように決める（`src/analysis/score.ts`・`src/analysis/verify.ts`）。
+
+1. **勝率で比べる**: 点数を、指した側から見た勝率 `1 / (1 + exp(-点数 / 600))` に直し、指す前と後の差（損）を見る。詰ます側は 1、詰まされる側は 0
+   - 損が 0.20 以上なら悪手、0.10 以上なら疑問手。互角からなら、およそ -508 点で悪手、-243 点で疑問手
+   - 大差の局面では点数が動いても勝率はほとんど動かないので、勝負がついた局面の揺れには印が付かない（勝ちの局面から負けの局面にした手には付く）
+2. **最善手には付けない**: 指した手が、指す前の局面の最善手（読み筋の最初の手。USI で比べる）と同じなら、損が出ても付けない
+3. **長く読んで確かめる**: 全体の解析を読み終えたら、印の候補の手の指す前と後の局面を 1000 ミリ秒（今の局面の解析と同じ）読み直し、もう一度 1・2 で決める
+   - 読み直して候補が消えたり、新しい候補が出たりしたら、それに合わせて読む局面を決め直す
+   - 印を見せるのは、指す前と後の局面をどちらも 1000 ミリ秒読んだ手だけ（確かめる前の候補は見せない）
+   - 今の局面の解析で読んだ局面は読み直さない（同じ 1000 ミリ秒なので、結果を共有する）
+4. 1000 ミリ秒読んだ結果がある局面は、グラフも評価値の欄も印もその値を使う（どこでも同じ値を見せる）
+
+| 定数                    | 値   | 場所        |
+| ----------------------- | ---- | ----------- |
+| `WIN_RATE_SCALE`        | 600  | `score.ts`  |
+| `BLUNDER_WIN_RATE_LOSS` | 0.20 | `score.ts`  |
+| `DUBIOUS_WIN_RATE_LOSS` | 0.10 | `score.ts`  |
+| `PASS_MOVETIME_MS`      | 200  | `runner.ts` |
+| `CURRENT_MOVETIME_MS`   | 1000 | `runner.ts` |
+
+## 点数の向き
+
+- USI の点数は手番の側から見た値。手番は局面（`b`・`w`）から決めて、先手から見た値に直す。駒落ち（後手から指す）でも向きを間違えない
+- `score mate N` は詰みまでの手数。`-0`（もう詰んでいる）と `+`・`-` は 1 手として読む
+- 時間で打ち切った最後の行は `lowerbound`・`upperbound` の付いた値のことが多いが、そのまま使う（将棋所・ShogiGUI と同じ）
+
+## ブラウザへの保存
+
+IndexedDB の `kifu-analysis` データベースの `analyses` に、全体の解析の結果と 1000 ミリ秒読んだ結果（`deep`。今の局面の解析と悪手の確かめ）を、1 局面読むたびに保存する。キーは次の 5 つの組。
+
+| 項目       | 例                                |
+| ---------- | --------------------------------- |
+| format     | `2`（保存の形式。`CACHE_FORMAT`） |
+| gameId     | 対局の ID                         |
+| engineId   | `yaneuraou-40e267631e-1719cab5`   |
+| evalId     | `tsuyouraou-11micro-20261001`     |
+| movetimeMs | `200`                             |
+
+- engineId は、やねうら王のコミットとビルドの入力（パッチ・Dockerfile・スクリプト・eval.json）のハッシュから作る。エンジンを更新すると別のキーになり、読み直す
+- 悪手の決め方や保存する中身を変えたら `CACHE_FORMAT` を上げる。古い形式の結果は使わない（データベースの版も上げ、古いストアは消して作り直す）
+- 指し手のハッシュ（`movesHash`）と局面の数が違う結果は使わない
+- `complete` は、全体の解析と悪手の確かめをどちらも終えたとき true になる
+- ページを開いたときは、エンジンを読み込まずに、その対局の一番新しい結果を見せる
+- 途中で止めた解析は、次に「解析する」を押すと続きから読む（同じエンジンのとき）。確かめの途中なら、確かめの続きから読む
+
+## ファイル
+
+| 場所                                    | 中身                                                         |
+| --------------------------------------- | ------------------------------------------------------------ |
+| `vendor/YaneuraOu`                      | やねうら王のソース（git submodule。コミットで固定）          |
+| `tools/engine-wasm/Dockerfile`          | Emscripten（`emscripten/emsdk:3.1.43`）                      |
+| `tools/engine-wasm/single-thread.patch` | 1 スレッド版にするパッチ                                     |
+| `tools/engine-wasm/compile.sh`          | パッチを当てて `make`（Docker の中で動く）                   |
+| `tools/engine-wasm/finish.mjs`          | 評価関数を取ってきて sha256 を確かめ、`manifest.json` を書く |
+| `tools/engine-wasm/eval.json`           | 評価関数の URL と sha256                                     |
+| `tools/engine-wasm/usi-worker.js`       | エンジンを動かす Web Worker（GPL-3.0）                       |
+| `tools/engine-wasm/smoke-test.mjs`      | ビルドしたエンジンを Node で動かして確かめる                 |
+| `tools/engine-wasm/build.sh`            | 上をまとめて動かし、`public/engine/` に置く                  |
+| `src/analysis/`                         | USI の読み取り・点数・悪手・保存・解析の順番・画面の状態     |
+| `public/licenses/`                      | GPL-3.0 と つようら王11micro（MIT）の全文                    |
+
+`public/engine/` はビルドの出力なので Git に入れない（`.gitignore`）。静的ファイルとして配る。
+
+| ファイル                                             | 大きさ   |
+| ---------------------------------------------------- | -------- |
+| `yaneuraou.wasm`                                     | 約 1.0MB |
+| `yaneuraou.js`                                       | 約 42KB  |
+| `nn.bin`                                             | 約 3.7MB |
+| `progress.bin`                                       | 約 1.0MB |
+| `usi-worker.js`・`eval_options.txt`・`manifest.json` | 数 KB    |
+
+Cloudflare の静的ファイルは 1 つ 25MiB までなので、CI で大きさを確かめる。
+ブラウザは `manifest.json` を毎回確かめ、各ファイルはハッシュをクエリに付けた URL で読む（新しい版を配ったら古いキャッシュを使わない）。
+
+## ビルドのしかた（手元）
+
+```sh
+git submodule update --init
+nix shell nixpkgs#p7zip -c tools/engine-wasm/build.sh   # Docker でビルドして public/engine/ に置く
+node tools/engine-wasm/smoke-test.mjs                   # usi・isready・go movetime 200 を確かめる
+nix develop -c bun run dev
+```
+
+- Docker の代わりに手元の emsdk を使うときは `tools/engine-wasm/build.sh --local`。Emscripten の版が Dockerfile と違うと止まる
+- 評価関数の 7z を開くのに `7z` が要る（GitHub の ubuntu のランナーには入っている）
+- ビルドしていないときは「解析する」がエラーを出すだけで、ほかの画面は動く
+
+## CI
+
+- `.github/actions/engine-wasm` がエンジンをビルドして `public/engine/` に置き、スモークテストを動かす。`deploy.yml`・`preview.yml` が `void deploy` の前に使う
+- ビルドの結果は actions/cache に置く。キーは `build.sh --hash`（submodule のコミット・Dockerfile・パッチ・スクリプト・eval.json のハッシュ）。どれかが変われば作り直す
+- `engine.yml` は Dependabot を含むすべての PR でビルドとスモークテストを動かす（Dependabot の PR にはシークレットがないので、プレビューへのデプロイは動かない）
+
+## 更新
+
+### やねうら王と Emscripten（Dependabot）
+
+`.github/dependabot.yml` で月に 1 回確かめる。
+
+- `gitsubmodule`: `vendor/YaneuraOu` を上流の既定のブランチの新しいコミットに上げる PR
+- `docker`: `tools/engine-wasm/Dockerfile` の `emscripten/emsdk` を新しい版に上げる PR
+
+どちらも `engine.yml` がエンジンを作り直してスモークテストを動かす。パッチが当たらない・ビルドできない・評価関数を読めないときは落ちるので、パッチを直すか PR を閉じる。
+マージすると engineId が変わるので、保存してあった結果は使われず、次の「解析する」で読み直す。
+
+上流の Makefile は emsdk 3.1.43 を前提にしている。新しい emsdk の PR が落ちたら、急がずに閉じてよい。
+
+### 評価関数（手で更新）
+
+評価関数はやねうら王のサーバー（`storage.yaneu.com`）の 7z で配られていて、Git のリポジトリではないので、Dependabot では追えない。URL と sha256 を `tools/engine-wasm/eval.json` に書いて固定し、手で更新する。
+
+1. 配布元（[やねうら王の FANBOX](https://yaneurao.fanbox.cc/)）で新しい 7z の URL を確かめる。ライセンスが MIT のままか、arch がビルドの設定（`compile.sh` の `edition`）と同じかも見る
+2. 7z を落として sha256 を取る。中の `nn.bin`・`progress.bin`・`eval_options.txt` の sha256 も取る
+3. `eval.json` の `id`・`url`・`sha256`・`files` を書き換える（`id` は保存した結果のキーになるので、版ごとに変える）
+4. `tools/engine-wasm/build.sh` と `smoke-test.mjs` で確かめる
+5. arch が変わったら `compile.sh` の `edition` も変える。ライセンスの文が変わったら `public/licenses/` と `/licenses` のページも直す
+
+## ライセンス
+
+- やねうら王（GPL-3.0）: 配っている `yaneuraou.wasm`・`yaneuraou.js` は GPL-3.0 のオブジェクトコード。`usi-worker.js` も GPL-3.0 にしている
+  - `/licenses` のページに、GPL-3.0 の全文、元のソースのコミット（`manifest.json` から読む）、このリポジトリのパッチとビルドの手順へのリンクを載せる
+  - フッターから `/licenses` へリンクする
+- つようら王11micro（MIT）: `nn.bin`・`progress.bin` を変えずに配る。著作権表示と許諾文を `public/licenses/tsuyouraou-11micro.txt` と `/licenses` に載せる
+- エンジンは Web Worker に分け、アプリとは USI の文字の行だけでやりとりする
+
+1 スレッド版のパッチの考え方は [ShogiAnalyzer-Wasm](https://github.com/retroaegx/ShogiAnalyzer-Wasm) を参考にした。
