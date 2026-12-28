@@ -1,7 +1,7 @@
 import { Link, useRouter } from "@void/react";
 import { useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import type { Href } from "void/routes";
-import { activeFilterCount, filterToQuery } from "../../games/filters";
+import { activeFilterCount, filterToQuery, jstDayStart } from "../../games/filters";
 import {
   OUTCOME_LABEL,
   SIDE_LABEL,
@@ -10,9 +10,8 @@ import {
   TIME_CONTROL_LABEL,
 } from "../../games/labels";
 import type { GameFilter } from "../../games/types";
-import { SearchIcon } from "../icons";
+import { CloseIcon, SearchIcon } from "../icons";
 import { button, field, linkButton } from "../ui";
-import { CloseIcon } from "./bits";
 
 type Option<K extends keyof GameFilter> = { value: NonNullable<GameFilter[K]>; label: string };
 
@@ -200,6 +199,14 @@ function GameFilters({
   const set = <K extends keyof GameFilter>(key: K, value: GameFilter[K]) =>
     apply({ ...draft, opponent: filter.opponent, [key]: value });
 
+  // 年をキーボードで打つと「0020-12-01」のような途中の値でも change が来るので、
+  // 日付として使える値になってから一覧を読み直す（それまでは入力欄の値だけ変える）
+  const setDate = (key: "from" | "to", raw: string) => {
+    const value = raw || null;
+    if (value !== null && jstDayStart(value) === null) setDraft({ ...draft, [key]: value });
+    else set(key, value);
+  };
+
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     apply({ ...draft, opponent: draft.opponent?.trim() || null });
@@ -278,7 +285,7 @@ function GameFilters({
               aria-label="この日から"
               value={draft.from ?? ""}
               max={draft.to ?? undefined}
-              onChange={(e) => set("from", e.target.value || null)}
+              onChange={(e) => setDate("from", e.target.value)}
               className={field}
             />
             <span aria-hidden="true">〜</span>
@@ -288,7 +295,7 @@ function GameFilters({
               aria-label="この日まで"
               value={draft.to ?? ""}
               min={draft.from ?? undefined}
-              onChange={(e) => set("to", e.target.value || null)}
+              onChange={(e) => setDate("to", e.target.value)}
               className={field}
             />
           </div>

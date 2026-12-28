@@ -89,6 +89,12 @@ describe("jstDayStart", () => {
     expect(jstDayStart("2026-13-01")).toBeNull();
     expect(jstDayStart("2026-00-15")).toBeNull();
   });
+
+  it("treats years before 1000 as unfinished input", () => {
+    expect(jstDayStart("0020-12-01")).toBeNull();
+    expect(jstDayStart("0202-12-01")).toBeNull();
+    expect(jstDayStart("1000-01-01")).not.toBeNull();
+  });
 });
 
 describe("matchesFilter", () => {

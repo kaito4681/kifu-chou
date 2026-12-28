@@ -77,9 +77,13 @@ export function activeFilterCount(filter: GameFilter): number {
 const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
 export const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** 日本時間の YYYY-MM-DD の 0 時を unix ミリ秒で返す。存在しない日付なら null。 */
+/**
+ * 日本時間の YYYY-MM-DD の 0 時を unix ミリ秒で返す。存在しない日付なら null。
+ * 1000 年より前は、年を打っている途中の値（0020 など）とみなして null にする（Date.UTC は 0〜99 年を 1900 年代にする）。
+ */
 export function jstDayStart(day: string): number | null {
   const [y, m, d] = day.split("-").map(Number);
+  if (!(y >= 1000)) return null;
   const ms = Date.UTC(y, m - 1, d);
   // Date.UTC は範囲外の月や日を繰り上げるので、組み立て直した日付が元と同じかで確かめる
   const date = new Date(ms);

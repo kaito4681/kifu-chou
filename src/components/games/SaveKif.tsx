@@ -11,7 +11,7 @@ import {
 import { invalidKifMessage, readSaveFailure, type SaveFailure } from "../../games/save-failure";
 import type { GameSummary, SideQuestion } from "../../games/types";
 import { button, iconButton, notice, primaryButton, secondaryButton } from "../ui";
-import { CloseIcon } from "./bits";
+import { CloseIcon } from "../icons";
 
 /** クリップボードを読めなかった理由 */
 type ClipFailure = "unsupported" | "denied" | "failed";
