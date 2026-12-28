@@ -38,6 +38,7 @@ export function EvalGraph({
   summary,
   total,
   ply,
+  branchPly = null,
   onSelect,
 }: {
   data: GraphData;
@@ -46,6 +47,8 @@ export function EvalGraph({
   /** 棋譜の手数（解析が途中までのときも、横幅はこの手数に合わせる） */
   total: number;
   ply: number;
+  /** 分岐を見ているなら、分岐した手数（印を付ける） */
+  branchPly?: number | null;
   onSelect: (ply: number) => void;
 }) {
   const ref = useRef<SVGSVGElement>(null);
@@ -74,7 +77,7 @@ export function EvalGraph({
         viewBox={`0 0 ${width} ${HEIGHT}`}
         preserveAspectRatio="none"
         role="img"
-        aria-label={`${summary}。グラフを押すと、その手数の局面に移ります`}
+        aria-label={`${summary}${branchPly !== null ? `。${branchPly}手目から分岐しています` : ""}。グラフを押すと、その手数の局面に移ります`}
         className="block h-28 w-full cursor-pointer touch-pan-y rounded-xl border-[1.5px] border-line-strong bg-surface sm:h-32"
         onPointerDown={(e) => {
           dragging.current = true;
@@ -125,17 +128,38 @@ export function EvalGraph({
             vectorEffect="non-scaling-stroke"
           />
         ))}
-        <line
-          x1={ply}
-          x2={ply}
-          y1={0}
-          y2={HEIGHT}
-          className="stroke-ink-soft"
-          strokeDasharray="3 3"
-          strokeWidth={2}
-          vectorEffect="non-scaling-stroke"
-        />
+        {branchPly !== null ? (
+          <line
+            x1={branchPly}
+            x2={branchPly}
+            y1={0}
+            y2={HEIGHT}
+            className="stroke-variation"
+            strokeWidth={2.5}
+            vectorEffect="non-scaling-stroke"
+          />
+        ) : (
+          <line
+            x1={ply}
+            x2={ply}
+            y1={0}
+            y2={HEIGHT}
+            className="stroke-ink-soft"
+            strokeDasharray="3 3"
+            strokeWidth={2}
+            vectorEffect="non-scaling-stroke"
+          />
+        )}
       </svg>
+      {branchPly !== null && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute top-1 -translate-x-1/2 rounded-full bg-variation px-1.5 text-[0.65rem] leading-[1.4] font-black text-surface"
+          style={{ left: `${Math.max(6, Math.min(94, (branchPly / width) * 100))}%` }}
+        >
+          分岐
+        </span>
+      )}
       {/* 円は縦横の縮み方が違うと潰れるので、SVG の外に重ねる */}
       {data.marks.slice(0, total + 1).map((mark, n) => {
         const v = values[n];

@@ -1,9 +1,51 @@
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { PieceType, standardPieceName } from "tsshogi";
 import { SIDE_LABEL, SIDE_MARK } from "../../games/labels";
-import { MeTag } from "../games/bits";
-import { SQUARES, type Frame, type HandPiece, type SquareRef } from "../../shogi/replay";
+import {
+  SQUARES,
+  squareIndex,
+  type BoardPiece,
+  type Frame,
+  type HandPiece,
+  type SquareRef,
+} from "../../shogi/replay";
 import type { Side } from "../../shogi/types";
+import { MeTag } from "../games/bits";
+import { dropValue, type BoardSource, type PieceLook } from "./types";
 
 export type BoardPlayer = { name: string; rank: string | null; isMe: boolean };
+
+/** ドラッグを受け付ける要素に付けるハンドラー（usePieceDrag の handlers） */
+type DragHandlers = (source: BoardSource, look: PieceLook) => object;
+
+/** 盤を押したり駒を動かしたりできるときの設定 */
+export type BoardInteraction = {
+  /** 選んでいる駒（盤上か持ち駒） */
+  selected: BoardSource | null;
+  /** 選んだ駒を動かせるマス */
+  targets: readonly SquareRef[];
+  /** マス・持ち駒を押したとき */
+  onTap: (source: BoardSource) => void;
+  /** 持ち駒の欄（駒のないところ）を押したとき。編集で、選んだ駒を持ち駒にするのに使う */
+  onTapHandArea?: (side: Side) => void;
+  /** つかめる駒に付けるドラッグのハンドラー */
+  drag: DragHandlers;
+  /** ドラッグの直後のクリックを捨てる */
+  consumeClick: () => boolean;
+  /** 編集中か（相手の駒も選べる・持ち駒の欄を落とし先にする） */
+  editing: boolean;
+};
+
+/** 成るか成らないかを選ぶ吹き出し */
+export type PromotionPrompt = {
+  square: SquareRef;
+  side: Side;
+  /** 成らないときの駒の字（例: `歩`） */
+  plain: string;
+  /** 成ったときの駒の字（例: `と`） */
+  promoted: string;
+  onChoose: (promote: boolean) => void;
+};
 
 type Props = {
   /** null のあいだ（棋譜を読み込む前）は空の盤を出す */
@@ -13,6 +55,15 @@ type Props = {
   flipped: boolean;
   /** 盤の読み上げ用の説明（例: `12手目 ☖３三銀 のあと`） */
   label: string;
+  /** 押せる盤にするときの設定（なければ見るだけ） */
+  interaction?: BoardInteraction | null;
+  promotion?: PromotionPrompt | null;
+  /** 変わるたびに盤を少し揺らす（指せない手を指そうとしたとき） */
+  shake?: number;
+  /** 盤の下のほうに重ねる短いお知らせ */
+  toast?: string | null;
+  /** 盤の枠の色を変える（読み筋・分岐・編集を見ているとき） */
+  tone?: "game" | "variation" | "pv" | "edit";
 };
 
 const FILE_DIGITS = ["１", "２", "３", "４", "５", "６", "７", "８", "９"];
@@ -30,17 +81,98 @@ function same(a: SquareRef | null | undefined, b: SquareRef): boolean {
   return !!a && a.file === b.file && a.rank === b.rank;
 }
 
-export function ShogiBoard({ frame, players, flipped, label }: Props) {
+/** 読み上げ用のマスの名前（例: `7六`） */
+function spokenSquare({ file, rank }: SquareRef): string {
+  return `${file}${RANK_KANJI[rank - 1]}`;
+}
+
+/** 読み上げ用の駒の名前（例: `先手の歩`） */
+function spokenPiece(piece: BoardPiece): string {
+  const name = piece.type === PieceType.KING ? "玉" : standardPieceName(piece.type);
+  return `${SIDE_LABEL[piece.side]}の${name}`;
+}
+
+const TONE_OUTLINE = {
+  game: "outline-board-line",
+  variation: "outline-variation",
+  pv: "outline-pv",
+  edit: "outline-primary",
+} as const;
+
+export function ShogiBoard({
+  frame,
+  players,
+  flipped,
+  label,
+  interaction = null,
+  promotion = null,
+  shake = 0,
+  toast = null,
+  tone = "game",
+}: Props) {
   const bottom: Side = flipped ? "gote" : "sente";
   const top: Side = flipped ? "sente" : "gote";
   // 180 度回すと、マスの並びも座標の並びもちょうど逆になる
   const order = flipped ? [...SQUARES.keys()].reverse() : [...SQUARES.keys()];
   const files = flipped ? FILE_DIGITS : [...FILE_DIGITS].reverse();
   const ranks = flipped ? [...RANK_KANJI].reverse() : RANK_KANJI;
+  const targets = new Set(interaction?.targets.map(squareIndex));
+  const selected = interaction?.selected ?? null;
+  const checkedKing =
+    frame?.check != null
+      ? frame.cells.findIndex((c) => c?.type === PieceType.KING && c.side === frame.check)
+      : -1;
+
+  // キーボードでは、盤の中を矢印キーで動く（Tab で止まるのは 1 マスだけ）
+  const [focusIndex, setFocusIndex] = useState(() =>
+    order.indexOf(squareIndex({ file: 5, rank: 5 })),
+  );
+  const gridRef = useRef<HTMLDivElement>(null);
+  // 矢印キーで盤の中を動くのは、Tab で盤に入ったときだけ（押して選んだあとは、矢印キーで手数を動かす）
+  const keyboardNav = useRef(false);
+  const lastPointer = useRef(0);
+
+  // 揺らすたびにアニメーションをやり直す
+  const [shaking, setShaking] = useState(false);
+  const lastShake = useRef(shake);
+  useEffect(() => {
+    if (shake === lastShake.current) return;
+    lastShake.current = shake;
+    setShaking(false);
+    const raf = requestAnimationFrame(() => setShaking(true));
+    const timer = setTimeout(() => setShaking(false), 450);
+    return () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(timer);
+    };
+  }, [shake]);
+
+  const onGridKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (!keyboardNav.current || e.altKey || e.ctrlKey || e.metaKey) return;
+    const delta = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -9, ArrowDown: 9 }[e.key];
+    if (delta === undefined) return;
+    const next = focusIndex + delta;
+    const rowChange = Math.floor(next / 9) !== Math.floor(focusIndex / 9);
+    if (next < 0 || next > 80 || (Math.abs(delta) === 1 && rowChange)) {
+      e.preventDefault();
+      return;
+    }
+    e.preventDefault();
+    setFocusIndex(next);
+    gridRef.current?.querySelectorAll<HTMLElement>("[data-square]")[next]?.focus();
+  };
+
+  const promotionStyle = promotion ? popoverPosition(promotion.square, flipped) : null;
 
   return (
-    <div className="grid w-full max-w-140 gap-2">
-      <HandRow side={top} frame={frame} player={players[top]} upsideDown />
+    <div className="board-fit grid w-full gap-1.5 select-none md:gap-2">
+      <HandRow
+        side={top}
+        frame={frame}
+        player={players[top]}
+        upsideDown
+        interaction={interaction}
+      />
 
       <div className="grid grid-cols-[1fr_0.9rem] grid-rows-[1.1rem_auto] gap-x-1 md:grid-cols-[1fr_1.1rem]">
         <div
@@ -52,41 +184,125 @@ export function ShogiBoard({ frame, players, flipped, label }: Props) {
           ))}
         </div>
         <div />
-        <div
-          role="img"
-          aria-label={label}
-          className="@container relative grid grid-cols-9 rounded-lg border-[6px] border-board bg-board shadow-[var(--shadow-pop)] outline-2 -outline-offset-1 outline-board-line"
-        >
-          {order.map((i) => {
-            const sq = SQUARES[i];
-            const piece = frame?.cells[i] ?? null;
-            const isTo = same(frame?.lastMove?.to, sq);
-            const isFrom = same(frame?.lastMove?.from, sq);
-            const upsideDown = piece !== null && piece.side === top;
-            return (
-              <div
-                key={i}
-                className={`grid aspect-[1/1.1] place-items-center border-board-line not-nth-[9n]:border-r not-nth-[n+73]:border-b ${
-                  isTo ? "bg-primary/35" : isFrom ? "bg-primary/12" : ""
-                }`}
-              >
-                {piece && (
-                  <span
-                    className={`koma h-[90%] w-[84%] text-[calc(100cqi/9*0.5)] ${upsideDown ? "rotate-180" : ""} ${piece.promoted ? "text-koma-red" : ""}`}
-                  >
-                    <span className="pt-[10%]">{piece.label}</span>
-                  </span>
-                )}
-              </div>
-            );
-          })}
-          {HOSHI.map(([left, top]) => (
-            <span
-              key={`${left}${top}`}
-              className="pointer-events-none absolute -mt-0.75 -ml-0.75 size-1.5 rounded-full bg-board-line"
-              style={{ left, top }}
-            />
-          ))}
+        <div className="relative">
+          <div
+            ref={gridRef}
+            role={interaction ? "group" : "img"}
+            aria-label={label}
+            onKeyDown={interaction ? onGridKeyDown : undefined}
+            onPointerDownCapture={() => {
+              lastPointer.current = Date.now();
+              keyboardNav.current = false;
+            }}
+            className={`@container relative grid grid-cols-9 rounded-lg border-[6px] border-board bg-board shadow-[var(--shadow-pop)] outline-2 -outline-offset-1 transition-[outline-color] ${TONE_OUTLINE[tone]} ${
+              shaking ? "motion-safe:animate-shake" : ""
+            }`}
+          >
+            {order.map((i, displayIndex) => {
+              const sq = SQUARES[i];
+              const piece = frame?.cells[i] ?? null;
+              const isTo = same(frame?.lastMove?.to, sq);
+              const isFrom = same(frame?.lastMove?.from, sq);
+              const isSelected = selected?.kind === "square" && same(selected.square, sq);
+              const isTarget = targets.has(i);
+              const isChecked = i === checkedKing;
+              const upsideDown = piece !== null && piece.side === top;
+              const look: PieceLook | null = piece && {
+                label: piece.label,
+                promoted: piece.promoted,
+                upsideDown,
+              };
+              const source: BoardSource = { kind: "square", square: sq };
+              const background = isSelected
+                ? "bg-primary/40"
+                : isChecked
+                  ? "bg-blunder/45"
+                  : isTo
+                    ? "bg-primary/30"
+                    : isFrom
+                      ? "bg-primary/12"
+                      : "";
+              const cellClass = `relative grid aspect-[1/1.1] place-items-center border-board-line not-nth-[9n]:border-r not-nth-[n+73]:border-b ${background}`;
+              const pieceNode = piece && (
+                <span
+                  className={`pointer-events-none koma h-[90%] w-[84%] text-[calc(100cqi/9*0.5)] transition-transform duration-150 ${upsideDown ? "rotate-180" : ""} ${piece.promoted ? "text-koma-red" : ""} ${isSelected ? "motion-safe:-translate-y-[6%] motion-safe:scale-105" : ""}`}
+                >
+                  <span className="pt-[10%]">{piece.label}</span>
+                </span>
+              );
+              const marker = isTarget && (
+                <span
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute motion-safe:animate-fade-in ${
+                    piece
+                      ? "inset-[6%] rounded-md border-[3px] border-primary/75"
+                      : "size-[26%] rounded-full bg-primary/55"
+                  }`}
+                />
+              );
+              if (!interaction || !frame) {
+                return (
+                  <div key={i} className={cellClass}>
+                    {pieceNode}
+                  </div>
+                );
+              }
+              const states = [
+                isSelected && "選択中",
+                isTarget && (piece ? "取れます" : "動かせます"),
+                isTo && "直前の手",
+                isChecked && "王手",
+              ].filter(Boolean);
+              const dragProps = look ? interaction.drag(source, look) : {};
+              return (
+                <button
+                  key={i}
+                  type="button"
+                  data-square=""
+                  data-drop={dropValue(source)}
+                  tabIndex={displayIndex === focusIndex ? 0 : -1}
+                  aria-label={`${spokenSquare(sq)} ${piece ? spokenPiece(piece) : "空き"}${states.length ? `（${states.join("・")}）` : ""}`}
+                  aria-pressed={isSelected}
+                  onFocus={() => {
+                    setFocusIndex(displayIndex);
+                    if (Date.now() - lastPointer.current > 500) keyboardNav.current = true;
+                  }}
+                  onClick={() => {
+                    if (interaction.consumeClick()) interaction.onTap(source);
+                  }}
+                  className={`${cellClass} cursor-pointer outline-none focus-visible:z-10 focus-visible:ring-3 focus-visible:ring-primary focus-visible:ring-inset ${
+                    "onPointerDown" in dragProps ? "touch-none" : ""
+                  }`}
+                  {...dragProps}
+                >
+                  {pieceNode}
+                  {marker}
+                </button>
+              );
+            })}
+            {HOSHI.map(([left, top]) => (
+              <span
+                key={`${left}${top}`}
+                className="pointer-events-none absolute -mt-0.75 -ml-0.75 size-1.5 rounded-full bg-board-line"
+                style={{ left, top }}
+              />
+            ))}
+          </div>
+
+          {promotion && promotionStyle && (
+            <PromotionPopover prompt={promotion} style={promotionStyle} />
+          )}
+
+          <div
+            aria-live="polite"
+            className="pointer-events-none absolute inset-x-0 bottom-[8%] flex justify-center px-3"
+          >
+            {toast && (
+              <p className="rounded-full bg-ink/88 px-3.5 py-1.5 text-center text-[0.82rem] font-extrabold text-bg shadow-[var(--shadow-pop)] motion-safe:animate-fade-in">
+                {toast}
+              </p>
+            )}
+          </div>
         </div>
         <div
           className="grid grid-rows-9 items-center py-1.5 text-center text-[0.62rem] font-bold text-ink-soft md:text-[0.72rem]"
@@ -98,7 +314,58 @@ export function ShogiBoard({ frame, players, flipped, label }: Props) {
         </div>
       </div>
 
-      <HandRow side={bottom} frame={frame} player={players[bottom]} />
+      <HandRow side={bottom} frame={frame} player={players[bottom]} interaction={interaction} />
+    </div>
+  );
+}
+
+/** 吹き出しの位置（マスの上に出す。上の 2 段は下に出す。盤の端ではみ出さないようにする） */
+function popoverPosition(square: SquareRef, flipped: boolean) {
+  const col = flipped ? square.file - 1 : 9 - square.file;
+  const row = flipped ? 9 - square.rank : square.rank - 1;
+  const left = Math.max(17, Math.min(83, ((col + 0.5) / 9) * 100));
+  const below = row < 2;
+  return {
+    left: `${left}%`,
+    top: below ? `${((row + 1) / 9) * 100}%` : `${(row / 9) * 100}%`,
+    below,
+  };
+}
+
+function PromotionPopover({
+  prompt,
+  style,
+}: {
+  prompt: PromotionPrompt;
+  style: { left: string; top: string; below: boolean };
+}) {
+  const first = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    first.current?.focus();
+  }, []);
+  const choice =
+    "grid min-h-14 min-w-18 cursor-pointer whitespace-nowrap place-items-center gap-0.5 rounded-xl px-2.5 py-1.5 font-heading font-black transition hover:bg-tint focus-visible:bg-tint";
+  return (
+    <div
+      role="dialog"
+      aria-label={`${spokenSquare(prompt.square)}で成りますか`}
+      className={`absolute z-30 flex -translate-x-1/2 gap-1 rounded-2xl border-[1.5px] border-line-strong bg-surface p-1.5 shadow-[var(--shadow-pop)] motion-safe:animate-pop-in ${
+        style.below ? "mt-1.5" : "-mt-1.5 -translate-y-full"
+      }`}
+      style={{ left: style.left, top: style.top }}
+    >
+      <button ref={first} type="button" className={choice} onClick={() => prompt.onChoose(true)}>
+        <span className="koma h-9 w-8 text-[19px] text-koma-red" aria-hidden="true">
+          <span className="pt-[10%]">{prompt.promoted}</span>
+        </span>
+        <span className="text-[0.8rem]">成る</span>
+      </button>
+      <button type="button" className={choice} onClick={() => prompt.onChoose(false)}>
+        <span className="koma h-9 w-8 text-[19px]" aria-hidden="true">
+          <span className="pt-[10%]">{prompt.plain}</span>
+        </span>
+        <span className="text-[0.8rem]">成らない</span>
+      </button>
     </div>
   );
 }
@@ -108,26 +375,38 @@ function HandRow({
   frame,
   player,
   upsideDown = false,
+  interaction,
 }: {
   side: Side;
   frame: Frame | null;
   player: BoardPlayer;
   /** 盤の上側の対局者。盤上の駒と同じく、持ち駒も逆さに描く */
   upsideDown?: boolean;
+  interaction: BoardInteraction | null;
 }) {
   const hand: HandPiece[] = frame?.hands[side] ?? [];
   const toMove = frame?.toMove === side;
+  const checked = frame?.check === side;
   const spoken = hand.length
     ? hand.map((p) => `${p.label}${p.count > 1 ? p.count : ""}`).join(" ")
     : "なし";
+  const editing = interaction?.editing ?? false;
+  const selected = interaction?.selected;
 
   return (
     <div
-      className={`flex min-h-12 flex-wrap items-center justify-between gap-x-3 gap-y-1.5 rounded-xl border-[1.5px] bg-tint px-2.5 py-1.5 md:mr-5 md:px-3 ${
+      data-drop={dropValue({ kind: "hand", side })}
+      onClick={(e) => {
+        // 駒のないところを押したときだけ（駒のボタンは自分で処理する）
+        if (interaction?.onTapHandArea && !(e.target as HTMLElement).closest("button")) {
+          interaction.onTapHandArea(side);
+        }
+      }}
+      className={`flex min-h-10.5 items-center justify-between gap-x-2 rounded-xl border-[1.5px] bg-tint px-2 md:mr-5 md:min-h-12 md:gap-x-3 md:px-3 md:py-1 ${
         toMove ? "border-primary/45" : "border-transparent"
-      }`}
+      } ${editing && selected ? "border-dashed border-primary/60" : ""}`}
     >
-      <div className="inline-flex min-w-0 items-center gap-1.5 text-[0.9rem] font-extrabold">
+      <div className="inline-flex min-w-0 shrink items-center gap-1.5 text-[0.85rem] font-extrabold md:text-[0.9rem]">
         <span
           className={side === "sente" ? "text-ink" : "text-ink-soft"}
           aria-label={SIDE_LABEL[side]}
@@ -136,38 +415,94 @@ function HandRow({
         </span>
         <span className="truncate">{player.name}</span>
         {player.rank && (
-          <span className="text-[0.8rem] font-bold text-ink-soft">{player.rank}</span>
+          <span className="shrink-0 text-[0.78rem] font-bold text-ink-soft max-[380px]:hidden">
+            {player.rank}
+          </span>
         )}
         {player.isMe && <MeTag />}
-        {toMove && (
-          <span
-            className="size-2 shrink-0 rounded-full bg-primary"
-            title="手番"
-            aria-label="手番"
-          />
+        {checked ? (
+          <span className="shrink-0 rounded-full bg-blunder px-1.5 text-[0.7rem] leading-[1.45rem] font-black text-on-blunder">
+            王手
+          </span>
+        ) : (
+          toMove && (
+            <span className="shrink-0 rounded-full bg-primary-soft px-1.5 text-[0.7rem] leading-[1.45rem] font-black text-primary-ink">
+              手番
+            </span>
+          )
         )}
       </div>
       <div
-        className="ml-auto flex flex-wrap items-center gap-1"
+        className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-0.5 md:gap-1"
         aria-label={`${SIDE_LABEL[side]}の持ち駒: ${spoken}`}
+        role="group"
       >
         {hand.length === 0 ? (
-          <span className="text-[0.78rem] text-ink-soft">持ち駒なし</span>
+          <span className="text-[0.75rem] text-ink-soft">持ち駒なし</span>
         ) : (
           hand.map((p) => (
-            <span key={p.label} className="relative grid h-8.5 w-7.5 place-items-center">
-              <span className={`koma h-8 w-7 text-[17px] ${upsideDown ? "rotate-180" : ""}`}>
-                <span className="pt-[10%]">{p.label}</span>
-              </span>
-              {p.count > 1 && (
-                <span className="absolute -right-1 -bottom-0.5 h-4.25 min-w-4.25 rounded-full bg-ink px-1 text-center text-[0.68rem] leading-4.25 font-black text-bg">
-                  {p.count}
-                </span>
-              )}
-            </span>
+            <HandPieceButton
+              key={p.type}
+              side={side}
+              piece={p}
+              upsideDown={upsideDown}
+              interaction={interaction}
+            />
           ))
         )}
       </div>
     </div>
+  );
+}
+
+function HandPieceButton({
+  side,
+  piece,
+  upsideDown,
+  interaction,
+}: {
+  side: Side;
+  piece: HandPiece;
+  upsideDown: boolean;
+  interaction: BoardInteraction | null;
+}): ReactNode {
+  const body = (
+    <>
+      <span
+        className={`pointer-events-none koma h-7.5 w-6.5 text-[16px] md:h-8 md:w-7 md:text-[17px] ${upsideDown ? "rotate-180" : ""}`}
+      >
+        <span className="pt-[10%]">{piece.label}</span>
+      </span>
+      {piece.count > 1 && (
+        <span className="pointer-events-none absolute -right-0.5 -bottom-0.5 h-4.25 min-w-4.25 rounded-full bg-ink px-1 text-center text-[0.68rem] leading-4.25 font-black text-bg">
+          {piece.count}
+        </span>
+      )}
+    </>
+  );
+  if (!interaction) {
+    return <span className="relative grid h-9 w-8 place-items-center">{body}</span>;
+  }
+  const source: BoardSource = { kind: "hand", side, piece: piece.type };
+  const isSelected =
+    interaction.selected?.kind === "hand" &&
+    interaction.selected.side === side &&
+    interaction.selected.piece === piece.type;
+  const dragProps = interaction.drag(source, { label: piece.label, promoted: false, upsideDown });
+  return (
+    <button
+      type="button"
+      aria-label={`${SIDE_LABEL[side]}の持ち駒の${standardPieceName(piece.type)}（${piece.count}枚）${isSelected ? "・選択中" : ""}`}
+      aria-pressed={isSelected}
+      onClick={() => {
+        if (interaction.consumeClick()) interaction.onTap(source);
+      }}
+      className={`relative grid h-10 w-8.5 cursor-pointer place-items-center rounded-lg transition md:h-11 md:w-9 ${
+        isSelected ? "bg-primary/30 ring-2 ring-primary" : "hover:bg-board/40"
+      } ${"onPointerDown" in dragProps ? "touch-none" : ""}`}
+      {...dragProps}
+    >
+      {body}
+    </button>
   );
 }

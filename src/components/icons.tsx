@@ -174,3 +174,23 @@ export function ListIcon({ size }: { size?: number }) {
     </Icon>
   );
 }
+
+/** 盤面の編集（鉛筆） */
+export function EditIcon({ size }: { size?: number }) {
+  return (
+    <Icon size={size}>
+      <path d="M12 20h9" />
+      <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+    </Icon>
+  );
+}
+
+/** 元に戻す */
+export function UndoIcon({ size }: { size?: number }) {
+  return (
+    <Icon size={size}>
+      <path d="M9 14 4 9l5-5" />
+      <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+    </Icon>
+  );
+}

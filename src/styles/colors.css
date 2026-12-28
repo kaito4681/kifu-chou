@@ -33,6 +33,15 @@
   --color-on-dubious: #1c1511;
   --color-dubious-edge: light-dark(#a16207, #fbbf24);
 
+  /*
+   * 盤で自分で指した分岐（青）と、エンジンの読み筋を盤で見ているとき（紫）の目印。
+   * 文字に使っても、白い地・淡い地の上で 4.5:1 以上になる濃さにする
+   */
+  --color-variation: light-dark(#235d9c, #8dbdf2);
+  --color-variation-soft: light-dark(#e2edf9, #1f2c3b);
+  --color-pv: light-dark(#6c42a3, #c9a8f0);
+  --color-pv-soft: light-dark(#f0e8fa, #30253f);
+
   /* 将棋盤と駒（木の色。ダークでも明るさを落としすぎず、駒の文字が読めるようにする） */
   --color-board: light-dark(#efc77f, #c99a52);
   --color-board-line: light-dark(#a77735, #6e4a1c);
