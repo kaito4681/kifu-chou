@@ -10,6 +10,12 @@ on:
 permissions:
   contents: read
 
+# For the whole run (engine and preview), so a newer push from any PR cancels an older run
+# even while its engine is still building: the latest push wins the shared preview Worker.
+concurrency:
+  group: deploy-preview
+  cancel-in-progress: true
+
 jobs:
   # Builds the engine with no environment and no secrets. The build runs code from the
   # YaneuraOu submodule and the emsdk image (and the smoke test runs the built engine
@@ -20,10 +26,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    # A newer push to the same PR makes this build useless, so cancel it.
-    concurrency:
-      group: engine-preview-${{ github.ref }}
-      cancel-in-progress: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -38,7 +40,8 @@ jobs:
           name: engine
           path: public/engine
           if-no-files-found: error
-          retention-days: 1
+          # Long enough to re-run the preview job alone after a failure.
+          retention-days: 7
 
   preview:
     # Secrets are unavailable to forks and Dependabot, so only same-repo PRs deploy.
@@ -48,9 +51,6 @@ jobs:
     environment:
       name: preview
       url: ${{ steps.deploy.outputs.url }}
-    concurrency:
-      group: deploy-preview
-      cancel-in-progress: true
     steps:
       # No submodules: the engine comes from the engine job as an artifact. This job never
       # runs the engine JavaScript or anything from vendor/YaneuraOu or the emsdk image.
