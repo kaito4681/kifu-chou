@@ -153,13 +153,21 @@ nix develop -c bun run dev
 
 ### やねうら王と Emscripten（Dependabot）
 
-`.github/dependabot.yml` で月に 1 回確かめる。
+`.github/dependabot.yml` で週に 1 回確かめる。どの更新も、出てから 7 日以上たった版だけを PR にする（`cooldown`）。
 
 - `gitsubmodule`: `vendor/YaneuraOu` を上流の既定のブランチの新しいコミットに上げる PR
 - `docker`: `tools/engine-wasm/Dockerfile` の `emscripten/emsdk` を新しい版に上げる PR
 
 どちらも `engine.yml` がエンジンを作り直してスモークテストを動かす。パッチが当たらない・ビルドできない・評価関数を読めないときは落ちるので、パッチを直すか PR を閉じる。
-マージすると engineId が変わるので、保存してあった結果は使われず、次の「解析する」で読み直す。
+
+マージは `.github/workflows/dependabot-merge.yml` が 6 時間ごとに行う（main の必須チェック `format`・`lint`・`typecheck`・`test`・`app-build`・`engine` がすべて通った PR だけ）。
+
+- `bun`（package.json）・`docker`（emsdk）・`github-actions`: メジャーの更新も含めて、チェックが通ればマージする
+- `gitsubmodule`（やねうら王）: 7 日以上前の上流のコミットだけが PR になる。やねうら王のコードは利用者のブラウザでアプリと同じオリジンで動くので、新しすぎる変更は入れない。PR はチェックが通ればすぐマージする
+- マージには Secrets の `DEPENDABOT_MERGE_TOKEN` を使う。このリポジトリだけの fine-grained token で、Contents・Pull requests・Workflows を読み書きできるもの。`github-actions` の更新は `.github/workflows/*.yml` を書き換えるので、Workflows の権限が要る。このトークンでマージすると main への push で `deploy.yml` も動く
+- トークンがないとき・使えないとき（取り消した・期限が切れた）は、最初に確かめて GITHUB_TOKEN でマージする。そのときは `github-actions` の更新を飛ばし（ワークフローを書き換えられない）、マージしたあとに `deploy.yml` を手動実行の形（workflow_dispatch）で動かす（GITHUB_TOKEN の push では workflow が動かない）
+
+やねうら王・emsdk の更新をマージすると engineId が変わるので、保存してあった結果は使われず、次の「解析する」で読み直す。
 
 上流の Makefile は emsdk 3.1.43 を前提にしている（上流の README の版）。こちらは 7.0.5 でビルドし、パッチで次の 1 点を足して動かしている。新しい emsdk の PR が落ちたら、ChangeLog を見てパッチを直すか、急がずに閉じる。
 
