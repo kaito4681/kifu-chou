@@ -115,7 +115,7 @@ export default function ShortcutPage({ hasShortcutToken }: Props) {
           </ol>
           <ul className="grid list-disc gap-1 pl-5 text-ink-soft">
             <li>
-              <Ui>バナーを表示</Ui>をオンにすると、たたけたかどうかが画面の上に出ます。
+              <Ui>バナーを表示</Ui>をオンにすると、背面タップが効いたかどうかが画面の上に出ます。
             </li>
             <li>
               厚いケースを付けていると背面タップが反応しにくいです。カメラの少し下を、しっかりタップしてください。
