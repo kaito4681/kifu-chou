@@ -129,7 +129,7 @@
  * 縮んだり伸びたりせず、画面の高さ（100svh）がバーのすぐ上までで変わらない
  */
 @media (width < 45rem) and (height >= 30rem) {
-  body:has([data-one-screen]) :is(header, footer) {
+  body:has([data-one-screen]) [data-site-chrome] {
     display: none;
   }
 }

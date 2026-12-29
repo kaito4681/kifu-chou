@@ -84,6 +84,7 @@ export function Header({ user, onLogin }: HeaderProps) {
     <>
       <header
         ref={headerRef}
+        data-site-chrome
         className="relative z-20 border-b border-line bg-bg pt-[env(safe-area-inset-top,0px)] md:sticky md:top-0 md:bg-bg/88 md:backdrop-blur-[10px]"
       >
         <div className="container-page flex h-15 items-center gap-4">
