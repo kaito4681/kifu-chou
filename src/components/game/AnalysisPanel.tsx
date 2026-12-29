@@ -111,7 +111,11 @@ export function AnalysisPanel({
   // 盤で見るときは、ここに並べる 12 手で切らず、エンジンが返した読み筋を（指せる手まで）全部たどれるようにする
   const fullPv = playablePv(position, shown?.pv);
   const thinking =
-    engine.status === "ready" && key !== null && current?.key === key && !current.final;
+    engine.status === "ready" &&
+    !view.paused &&
+    key !== null &&
+    current?.key === key &&
+    !current.final;
   const unavailable = position && !position.target ? position.unavailable : null;
 
   return (
@@ -445,7 +449,11 @@ export function CompactAnalysis({
   const pvTexts = position && shown ? pvTextsOnLine(position.line, position.origin, pvMoves) : [];
   const fullPv = playablePv(position, shown?.pv);
   const thinking =
-    engine.status === "ready" && key !== null && current?.key === key && !current.final;
+    engine.status === "ready" &&
+    !view.paused &&
+    key !== null &&
+    current?.key === key &&
+    !current.final;
   const unavailable = position && !position.target ? position.unavailable : null;
   const started = evals !== null || engine.status === "ready";
 
@@ -626,7 +634,7 @@ function AnalyzeToggle({
   disabled: boolean;
   className: string;
 }) {
-  const { engine, evals, passRunning, verifying } = view;
+  const { engine, evals, passRunning, verifying, paused } = view;
   const on = engine.status === "loading" || engine.status === "ready";
   const done = evals ? evals.filter((e) => e !== null).length : 0;
   // 読み込み中は、ボタンそのものを左から塗って進み具合を見せる（読み終えたら起動を待つあいだ点滅させる）
@@ -641,14 +649,22 @@ function AnalyzeToggle({
         : `準備中 ${Math.round(loadedRatio * 100)}%`
       : !on
         ? "解析する"
-        : passRunning && !verifying
-          ? `解析中 ${done}/${total + 1}`
-          : "解析中";
+        : paused
+          ? "停止中"
+          : passRunning && !verifying
+            ? `解析中 ${done}/${total + 1}`
+            : "解析中";
   return (
     <button
       type="button"
       aria-pressed={on}
-      title={on ? "押すと解析を止めます" : "このブラウザの中で解析します"}
+      title={
+        paused
+          ? "ページが見えないあいだは止めています。戻ると続きから読みます（押すと解析をやめます）"
+          : on
+            ? "押すと解析を止めます"
+            : "このブラウザの中で解析します"
+      }
       className={`${className} gap-1.5 aria-pressed:border-pv aria-pressed:bg-pv-soft aria-pressed:text-pv aria-pressed:hover:bg-pv-soft ${booting ? "motion-safe:animate-pulse" : ""}`}
       style={
         engine.status === "loading"
@@ -663,7 +679,7 @@ function AnalyzeToggle({
       {on && (
         <span
           aria-hidden="true"
-          className="size-2 shrink-0 rounded-full bg-pv motion-safe:animate-pulse"
+          className={`size-2 shrink-0 rounded-full ${paused ? "bg-ink-soft" : "bg-pv motion-safe:animate-pulse"}`}
         />
       )}
       <span className="tabular-nums">{label}</span>

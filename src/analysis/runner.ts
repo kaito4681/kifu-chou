@@ -158,6 +158,8 @@ export class AnalysisRunner {
   private running: Job | null = null;
   private wake: (() => void) | null = null;
   private disposed = false;
+  /** 一時停止中か（ページが見えないあいだ）。読んでいる区切りが終わったら、次の読みを始めない */
+  private paused = false;
   /** stop を送った読み。途中で切り上げた浅い結果なので、長く読んだ結果（deep）として残さない */
   private stopped: Job | null = null;
 
@@ -211,6 +213,28 @@ export class AnalysisRunner {
   }
 
   /** 全体の解析を止める（読んでいる局面は最後まで読む） */
+  /**
+   * 一時停止する（ページが見えなくなったとき）。読んでいる区切りが終わったら止まり、resume まで次を読まない。
+   * 今の局面を区切って読んでいる途中なら、その途中の結果は覚えない（再開したら読み直す）
+   */
+  pause(): void {
+    if (this.disposed || this.paused) return;
+    this.paused = true;
+    const running = this.running;
+    // stop が効くエンジン（スレッド版）なら、今の読みをすぐ切り上げる
+    if ((running?.kind === "current" || running?.kind === "position") && this.engine.stopsEarly) {
+      this.stopped = running;
+      this.engine.stop();
+    }
+  }
+
+  /** 一時停止をやめて、続きから読む */
+  resume(): void {
+    if (this.disposed || !this.paused) return;
+    this.paused = false;
+    this.kick();
+  }
+
   stopPass(): void {
     if (!this.passRunning) return;
     this.passRunning = false;
@@ -296,6 +320,7 @@ export class AnalysisRunner {
   }
 
   private nextJob(): Job | null {
+    if (this.paused) return null;
     const target = this.target;
     if (target && !this.lookup(target)) {
       return target.kind === "ply"
@@ -435,6 +460,15 @@ export class AnalysisRunner {
       }
       if (deeper(value)) best = value;
       elapsed += ms;
+      // 一時停止したら、読みの深さまで読めていない途中の結果は覚えずにやめる（再開したら読み直す）
+      if (this.paused && elapsed < this.currentMs) {
+        // 止めているあいだも、そこまでで一番深く読めた結果は出しておく
+        if (this.isTarget(key)) {
+          this.current = { key, ply, eval: best ?? value, final: false };
+          this.emit();
+        }
+        return null;
+      }
       // 指す手がない局面（詰み・宣言勝ちなど）は、読み直しても変わらないので、ここで読み終える
       // （「読み続ける」のときに、すぐ返ってくる探索を休みなく繰り返さないように）
       if (value.pv.length === 0)

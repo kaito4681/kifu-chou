@@ -53,6 +53,8 @@ export type AnalysisView = {
   sides: Side[];
   /** moves[n] は n 手目の指し手（USI。moves[0] は null） */
   moves: (string | null)[];
+  /** ページが見えないあいだ、解析を一時停止しているか（見えるようになったら続きから読む） */
+  paused: boolean;
   start: () => void;
   stopPass: () => void;
   /** 解析をすべて止めて、エンジンを捨てる（それまでの結果は残す。次に start で読み込み直す） */
@@ -143,6 +145,20 @@ export function useAnalysis({
   // 対局を離れたら、エンジンを止める
   useEffect(() => shutdown, []);
 
+  // ページが見えないあいだ（タブの切り替え・最小化・ほかのアプリ・画面オフ）は、解析を一時停止する。
+  // 見えるようになったら続きから読む。フォーカスが外れただけ（画面には見えている）では止めない
+  const [hidden, setHidden] = useState(false);
+  useEffect(() => {
+    const update = () => {
+      setHidden(document.hidden);
+      if (document.hidden) runnerRef.current?.pause();
+      else runnerRef.current?.resume();
+    };
+    update();
+    document.addEventListener("visibilitychange", update);
+    return () => document.removeEventListener("visibilitychange", update);
+  }, []);
+
   // 局面が変わったら、少し待ってから今の局面を読む（対象は key で見分ける）
   useEffect(() => {
     const runner = runnerRef.current;
@@ -212,6 +228,8 @@ export function useAnalysis({
         });
         usi.onFailure((e) => fail(e));
         runnerRef.current = runner;
+        // 読み込んでいるあいだにページが見えなくなっていたら、止めた状態で始める
+        if (document.hidden) runner.pause();
         setSnapshot(runner.snapshot());
         // 画面には、スレッド版で動いているときのスレッドの数も出す（保存する名前には入れない）
         setEngine({ status: "ready", label: engineLabel(manifest, usi.threads) });
@@ -267,6 +285,7 @@ export function useAnalysis({
     evals: source?.evals ?? null,
     deep: source?.deep ?? null,
     passRunning: snapshot?.passRunning ?? false,
+    paused: hidden && engine.status === "ready",
     verifying: snapshot?.verifying ?? null,
     current: snapshot?.current ?? null,
     sides: game?.sides ?? [],

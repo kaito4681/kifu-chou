@@ -284,6 +284,44 @@ describe("AnalysisRunner", () => {
     ]);
   });
 
+  it("does not start the next search while paused and continues on resume", async () => {
+    const { engine, runner, last } = setup();
+    runner.startPass();
+    await flush();
+    runner.pause();
+    await engine.finish(10);
+    expect(engine.calls).toHaveLength(0);
+    expect(last()?.evals[0]?.score).toEqual({ cp: 10, mate: null });
+    runner.resume();
+    await flush();
+    expect(engine.calls.map((c) => c.position)).toEqual([game.positions[1]]);
+  });
+
+  it("drops a partly read current position when paused and reads it again on resume", async () => {
+    const { engine, runner, last } = setup({ currentMovetimeMs: 3000 });
+    engine.stopsEarly = false;
+    runner.setCurrent(1);
+    await flush();
+    runner.pause();
+    await engine.finish(100);
+    expect(engine.calls).toHaveLength(0);
+    expect(last()?.deep[1]).toBeNull();
+    expect(last()?.current?.eval?.score).toEqual({ cp: -100, mate: null });
+    runner.resume();
+    await flush();
+    expect(engine.calls.map((c) => [c.position, c.movetimeMs])).toEqual([
+      [game.positions[1], 1000],
+    ]);
+  });
+
+  it("stops the running current search at once on pause when the engine can stop early", async () => {
+    const { engine, runner } = setup({ currentMovetimeMs: 3000 });
+    runner.setCurrent(1);
+    await flush();
+    runner.pause();
+    expect(engine.stops).toBe(1);
+  });
+
   it("asks the engine to stop when the position changes and only keeps the latest request", async () => {
     const { engine, runner, last } = setup();
     runner.setCurrent(0);
