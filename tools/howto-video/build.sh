@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # iPhone の画面収録から、トップページと README に載せる使い方の動画を作る。
 #
-#   nix shell nixpkgs#ffmpeg -c tools/howto-video/build.sh <画面収録.mp4>
+#   nix shell nixpkgs#ffmpeg nixpkgs#fontconfig -c tools/howto-video/build.sh <画面収録.mp4>
 #
 # - public/howto/howto.mp4: トップページの動画（幅 600px、音なし）
 # - public/howto/howto-poster.webp: 動画を読み込むまでに出す画像
@@ -19,29 +19,31 @@ trap 'rm -rf "$WORK"' EXIT
 # 見出しのフォント。BIZ UDPGothic Bold がなければ FONT で渡す
 FONT=${FONT:-$(fc-match -f '%{file}' 'BIZ UDPGothic:bold')}
 WIDTH=600
-BAND=145 # 下の帯（見出しと説明）の高さ。将棋ウォーズの再生ボタンと Safari のアドレスバーの上に重ねる
+BAND=145 # 下の帯の高さ。将棋ウォーズの再生ボタンと Safari のアドレスバーが隠れる高さにする
+SIZE=42  # 見出しの文字の大きさ。トップページでは動画を小さく出すので、1 行だけを大きく書く
 
-# 場面: 名前 開始 終了 速さ 見出し 説明 [追加のフィルター]
+# 場面: 名前 開始 終了 速さ 見出し [追加のフィルター]
+# 場面ごとの説明の文は動画に入れず、トップページ（src/components/landing/demoScenes.ts）で動画に合わせて出す。
+# 切り出しの秒や速さを変えたら、demoScenes.ts の場面の終わりの秒も合わせる
 scene() {
-  local name=$1 start=$2 end=$3 speed=$4 title=$5 sub=$6 extra=${7:-}
+  local name=$1 start=$2 end=$3 speed=$4 title=$5 extra=${6:-}
   printf '%s' "$title" >"$WORK/$name.title"
-  printf '%s' "$sub" >"$WORK/$name.sub"
   ffmpeg -v error -y -i "$SRC" -an -filter_complex "
     [0:v]trim=$start:$end,setpts=(PTS-STARTPTS)/$speed,fps=60,${extra}scale=$WIDTH:-2,
-    drawbox=x=0:y=ih-$BAND:w=iw:h=$BAND:color=0x231d19@0.88:t=fill,
-    drawtext=fontfile=$FONT:textfile=$WORK/$name.title:fontcolor=0xff7a45:fontsize=40:x=(w-tw)/2:y=h-$BAND+26,
-    drawtext=fontfile=$FONT:textfile=$WORK/$name.sub:fontcolor=white:fontsize=24:x=(w-tw)/2:y=h-$BAND+86[out]" \
+    drawbox=x=0:y=ih-$BAND:w=iw:h=$BAND:color=0x231d19@0.9:t=fill,
+    drawbox=x=0:y=ih-$BAND:w=iw:h=4:color=0xff7a45:t=fill,
+    drawtext=fontfile=$FONT:textfile=$WORK/$name.title:fontcolor=white:fontsize=$SIZE:x=(w-tw)/2:y=h-($BAND+$SIZE)/2[out]" \
     -map "[out]" -c:v libx264 -crf 18 -preset medium -pix_fmt yuv420p "$WORK/$name.mp4"
 }
 
 # コピーのボタンを押すまで、ボタンを枠で囲む
-scene a 0.8 4.0 1 "① 棋譜をコピー" "将棋ウォーズの棋譜解析で、コピーのボタンを押す" \
+scene a 0.8 4.0 1 "① 棋譜をコピー" \
   "drawbox=x=690:y=305:w=120:h=115:color=0xff7a45:t=10:enable='lt(t,1.6)',"
-scene b 5.3 6.62 1 "② 背面タップ（トリプルタップ）" "ショートカット「棋譜帳に送る」が動く"
-scene c 6.62 7.6 0.6 "③ 保存できた" "「ページを開く」で棋譜帳を開く"
-scene d 8.5 10.5 1 "④ 棋譜帳で見る" "保存した対局がすぐに開く"
-scene e 12 17 1 "⑤ ブラウザの中で解析" "「解析する」で評価値のグラフと悪手・疑問手が出る"
-scene f 40.5 48.5 1.5 "⑥ 読み筋を盤で見る" "最善手の読み筋を 1 手ずつ動かせる"
+scene b 5.3 6.62 1 "② 背面タップ（トリプルタップ）"
+scene c 6.62 7.6 0.6 "③ もう保存できた"
+scene d 8.5 10.5 1 "④ 棋譜帳ですぐ開く"
+scene e 12 17 1 "⑤ ブラウザの中で解析"
+scene f 40.5 48.5 1.5 "⑥ 読み筋を盤で動かす"
 
 printf "file '%s'\n" "$WORK"/{a,b,c,d,e,f}.mp4 >"$WORK/list.txt"
 mkdir -p "$ROOT/public/howto" "$ROOT/docs/images"
