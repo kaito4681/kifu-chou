@@ -261,10 +261,8 @@ export function ShogiBoard({
                   : isChecked
                     ? "bg-blunder/45"
                     : isTo
-                      ? "bg-last-move/25"
-                      : isFrom
-                        ? "bg-last-move/10"
-                        : "";
+                      ? "bg-last-move/15"
+                      : "";
                 const moving = isTo && motion !== null;
                 // 直前の手の印: 動かした先は朱色の枠、元のマスは点線の枠（色だけに頼らない）
                 const lastMark = (isTo || isFrom) && !isSelected && (
@@ -272,8 +270,8 @@ export function ShogiBoard({
                     aria-hidden="true"
                     className={`pointer-events-none absolute ${
                       isTo
-                        ? "inset-0 border-[3px] border-last-move"
-                        : "inset-[12%] rounded-sm border-2 border-dashed border-last-move"
+                        ? "inset-0 border-2 border-last-move"
+                        : "inset-[14%] rounded-sm border-[1.5px] border-dashed border-last-move/80"
                     }`}
                   />
                 );
