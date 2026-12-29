@@ -159,6 +159,54 @@ describe("AnalysisRunner", () => {
     expect(last()?.current).toMatchObject({ ply: 1, final: true });
   });
 
+  it("searches the current position again for longer when the depth is raised", async () => {
+    const { engine, runner, last } = setup({ currentMovetimeMs: 1000 });
+    runner.setCurrent(1);
+    await flush();
+    expect((await engine.finish(100)).movetimeMs).toBe(1000);
+    runner.setCurrentMovetime(5000);
+    await flush();
+    expect(engine.calls.map((c) => c.movetimeMs)).toEqual([5000]);
+    expect(last()?.current).toMatchObject({ ply: 1, final: false });
+    await engine.finish(300);
+    expect(last()?.current).toMatchObject({ ply: 1, final: true });
+    expect(last()?.deep[1]?.score).toEqual({ cp: -300, mate: null });
+    // 浅くしても、深く読んだ結果を使い、読み直さない
+    runner.setCurrentMovetime(1000);
+    await flush();
+    expect(engine.calls).toHaveLength(0);
+  });
+
+  it("stops a running current search when the depth changes and does not keep it", async () => {
+    const { engine, runner, last } = setup({ currentMovetimeMs: 1000 });
+    runner.setCurrent(2);
+    await flush();
+    runner.setCurrentMovetime(15000);
+    expect(engine.stops).toBe(1);
+    await engine.finish(50);
+    await flush();
+    expect(last()?.deep[2]).toBeNull();
+    expect(engine.calls.map((c) => c.movetimeMs)).toEqual([15000]);
+  });
+
+  it("searches variation positions again for longer when the depth is raised", async () => {
+    const { engine, runner } = setup({ currentMovetimeMs: 1000 });
+    const target = {
+      kind: "position" as const,
+      key: "k1",
+      position: "position startpos moves 2g2f",
+      side: "gote" as const,
+    };
+    runner.setCurrent(target);
+    await flush();
+    await engine.finish(10);
+    runner.setCurrentMovetime(5000);
+    await flush();
+    expect(engine.calls.map((c) => [c.position, c.movetimeMs])).toEqual([
+      ["position startpos moves 2g2f", 5000],
+    ]);
+  });
+
   it("asks the engine to stop when the position changes and only keeps the latest request", async () => {
     const { engine, runner, last } = setup();
     runner.setCurrent(0);

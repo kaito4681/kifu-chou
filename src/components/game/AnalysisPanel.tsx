@@ -74,6 +74,7 @@ export function AnalysisPanel({
   onClosePv,
   closeLabel,
   onPlayBest,
+  depth,
   className = "",
 }: {
   view: AnalysisView;
@@ -94,6 +95,8 @@ export function AnalysisPanel({
   onClosePv: () => void;
   /** 最善手を押したとき、その手を盤で指す（分岐にする）。続けて押すと、読んだ最善手で進め続けられる */
   onPlayBest?: (usi: string) => void;
+  /** 読みの深さ（今の局面を読む時間）と、それを変えるとき。なければ選ぶ欄を出さない */
+  depth?: { value: number; onChange: (ms: number) => void };
   /** 読み筋を閉じるボタンの言葉（本譜に戻る・分岐に戻る） */
   closeLabel: string;
   className?: string;
@@ -302,6 +305,12 @@ export function AnalysisPanel({
           )}
         </>
       )}
+      {depth && (
+        <div className={`grid gap-1 ${wide}`}>
+          <span className="text-[0.8rem] text-ink-soft">読みの深さ</span>
+          <DepthPicker value={depth.value} onChange={depth.onChange} />
+        </div>
+      )}
     </section>
   );
 }
@@ -421,16 +430,13 @@ export function CompactAnalysis({
   closeLabel,
   onPlayBest,
   hint = null,
-  nextReady = false,
   onAdoptPv,
   className = "",
-}: Omit<Parameters<typeof AnalysisPanel>[0], "graphPly" | "branchPly" | "onSelect"> & {
+}: Omit<Parameters<typeof AnalysisPanel>[0], "graphPly" | "branchPly" | "onSelect" | "depth"> & {
   /** 読み筋の最後で ▶ を押したとき、その読み筋を分岐にする（そこから先を最善手で続けて読む） */
   onAdoptPv?: () => void;
   /** 分岐・本譜の最後で、▶ の働きを伝える一言 */
   hint?: string | null;
-  /** ▶ で最善手を指せるか（読み筋の見出しを「▶ で続き」にする） */
-  nextReady?: boolean;
 }) {
   const { engine, evals, current } = view;
   const { key, ply, shown, mark } = currentEval(view, graph, position);
@@ -543,9 +549,7 @@ export function CompactAnalysis({
             className="flex h-8 shrink-0 flex-wrap content-start items-center gap-x-1 overflow-hidden text-[0.78rem] leading-8"
             aria-label={thinking ? "読み筋（読んでいます）" : "読み筋"}
           >
-            <li className={`shrink-0 ${nextReady ? "font-black text-pv" : "text-ink-soft"}`}>
-              {nextReady ? "▶ で続き" : `読み筋${thinking ? "…" : ""}`}
-            </li>
+            <li className="shrink-0 text-ink-soft">読み筋{thinking ? "…" : ""}</li>
             {pvTexts.length === 0 ? (
               <li className="min-w-0 truncate text-ink-soft">{hint ?? "—"}</li>
             ) : (
@@ -659,5 +663,47 @@ function AnalyzeToggle({
       )}
       <span className="tabular-nums">{label}</span>
     </button>
+  );
+}
+
+/** 読みの深さ（今の局面を読む時間） */
+export const DEPTHS = [
+  { ms: 1000, label: "ふつう", note: "1秒" },
+  { ms: 5000, label: "深く", note: "5秒" },
+  { ms: 15000, label: "とても深く", note: "15秒" },
+] as const;
+
+/** 読みの深さを選ぶ。深いほど読み筋は正確になるが、1 局面ごとに時間がかかり電池も使う */
+export function DepthPicker({
+  value,
+  onChange,
+  className = "",
+}: {
+  value: number;
+  onChange: (ms: number) => void;
+  className?: string;
+}) {
+  return (
+    <div className={`grid gap-1 ${className}`}>
+      <div className="flex gap-1" role="radiogroup" aria-label="読みの深さ（今の局面を読む時間）">
+        {DEPTHS.map((d) => (
+          <button
+            key={d.ms}
+            type="button"
+            role="radio"
+            aria-checked={value === d.ms}
+            onClick={() => onChange(d.ms)}
+            className="grid min-h-10 flex-1 cursor-pointer place-items-center rounded-lg border-[1.5px] border-line-strong bg-surface px-1 py-0.5 font-heading text-[0.82rem] leading-tight font-black text-ink transition hover:border-pv aria-checked:border-pv aria-checked:bg-pv-soft aria-checked:text-pv"
+          >
+            {d.label}
+            <span className="text-[0.68rem] font-bold opacity-75">{d.note}</span>
+          </button>
+        ))}
+      </div>
+      <p className="text-[0.75rem] text-ink-soft">
+        今の局面を読む時間です。深いほど最善手と読み筋が正確になりますが、1
+        局面ごとに時間がかかり、電池も使います。全体の解析（グラフ）は変わりません。
+      </p>
+    </div>
   );
 }

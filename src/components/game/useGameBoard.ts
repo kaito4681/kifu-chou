@@ -7,6 +7,7 @@ import { PieceType, Position, promotedPieceType, Square, standardPieceName } fro
 import type { CurrentTarget } from "../../analysis/runner";
 import {
   adoptPv,
+  branchPv,
   analysisSpot,
   closePv,
   discardVariation,
@@ -596,6 +597,9 @@ export function useGameBoard({
       openPv: (moves: readonly string[], index?: number) => setView(openPv(view, moves, index)),
       goToPvIndex: (index: number) => setView(goToPvIndex(view, index)),
       closePv: () => setView(closePv(view)),
+      /** 読み筋をそのまま分岐にして、index 手目まで進んだ局面を見せる（スマホで読み筋を押したとき） */
+      branchPv: (moves: readonly string[], index?: number) =>
+        main && setView(branchPv(view, main, moves, index ?? 1)),
       /** 見ている読み筋の局面を、そのまま分岐にする */
       adoptPv: () => main && setView(adoptPv(view, main)),
       /** 今の局面で、USI の手を盤で指す（分岐の最後で、解析の最善手を続けて指すのに使う） */

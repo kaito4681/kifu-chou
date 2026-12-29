@@ -18,6 +18,7 @@ import {
 import type { LoadProgress, UsiEngine } from "./engine";
 import {
   AnalysisRunner,
+  CURRENT_MOVETIME_MS,
   PASS_MOVETIME_MS,
   targetKey,
   type CurrentEval,
@@ -62,6 +63,7 @@ export function useAnalysis({
   record,
   replay,
   target,
+  currentMovetimeMs = CURRENT_MOVETIME_MS,
 }: {
   gameId: string;
   movesHash: string;
@@ -69,6 +71,8 @@ export function useAnalysis({
   replay: Replay | null;
   /** 今の局面の解析で読む局面（本譜の手数か、分岐・編集した局面）。null なら読まない */
   target: CurrentTarget | null;
+  /** 今の局面を読む時間（読みの深さ） */
+  currentMovetimeMs?: number;
 }): AnalysisView {
   const [engine, setEngine] = useState<EngineState>({ status: "idle" });
   const [snapshot, setSnapshot] = useState<RunnerSnapshot | null>(null);
@@ -80,6 +84,13 @@ export function useAnalysis({
     targetRef.current = target;
   }, [target]);
   const currentKey = target ? targetKey(target) : null;
+
+  // 読みの深さを変えたら、動いているエンジンにも伝える（今の局面をその深さで読み直す）
+  const movetimeRef = useRef(currentMovetimeMs);
+  useEffect(() => {
+    movetimeRef.current = currentMovetimeMs;
+    runnerRef.current?.setCurrentMovetime(currentMovetimeMs);
+  }, [currentMovetimeMs]);
 
   const game = useMemo(() => {
     if (!record || !replay) return null;
@@ -172,6 +183,7 @@ export function useAnalysis({
         if (abort.signal.aborted) return;
         const usable = isUsable(saved, { movesHash, positions: game.positions.length });
         const runner = new AnalysisRunner(usi, game, {
+          currentMovetimeMs: movetimeRef.current,
           initial: usable ? saved.evals : undefined,
           initialDeep: usable ? saved.deep : undefined,
           onChange: setSnapshot,

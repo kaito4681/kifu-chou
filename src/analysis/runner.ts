@@ -136,6 +136,11 @@ export class AnalysisRunner {
   private target: CurrentTarget | null = null;
   /** 分岐・編集した局面を長く読んだ結果（key ごと。保存しない） */
   private readonly positions = new Map<string, PositionEval>();
+  /** 今の局面を読む時間（読みの深さ）。setCurrentMovetime で変える */
+  private currentMs: number;
+  /** 長く読んだ結果を、何ミリ秒読んだものか（今の読みの深さより短ければ、その局面に来たら読み直す） */
+  private readonly deepMs: number[];
+  private readonly positionMs = new Map<string, number>();
   private current: CurrentEval | null = null;
   private running: Job | null = null;
   private wake: (() => void) | null = null;
@@ -150,6 +155,9 @@ export class AnalysisRunner {
     const n = game.positions.length;
     this.evals = Array.from({ length: n }, (_, i) => opts.initial?.[i] ?? null);
     this.deep = Array.from({ length: n }, (_, i) => opts.initialDeep?.[i] ?? null);
+    this.currentMs = opts.currentMovetimeMs ?? CURRENT_MOVETIME_MS;
+    // 保存してあった結果は、ふつうの深さ（CURRENT_MOVETIME_MS）で読んだものとして扱う
+    this.deepMs = this.deep.map(() => CURRENT_MOVETIME_MS);
     void this.loop();
   }
 
@@ -231,10 +239,31 @@ export class AnalysisRunner {
     this.kick();
   }
 
-  /** 長く読み終えた結果（なければ null） */
+  /**
+   * 今の局面を読む時間（読みの深さ）を変える。今の局面をまだその深さで読んでいなければ、すぐ読み直す
+   */
+  setCurrentMovetime(ms: number): void {
+    if (this.disposed || ms === this.currentMs) return;
+    this.currentMs = ms;
+    const running = this.running;
+    // 今の局面を浅い設定で読んでいる途中なら切り上げ、その結果は覚えない（深さを変えて読み直す）
+    if (running?.kind === "current" || running?.kind === "position") {
+      if (this.engine.stopsEarly) this.stopped = running;
+      this.engine.stop();
+    }
+    if (this.target) this.setCurrent(this.target);
+  }
+
+  /** 今の読みの深さ以上に長く読み終えた結果（なければ null） */
   private lookup(target: CurrentTarget): PositionEval | null {
-    if (target.kind === "ply") return this.deep[target.ply] ?? null;
-    return this.positions.get(target.key) ?? null;
+    if (target.kind === "ply") {
+      return (this.deepMs[target.ply] ?? 0) >= this.currentMs
+        ? (this.deep[target.ply] ?? null)
+        : null;
+    }
+    return (this.positionMs.get(target.key) ?? 0) >= this.currentMs
+      ? (this.positions.get(target.key) ?? null)
+      : null;
   }
 
   dispose(): void {
@@ -320,22 +349,20 @@ export class AnalysisRunner {
       this.emit();
       return;
     }
-    // 今の局面の解析と確かめ（同じ時間で読み、結果を共有する）
+    // 今の局面の解析と確かめ（結果を共有する）。確かめは、読みの深さによらず決まった時間で読む
     const key = `ply:${ply}`;
-    const result = await this.engine.search(
-      position,
-      this.opts.currentMovetimeMs ?? CURRENT_MOVETIME_MS,
-      (info) => {
-        if (this.disposed || !this.isTarget(key)) return;
-        this.current = {
-          key,
-          ply,
-          eval: toPositionEval(info, side),
-          final: false,
-        };
-        this.emit();
-      },
-    );
+    const ms =
+      kind === "verify" ? (this.opts.currentMovetimeMs ?? CURRENT_MOVETIME_MS) : this.currentMs;
+    const result = await this.engine.search(position, ms, (info) => {
+      if (this.disposed || !this.isTarget(key)) return;
+      this.current = {
+        key,
+        ply,
+        eval: toPositionEval(info, side),
+        final: false,
+      };
+      this.emit();
+    });
     if (this.disposed) return;
     const value = toPositionEval(result, side);
     if (this.takeStopped(job)) {
@@ -344,7 +371,11 @@ export class AnalysisRunner {
       this.emit();
       return;
     }
-    this.deep[ply] = value;
+    // 確かめで短く読んだ結果で、深く読んだ結果を上書きしない
+    if ((this.deepMs[ply] ?? 0) <= ms || this.deep[ply] === null) {
+      this.deep[ply] = value;
+      this.deepMs[ply] = ms;
+    }
     if (this.isTarget(key)) this.current = { key, ply, eval: value, final: true };
     this.progress();
     this.emit();
@@ -365,20 +396,17 @@ export class AnalysisRunner {
   private async runPosition(job: Extract<Job, { kind: "position" }>) {
     const { target } = job;
     const key = targetKey(target);
-    const result = await this.engine.search(
-      target.position,
-      this.opts.currentMovetimeMs ?? CURRENT_MOVETIME_MS,
-      (info) => {
-        if (this.disposed || !this.isTarget(key)) return;
-        this.current = {
-          key,
-          ply: null,
-          eval: toPositionEval(info, target.side),
-          final: false,
-        };
-        this.emit();
-      },
-    );
+    const ms = this.currentMs;
+    const result = await this.engine.search(target.position, ms, (info) => {
+      if (this.disposed || !this.isTarget(key)) return;
+      this.current = {
+        key,
+        ply: null,
+        eval: toPositionEval(info, target.side),
+        final: false,
+      };
+      this.emit();
+    });
     if (this.disposed) return;
     const value = toPositionEval(result, target.side);
     if (this.takeStopped(job)) {
@@ -388,9 +416,13 @@ export class AnalysisRunner {
       return;
     }
     this.positions.set(target.key, value);
+    this.positionMs.set(target.key, ms);
     if (this.positions.size > POSITION_CACHE_LIMIT) {
       const oldest = this.positions.keys().next().value;
-      if (oldest !== undefined) this.positions.delete(oldest);
+      if (oldest !== undefined) {
+        this.positions.delete(oldest);
+        this.positionMs.delete(oldest);
+      }
     }
     if (this.isTarget(key)) this.current = { key, ply: null, eval: value, final: true };
     this.emit();

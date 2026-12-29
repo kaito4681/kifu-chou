@@ -24,7 +24,7 @@ import { ShogiBoard, type BoardPlayer } from "../shogi/ShogiBoard";
 import { graphSummary } from "../../analysis/graph";
 import { MARK_LABEL, MARK_SYMBOL } from "../../analysis/score";
 import { EvalGraph } from "./EvalGraph";
-import { AnalysisPanel, CompactAnalysis, currentEval } from "./AnalysisPanel";
+import { AnalysisPanel, CompactAnalysis, currentEval, DEPTHS, DepthPicker } from "./AnalysisPanel";
 import { BoardEditor } from "./BoardEditor";
 import { MarkBadge, MarkDot } from "./MarkBadge";
 import { useGameBoard } from "./useGameBoard";
@@ -59,6 +59,9 @@ const miniBase =
   "grid h-9 shrink-0 cursor-pointer place-items-center rounded-lg border-[1.5px] transition disabled:cursor-default disabled:opacity-35";
 const mini = `${miniBase} border-line-strong bg-surface text-ink enabled:hover:border-primary enabled:hover:text-primary-ink`;
 const miniMain = `${miniBase} border-primary bg-primary text-on-primary enabled:hover:bg-primary-hover`;
+
+/** 読みの深さを覚えておく localStorage のキー */
+const DEPTH_KEY = "kifu-chou:analysis-depth";
 
 const MODE_CHIP = {
   variation: "bg-variation text-surface",
@@ -119,12 +122,32 @@ export function GameReplay({
   const inVariation = view.inVariation && variation !== null;
   const mode = editor ? "edit" : view.pv ? "pv" : inVariation ? "variation" : "game";
 
+  // 読みの深さ（今の局面を読む時間）。このブラウザに覚えておく
+  const [depthMs, setDepthMs] = useState<number>(DEPTHS[0].ms);
+  useEffect(() => {
+    try {
+      const saved = Number(localStorage.getItem(DEPTH_KEY));
+      if (DEPTHS.some((d) => d.ms === saved)) setDepthMs(saved);
+    } catch {
+      // 読めなければふつうの深さのまま
+    }
+  }, []);
+  const changeDepth = (ms: number) => {
+    setDepthMs(ms);
+    try {
+      localStorage.setItem(DEPTH_KEY, String(ms));
+    } catch {
+      // 覚えられなくても、このページのあいだは使う
+    }
+  };
+
   const analysis = useAnalysis({
     gameId: game.id,
     movesHash: game.movesHash,
     record,
     replay,
     target: board.analysis?.target ?? null,
+    currentMovetimeMs: depthMs,
   });
   const { evals, deep, sides, moves } = analysis;
   const graph = useMemo(
@@ -627,14 +650,14 @@ export function GameReplay({
         total={total}
         position={board.analysis}
         pv={view.pv ? { texts: board.pvTexts, index: view.pv.index } : null}
-        onOpenPv={nav.openPv}
+        // スマホでは、読み筋を押したら読み筋をそのまま分岐にする（▶ で先へ進め、最後からは最善手で続けられる）
+        onOpenPv={nav.branchPv}
         onPvIndex={nav.goToPvIndex}
         onClosePv={nav.closePv}
         closeLabel={returnLabel}
         onPlayBest={nav.playUsi}
         onAdoptPv={nav.adoptPv}
         hint={endHint}
-        nextReady={bestNext !== null}
         className="shrink-0"
       />
     </div>
@@ -723,6 +746,15 @@ export function GameReplay({
               解析すると、ここに評価値のグラフが出ます。
             </p>
           )}
+        </section>
+        <section
+          className="mt-2 grid gap-1.5 rounded-xl bg-tint/60 px-3 pt-2.5 pb-3"
+          aria-labelledby="depth-title-phone"
+        >
+          <h2 id="depth-title-phone" className="text-[0.95rem] font-black">
+            読みの深さ
+          </h2>
+          <DepthPicker value={depthMs} onChange={changeDepth} />
         </section>
         {downloads("mt-2 rounded-xl bg-tint/60 px-3 pt-2.5 pb-3", "downloads-title-phone")}
         {info && (
@@ -863,6 +895,7 @@ export function GameReplay({
             onClosePv={nav.closePv}
             closeLabel={returnLabel}
             onPlayBest={nav.playUsi}
+            depth={{ value: depthMs, onChange: changeDepth }}
           />
         </div>
 
