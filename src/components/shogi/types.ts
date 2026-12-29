@@ -86,3 +86,17 @@ export function moveAnimation(
     dy: sign * (Math.floor(from / 9) - Math.floor(to / 9)) || 0,
   };
 }
+
+/** 盤に見せている手順（最初の局面と、そこから指した手） */
+export type ShownSequence = { root: string; moves: readonly string[] };
+
+/** next が、prev の手順に 1 手だけ足したものか（1 手進めた・盤で 1 手指した） */
+export function isOneMoveAhead(prev: ShownSequence | null, next: ShownSequence | null): boolean {
+  return (
+    prev !== null &&
+    next !== null &&
+    prev.root === next.root &&
+    next.moves.length === prev.moves.length + 1 &&
+    prev.moves.every((m, i) => m === next.moves[i])
+  );
+}

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildReplay } from "../../shogi/replay";
 import { FORMAT_B_KIF } from "../../shogi/test-fixtures";
 import { parseOk } from "../../shogi/test-helpers";
-import { dropValue, isUpsideDown, moveAnimation, parseDropTarget } from "./types";
+import { dropValue, isOneMoveAhead, isUpsideDown, moveAnimation, parseDropTarget } from "./types";
 
 describe("drop targets", () => {
   it("round-trips through the data-drop attribute", () => {
@@ -54,5 +54,21 @@ describe("moveAnimation", async () => {
     expect(moveAnimation(frames[1]!, frames[0]!, false)).toBeNull();
     expect(moveAnimation(frames[3]!, frames[3]!, false)).toBeNull();
     expect(moveAnimation(null, frames[3]!, false)).toBeNull();
+  });
+});
+
+describe("isOneMoveAhead", () => {
+  const root = "startpos";
+  it("is true only when one move is added to the same sequence", () => {
+    expect(isOneMoveAhead({ root, moves: ["7g7f"] }, { root, moves: ["7g7f", "3c3d"] })).toBe(true);
+    expect(isOneMoveAhead({ root, moves: [] }, { root, moves: ["7g7f", "3c3d"] })).toBe(false);
+    expect(isOneMoveAhead({ root, moves: ["7g7f", "3c3d"] }, { root, moves: ["7g7f"] })).toBe(
+      false,
+    );
+    expect(isOneMoveAhead({ root, moves: ["2g2f"] }, { root, moves: ["7g7f", "3c3d"] })).toBe(
+      false,
+    );
+    expect(isOneMoveAhead({ root, moves: [] }, { root: "edited", moves: ["7g7f"] })).toBe(false);
+    expect(isOneMoveAhead(null, { root, moves: ["7g7f"] })).toBe(false);
   });
 });

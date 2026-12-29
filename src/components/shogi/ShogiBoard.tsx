@@ -75,6 +75,11 @@ type Props = {
   clearTopRight?: boolean;
   /** 盤の下側の名前の行の左に出すもの（スマホで今の局面を出す） */
   bottomStart?: ReactNode;
+  /**
+   * 直前の手の駒を、元のマスから動かして見せるか。見せている手順が前の手順に 1 手足しただけのとき
+   * （1 手進めたとき・盤で 1 手指したとき）だけ true にする。手数は呼び出す側が知っているので、そちらで決める
+   */
+  animateLastMove?: boolean;
 };
 
 const FILE_DIGITS = ["１", "２", "３", "４", "５", "６", "７", "８", "９"];
@@ -135,6 +140,7 @@ export function ShogiBoard({
   tone = "game",
   clearTopRight = false,
   bottomStart = null,
+  animateLastMove = false,
 }: Props) {
   const bottom: Side = flipped ? "gote" : "sente";
   const top: Side = topSide(flipped);
@@ -190,7 +196,7 @@ export function ShogiBoard({
 
   const promotionStyle = promotion ? popoverPosition(promotion.square, flipped) : null;
 
-  // 1 手進めたときは、直前の手の駒を元のマスから動かして見せる（戻ったときや手を飛ばしたときは動かさない）。
+  // 1 手進めたとき（animateLastMove）は、直前の手の駒を元のマスから動かして見せる。
   // 局面ごとに番号を付け、動かすときは駒の要素を作り直してアニメーションをやり直す
   const prevFrame = useRef<Frame | null>(null);
   const shownFrame = useRef<Frame | null>(frame);
@@ -198,7 +204,7 @@ export function ShogiBoard({
     prevFrame.current = shownFrame.current;
     shownFrame.current = frame;
   }
-  const motion = moveAnimation(prevFrame.current, frame, flipped);
+  const motion = animateLastMove ? moveAnimation(prevFrame.current, frame, flipped) : null;
   const motionKey = motion ? frameId(frame) : 0;
 
   return (
@@ -245,7 +251,6 @@ export function ShogiBoard({
                 const sq = SQUARES[i];
                 const piece = frame?.cells[i] ?? null;
                 const isTo = same(frame?.lastMove?.to, sq);
-                const isFrom = same(frame?.lastMove?.from, sq);
                 const isSelected = selected?.kind === "square" && same(selected.square, sq);
                 const isTarget = targets.has(i);
                 const isChecked = i === checkedKing;
@@ -261,20 +266,9 @@ export function ShogiBoard({
                   : isChecked
                     ? "bg-blunder/45"
                     : isTo
-                      ? "bg-last-move/15"
+                      ? "bg-last-move"
                       : "";
                 const moving = isTo && motion !== null;
-                // 直前の手の印: 動かした先は朱色の枠、元のマスは点線の枠（色だけに頼らない）
-                const lastMark = (isTo || isFrom) && !isSelected && (
-                  <span
-                    aria-hidden="true"
-                    className={`pointer-events-none absolute ${
-                      isTo
-                        ? "inset-0 border-2 border-last-move"
-                        : "inset-[14%] rounded-sm border-[1.5px] border-dashed border-last-move/80"
-                    }`}
-                  />
-                );
                 const cellClass = `relative grid aspect-[1/1.1] place-items-center border-board-line not-nth-[9n]:border-r not-nth-[n+73]:border-b ${background}`;
                 const pieceNode = piece && (
                   <span
@@ -297,7 +291,7 @@ export function ShogiBoard({
                     aria-hidden="true"
                     className={`pointer-events-none absolute motion-safe:animate-fade-in ${
                       piece
-                        ? "inset-[6%] rounded-md border-[3px] border-primary/75"
+                        ? "inset-[6%] z-[3] rounded-md border-[3px] border-primary/75"
                         : "size-[26%] rounded-full bg-primary/55"
                     }`}
                   />
@@ -305,7 +299,6 @@ export function ShogiBoard({
                 if (!interaction || !frame) {
                   return (
                     <div key={i} className={cellClass}>
-                      {lastMark}
                       {pieceNode}
                     </div>
                   );
@@ -338,7 +331,6 @@ export function ShogiBoard({
                     }`}
                     {...dragProps}
                   >
-                    {lastMark}
                     {pieceNode}
                     {marker}
                   </button>
@@ -359,7 +351,8 @@ export function ShogiBoard({
 
             <div
               aria-live="polite"
-              className="pointer-events-none absolute inset-x-0 bottom-[8%] flex justify-center px-3"
+              // 駒（z-index 1〜2）より上に重ねる
+              className="pointer-events-none absolute inset-x-0 bottom-[8%] z-10 flex justify-center px-3"
             >
               {toast && (
                 <p className="rounded-full bg-ink/88 px-3.5 py-1.5 text-center text-[0.82rem] font-extrabold text-bg shadow-[var(--shadow-pop)] motion-safe:animate-fade-in">
