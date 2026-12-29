@@ -402,7 +402,7 @@ function HandRow({
           interaction.onTapHandArea(side);
         }
       }}
-      className={`flex min-h-10.5 items-center justify-between gap-x-2 rounded-xl border-[1.5px] bg-tint px-2 md:mr-5 md:min-h-12 md:gap-x-3 md:px-3 md:py-1 ${
+      className={`flex h-11 items-center justify-between gap-x-2 rounded-xl border-[1.5px] bg-tint px-2 md:mr-5 md:h-13 md:gap-x-3 md:px-3 ${
         toMove ? "border-primary/45" : "border-transparent"
       } ${editing && selected ? "border-dashed border-primary/60" : ""}`}
     >
@@ -433,7 +433,7 @@ function HandRow({
         )}
       </div>
       <div
-        className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-0.5 md:gap-1"
+        className="ml-auto flex shrink-0 flex-nowrap items-center justify-end gap-0.5 md:gap-1"
         aria-label={`${SIDE_LABEL[side]}の持ち駒: ${spoken}`}
         role="group"
       >
