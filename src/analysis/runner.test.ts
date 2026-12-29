@@ -159,6 +159,131 @@ describe("AnalysisRunner", () => {
     expect(last()?.current).toMatchObject({ ply: 1, final: true });
   });
 
+  it("reads the current position in chunks up to the depth and shows each chunk", async () => {
+    const { engine, runner, last } = setup({ currentMovetimeMs: 3000 });
+    runner.setCurrent(1);
+    await flush();
+    expect((await engine.finish(100)).movetimeMs).toBe(1000);
+    expect(last()?.current).toMatchObject({ ply: 1, final: false });
+    expect(last()?.current?.eval?.score).toEqual({ cp: -100, mate: null });
+    expect(last()?.deep[1]).toBeNull();
+    // 区切りは倍にのびる（1 秒 → 2 秒）
+    expect((await engine.finish(200)).movetimeMs).toBe(2000);
+    expect(last()?.current).toMatchObject({ ply: 1, final: true });
+    expect(last()?.deep[1]?.score).toEqual({ cp: -200, mate: null });
+    expect(engine.calls).toHaveLength(0);
+  });
+
+  it("switches to a new position after the running chunk and drops the partial result", async () => {
+    const { engine, runner, last } = setup({ currentMovetimeMs: 5000 });
+    engine.stopsEarly = false;
+    runner.setCurrent(1);
+    await flush();
+    runner.setCurrent(2);
+    await engine.finish(100);
+    expect(last()?.deep[1]).toBeNull();
+    expect(engine.calls.map((c) => c.position)).toEqual([game.positions[2]]);
+  });
+
+  it("searches the current position again for longer when the depth is raised", async () => {
+    const { engine, runner, last } = setup({ currentMovetimeMs: 1000 });
+    runner.setCurrent(1);
+    await flush();
+    await engine.finish(100);
+    expect(last()?.current).toMatchObject({ ply: 1, final: true });
+    runner.setCurrentMovetime(2000);
+    await flush();
+    expect(last()?.current).toMatchObject({ ply: 1, final: false });
+    await engine.finish(200);
+    await engine.finish(300);
+    expect(last()?.current).toMatchObject({ ply: 1, final: true });
+    expect(last()?.deep[1]?.score).toEqual({ cp: -300, mate: null });
+    // 浅くしても、深く読んだ結果を使い、読み直さない
+    runner.setCurrentMovetime(1000);
+    await flush();
+    expect(engine.calls).toHaveLength(0);
+  });
+
+  it("follows a depth change in the middle of chunked reading", async () => {
+    const { engine, runner, last } = setup({ currentMovetimeMs: 2000 });
+    runner.setCurrent(2);
+    await flush();
+    runner.setCurrentMovetime(4000);
+    await engine.finish(10);
+    expect((await engine.finish(20)).movetimeMs).toBe(2000);
+    expect(last()?.deep[2]).toBeNull();
+    expect((await engine.finish(30)).movetimeMs).toBe(1000);
+    expect(last()?.deep[2]?.score).toEqual({ cp: 30, mate: null });
+    expect(engine.calls).toHaveLength(0);
+  });
+
+  it("keeps a deeper earlier result over a shallower later chunk", async () => {
+    const { engine, runner, last } = setup({ currentMovetimeMs: 3000 });
+    runner.setCurrent(2);
+    await flush();
+    const deep = engine.calls[0];
+    deep?.resolve({
+      score: { cp: 50, mate: null },
+      pv: ["2g2f"],
+      depth: 18,
+      nodes: 1,
+      bestmove: "2g2f",
+    });
+    await flush();
+    const next = engine.calls.at(-1);
+    next?.onInfo?.({
+      depth: 9,
+      multipv: null,
+      nodes: 1,
+      score: { cp: 0, mate: null },
+      bound: null,
+      pv: ["7g7f"],
+    } as never);
+    expect(last()?.current?.eval?.depth).toBe(18);
+    next?.resolve({
+      score: { cp: 0, mate: null },
+      pv: ["7g7f"],
+      depth: 12,
+      nodes: 1,
+      bestmove: "7g7f",
+    });
+    await flush();
+    expect(last()?.deep[2]).toMatchObject({ depth: 18, pv: ["2g2f"] });
+  });
+
+  it("keeps reading the current position until it changes when reading continuously", async () => {
+    const { engine, runner, last } = setup({ currentMovetimeMs: Number.POSITIVE_INFINITY });
+    runner.setCurrent(1);
+    await flush();
+    const times = [];
+    for (let i = 0; i < 5; i++) times.push((await engine.finish(100 + i)).movetimeMs);
+    expect(times).toEqual([1000, 2000, 4000, 4000, 4000]);
+    expect(last()?.current).toMatchObject({ ply: 1, final: false });
+    expect(last()?.current?.eval?.score).toEqual({ cp: -104, mate: null });
+    expect(engine.calls).toHaveLength(1);
+    runner.setCurrent(2);
+    await engine.finish(0);
+    expect(engine.calls.map((c) => c.position)).toEqual([game.positions[2]]);
+  });
+
+  it("searches variation positions again for longer when the depth is raised", async () => {
+    const { engine, runner } = setup({ currentMovetimeMs: 1000 });
+    const target = {
+      kind: "position" as const,
+      key: "k1",
+      position: "position startpos moves 2g2f",
+      side: "gote" as const,
+    };
+    runner.setCurrent(target);
+    await flush();
+    await engine.finish(10);
+    runner.setCurrentMovetime(2000);
+    await flush();
+    expect(engine.calls.map((c) => [c.position, c.movetimeMs])).toEqual([
+      ["position startpos moves 2g2f", 1000],
+    ]);
+  });
+
   it("asks the engine to stop when the position changes and only keeps the latest request", async () => {
     const { engine, runner, last } = setup();
     runner.setCurrent(0);
@@ -357,6 +482,43 @@ describe("AnalysisRunner", () => {
     expect(last()?.verifying).toBeNull();
     expect(last()?.deep.map((e) => e?.score?.cp ?? null)).toEqual([0, -20, null]);
     expect(progress.mock.calls.at(-1)?.[0].complete).toBe(true);
+  });
+
+  it("verifies candidate marks at the fixed time whatever depth is chosen", async () => {
+    const { engine, runner } = setup({ currentMovetimeMs: Number.POSITIVE_INFINITY });
+    runner.startPass();
+    await flush();
+    await engine.finish(0, ["2g2f"]);
+    await engine.finish(700, ["8c8d"]);
+    await engine.finish(-650, ["2g2f"]);
+    expect(engine.calls[0]?.movetimeMs).toBe(1000);
+  });
+
+  it("stops reading continuously when the position has no move to play", async () => {
+    const { engine, runner, last } = setup({ currentMovetimeMs: Number.POSITIVE_INFINITY });
+    runner.setCurrent(1);
+    await flush();
+    const call = engine.calls.shift();
+    call?.resolve({
+      score: { cp: null, mate: -1 },
+      pv: [],
+      depth: 0,
+      nodes: 0,
+      bestmove: "resign",
+    });
+    await flush();
+    expect(engine.calls).toHaveLength(0);
+    expect(last()?.current).toMatchObject({ ply: 1, final: true });
+  });
+
+  it("keeps showing the current reading while the depth change is read again", async () => {
+    const { engine, runner, last } = setup({ currentMovetimeMs: 1000 });
+    runner.setCurrent(1);
+    await flush();
+    await engine.finish(100);
+    runner.setCurrentMovetime(2000);
+    expect(last()?.current).toMatchObject({ ply: 1, final: false });
+    expect(last()?.current?.eval?.score).toEqual({ cp: -100, mate: null });
   });
 
   it("does not re-search positions already searched as the current position", async () => {

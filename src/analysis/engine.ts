@@ -36,6 +36,20 @@ export type LoadProgress = { loaded: number; total: number };
 /** エンジンの準備が終わるまでの待ち時間の上限 */
 const START_TIMEOUT_MS = 30_000;
 
+/**
+ * ページが最後に隠れていた時刻。iPhone の Safari では、ほかのアプリに切り替えるとページもエンジンも止まり、
+ * 戻ったときに応答待ちの時間が過ぎたことになってしまう。そのあいだはエンジンが動けないので、時間切れにしない
+ */
+let lastHiddenAt = 0;
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) lastHiddenAt = Date.now();
+  });
+}
+function hiddenSince(start: number): boolean {
+  return (typeof document !== "undefined" && document.hidden) || lastHiddenAt >= start;
+}
+
 /** エンジンに設定するオプション */
 const ENGINE_OPTIONS: Record<string, string> = {
   USI_Hash: "16",
@@ -189,13 +203,21 @@ export class UsiEngine implements SearchEngine {
   ): Promise<string> {
     return new Promise((resolve, reject) => {
       if (this.failure) return reject(this.failure);
-      const timer =
-        timeoutMs === undefined
-          ? undefined
-          : setTimeout(() => {
-              this.handler = null;
-              reject(new Error("エンジンの応答がありません"));
-            }, timeoutMs);
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const arm = () => {
+        if (timeoutMs === undefined) return;
+        const start = Date.now();
+        timer = setTimeout(() => {
+          // ページが隠れていたあいだを含むなら、待ち直す（エンジンは止まっていただけ）
+          if (hiddenSince(start)) {
+            arm();
+            return;
+          }
+          this.handler = null;
+          reject(new Error("エンジンの応答がありません"));
+        }, timeoutMs);
+      };
+      arm();
       this.handler = (line) => {
         if (line === "\u0000fail") {
           clearTimeout(timer);

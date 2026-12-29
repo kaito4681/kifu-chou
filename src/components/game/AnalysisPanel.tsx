@@ -73,6 +73,8 @@ export function AnalysisPanel({
   onPvIndex,
   onClosePv,
   closeLabel,
+  onPlayBest,
+  depth,
   className = "",
 }: {
   view: AnalysisView;
@@ -91,18 +93,23 @@ export function AnalysisPanel({
   onOpenPv: (moves: readonly string[], index: number) => void;
   onPvIndex: (index: number) => void;
   onClosePv: () => void;
+  /** 最善手を押したとき、その手を盤で指す（分岐にする）。続けて押すと、読んだ最善手で進め続けられる */
+  onPlayBest?: (usi: string) => void;
+  /** 読みの深さ（今の局面を読む時間）と、それを変えるとき。なければ選ぶ欄を出さない */
+  depth?: { value: number; onChange: (ms: number) => void };
   /** 読み筋を閉じるボタンの言葉（本譜に戻る・分岐に戻る） */
   closeLabel: string;
   className?: string;
 }) {
-  const { engine, evals, current, passRunning, verifying } = view;
+  const { engine, evals, current, verifying } = view;
   const { key, ply, shown, mark } = currentEval(view, graph, position);
   // 1 行に収めるため短く書く（詰みは `☗12手詰`。くわしい書き方は title と読み上げで伝える）
   const score = formatScoreCompact(shown?.score);
   const pvMoves = (shown?.pv ?? []).slice(0, PV_LIMIT);
   const pvTexts = position && shown ? pvTextsOnLine(position.line, position.origin, pvMoves) : [];
   const pvTruncated = (shown?.pv.length ?? 0) > PV_LIMIT;
-  const done = evals ? evals.filter((e) => e !== null).length : 0;
+  // 盤で見るときは、ここに並べる 12 手で切らず、エンジンが返した読み筋を（指せる手まで）全部たどれるようにする
+  const fullPv = playablePv(position, shown?.pv);
   const thinking =
     engine.status === "ready" && key !== null && current?.key === key && !current.final;
   const unavailable = position && !position.target ? position.unavailable : null;
@@ -123,24 +130,12 @@ export function AnalysisPanel({
             </span>
           )}
         </h2>
-        {engine.status === "ready" && passRunning ? (
-          <button
-            type="button"
-            className={`${button("secondary", "sm")} ${actionCell}`}
-            onClick={view.stopPass}
-          >
-            {verifying ? "止める" : `止める（${done} / ${total + 1}）`}
-          </button>
-        ) : (
-          <button
-            type="button"
-            className={`${button("primary", "sm")} ${actionCell}`}
-            onClick={view.start}
-            disabled={!position || engine.status === "loading"}
-          >
-            {engine.status === "loading" ? "準備中…" : "解析する"}
-          </button>
-        )}
+        <AnalyzeToggle
+          view={view}
+          total={total}
+          disabled={!position}
+          className={`${button("primary", "sm")} ${actionCell}`}
+        />
       </div>
 
       {engine.status === "idle" && !evals && (
@@ -194,7 +189,11 @@ export function AnalysisPanel({
               </p>
               <p className="flex min-w-0 items-baseline gap-1.5">
                 <span className="shrink-0 text-[0.8rem] text-ink-soft">最善手</span>
-                <strong className="truncate font-heading font-black">{pvTexts[0] ?? "—"}</strong>
+                <BestMove
+                  text={pvTexts[0]}
+                  usi={pvMoves[0]}
+                  onPlay={pv ? null : (onPlayBest ?? null)}
+                />
               </p>
               {/* スマホでは再生の操作の欄に出しているので、ここでは省いてボタンの場所を空ける */}
               {mark && (
@@ -232,7 +231,7 @@ export function AnalysisPanel({
                     type="button"
                     className={`${button("secondary", "sm")} min-h-10`}
                     disabled={pvTexts.length === 0}
-                    onClick={() => onOpenPv(pvMoves.slice(0, pvTexts.length), 1)}
+                    onClick={() => onOpenPv(fullPv, 1)}
                   >
                     <span aria-hidden="true">▶</span> 読み筋を見る
                   </button>
@@ -255,7 +254,7 @@ export function AnalysisPanel({
                           type="button"
                           className={`${pvChip} hover:bg-pv-soft`}
                           aria-label={`読み筋の${i + 1}手目 ${text} まで盤で見る`}
-                          onClick={() => onOpenPv(pvMoves.slice(0, pvTexts.length), i + 1)}
+                          onClick={() => onOpenPv(fullPv, i + 1)}
                         >
                           {text}
                         </button>
@@ -305,6 +304,12 @@ export function AnalysisPanel({
             </>
           )}
         </>
+      )}
+      {depth && (
+        <div className={`grid gap-1 ${wide}`}>
+          <span className="text-[0.8rem] text-ink-soft">読みの深さ</span>
+          <DepthPicker value={depth.value} onChange={depth.onChange} />
+        </div>
       )}
     </section>
   );
@@ -391,6 +396,320 @@ function PvPlaybackView({
           </li>
         ))}
       </ol>
+    </div>
+  );
+}
+
+/** 読み筋のうち、今の局面から続けて指せる手まで（盤で見るのに使う。指せない手が混じったらそこで切る） */
+function playablePv(
+  position: AnalysisPosition | null,
+  pv: readonly string[] | undefined,
+): string[] {
+  if (!position || !pv) return [];
+  const moves = [...pv];
+  return moves.slice(0, pvTextsOnLine(position.line, position.origin, moves).length);
+}
+
+/** 小さい解析の欄のボタン */
+const miniButton =
+  "inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1 rounded-lg border-[1.5px] px-2.5 font-heading text-[0.8rem] font-black whitespace-nowrap transition disabled:cursor-default disabled:opacity-40";
+
+/**
+ * スマホ向けの小さい解析の欄。スクロールさせず、評価値・最善手・読み筋（1 行）だけを小さく出す
+ * （評価値のグラフは出さない。手は棋譜のメニューから選ぶ）。
+ */
+export function CompactAnalysis({
+  view,
+  graph,
+  total,
+  position,
+  pv,
+  onOpenPv,
+  onPvIndex,
+  onClosePv,
+  closeLabel,
+  onPlayBest,
+  hint = null,
+  onAdoptPv,
+  className = "",
+}: Omit<Parameters<typeof AnalysisPanel>[0], "graphPly" | "branchPly" | "onSelect" | "depth"> & {
+  /** 読み筋の最後で ▶ を押したとき、その読み筋を分岐にする（そこから先を最善手で続けて読む） */
+  onAdoptPv?: () => void;
+  /** 分岐・本譜の最後で、▶ の働きを伝える一言 */
+  hint?: string | null;
+}) {
+  const { engine, evals, current } = view;
+  const { key, ply, shown, mark } = currentEval(view, graph, position);
+  const score = formatScoreCompact(shown?.score);
+  const pvMoves = (shown?.pv ?? []).slice(0, PV_LIMIT);
+  const pvTexts = position && shown ? pvTextsOnLine(position.line, position.origin, pvMoves) : [];
+  const fullPv = playablePv(position, shown?.pv);
+  const thinking =
+    engine.status === "ready" && key !== null && current?.key === key && !current.final;
+  const unavailable = position && !position.target ? position.unavailable : null;
+  const started = evals !== null || engine.status === "ready";
+
+  return (
+    <section
+      // 高さを決めておき、解析の前・読み込み中・読み筋を見ているときで、欄の高さ（と上の盤の位置）が変わらないようにする
+      className={`flex h-[5.125rem] min-h-0 flex-col gap-1 overflow-hidden card px-2.5 py-1.5 ${className}`}
+      aria-label="解析"
+    >
+      <div className="flex min-w-0 items-center gap-2 text-[0.8rem]">
+        {started && !unavailable && engine.status !== "error" ? (
+          <p className="flex min-w-0 flex-1 items-baseline gap-1.5">
+            <span className="shrink-0 text-ink-soft">評価値</span>
+            <strong
+              className="shrink-0 font-heading text-[1rem] font-black tabular-nums"
+              title={describeScore(shown?.score) ?? undefined}
+            >
+              {score ?? "—"}
+            </strong>
+            {score && <span className="sr-only">（{describeScore(shown?.score)}）</span>}
+            <span className="ml-1 shrink-0 text-ink-soft">最善</span>
+            <BestMove
+              text={pvTexts[0]}
+              usi={pvMoves[0]}
+              onPlay={pv ? null : (onPlayBest ?? null)}
+            />
+            {mark && (
+              <MarkBadge
+                mark={mark}
+                prefix={`${ply}手目は`}
+                short
+                className="shrink-0 self-center text-[0.68rem]"
+              />
+            )}
+          </p>
+        ) : (
+          <p
+            role={engine.status === "error" ? "alert" : undefined}
+            className={`min-w-0 flex-1 truncate ${engine.status === "error" ? "font-extrabold text-primary-ink" : "text-ink-soft"}`}
+          >
+            {engine.status === "error"
+              ? `解析できませんでした: ${engine.message}`
+              : (unavailable ??
+                (engine.status === "loading"
+                  ? engine.progress && engine.progress.loaded < engine.progress.total
+                    ? `エンジンを読み込んでいます（${megabytes(engine.progress.loaded)} / ${megabytes(engine.progress.total)} MB）`
+                    : "エンジンを起動しています（初回は数十秒かかることがあります）"
+                  : (hint ?? "ブラウザの中で解析します（初回は約 6MB）")))}
+          </p>
+        )}
+        <AnalyzeToggle
+          view={view}
+          total={total}
+          disabled={!position}
+          className={`${miniButton} border-primary bg-primary text-on-primary`}
+        />
+      </div>
+
+      {started && pv ? (
+        <div className="flex h-8 min-w-0 shrink-0 items-center gap-1.5 rounded-md bg-pv-soft/70 pl-1.5">
+          <span className="shrink-0 text-[0.75rem] font-black text-pv" aria-live="polite">
+            読み筋 {pv.index}/{pv.texts.length}
+          </span>
+          <span className="min-w-0 flex-1 truncate font-heading text-[0.8rem] font-extrabold">
+            {pv.index > 0 ? pv.texts[pv.index - 1] : "読んだ局面"}
+          </span>
+          <button
+            type="button"
+            className={`${miniButton} h-8 w-11 border-line-strong bg-surface px-0 text-ink`}
+            onClick={() => onPvIndex(pv.index - 1)}
+            disabled={pv.index === 0}
+            aria-label="読み筋を1手戻る"
+          >
+            <ChevronLeftIcon size={22} />
+          </button>
+          <button
+            type="button"
+            className={`${miniButton} h-8 w-11 border-line-strong bg-surface px-0 text-ink`}
+            onClick={() => (pv.index === pv.texts.length ? onAdoptPv?.() : onPvIndex(pv.index + 1))}
+            disabled={pv.index === pv.texts.length && !onAdoptPv}
+            aria-label={
+              pv.index === pv.texts.length ? "読み筋を分岐にして続きを読む" : "読み筋を1手進む"
+            }
+          >
+            <ChevronRightIcon size={22} />
+          </button>
+          <button
+            type="button"
+            className={`${miniButton} h-8 border-line-strong bg-surface px-2 text-[0.75rem] text-ink`}
+            onClick={onClosePv}
+          >
+            {closeLabel}
+          </button>
+        </div>
+      ) : (
+        started &&
+        !unavailable && (
+          // 読み筋は 1 行に収める（はみ出した手は隠す）。押すとその手まで盤で見る。
+          // 読み筋を盤で見ているときの行（上）と同じ高さにして、切り替えても欄の高さが変わらないようにする
+          <ol
+            className="flex h-8 shrink-0 flex-wrap content-start items-center gap-x-1 overflow-hidden text-[0.78rem] leading-8"
+            aria-label={thinking ? "読み筋（読んでいます）" : "読み筋"}
+          >
+            <li className="shrink-0 text-ink-soft">
+              読み筋{thinking ? "…" : ""}
+              {shown?.depth ? (
+                <span className="ml-1 text-[0.7rem] tabular-nums">深さ{shown.depth}</span>
+              ) : null}
+            </li>
+            {pvTexts.length === 0 ? (
+              <li className="min-w-0 truncate text-ink-soft">{hint ?? "—"}</li>
+            ) : (
+              pvTexts.map((text, i) => (
+                <li key={`${i}-${text}`}>
+                  <button
+                    type="button"
+                    className="cursor-pointer rounded px-0.5 font-heading font-extrabold tabular-nums hover:bg-pv-soft"
+                    aria-label={`読み筋の${i + 1}手目 ${text} まで盤で見る`}
+                    onClick={() => onOpenPv(fullPv, i + 1)}
+                  >
+                    {text}
+                  </button>
+                </li>
+              ))
+            )}
+          </ol>
+        )
+      )}
+    </section>
+  );
+}
+
+/**
+ * 最善手。押せるときは、押すとその手を盤で指す（分岐にする）。
+ * 読み筋を盤で見ているあいだは、見ている局面と読んだ局面が違うので押せない
+ */
+function BestMove({
+  text,
+  usi,
+  onPlay,
+  className = "",
+}: {
+  text: string | undefined;
+  usi: string | undefined;
+  onPlay: ((usi: string) => void) | null;
+  className?: string;
+}) {
+  if (!text || !usi || !onPlay) {
+    return (
+      <strong className={`truncate font-heading font-black ${className}`}>{text ?? "—"}</strong>
+    );
+  }
+  return (
+    <button
+      type="button"
+      className={`min-w-0 cursor-pointer truncate rounded-md px-1 font-heading font-black text-pv underline decoration-pv/40 decoration-2 underline-offset-3 transition hover:bg-pv-soft ${className}`}
+      aria-label={`最善手 ${text} を盤で指す`}
+      title="押すと、この手を盤で指します（続けて押すと最善手で進め続けます）"
+      onClick={() => onPlay(usi)}
+    >
+      {text}
+    </button>
+  );
+}
+
+/**
+ * 解析の入り切りのボタン。押すと解析を始めて「解析中」（押された状態）になり、もう一度押すと止める。
+ * 全体の解析をしているあいだは、読み終えた局面の数も出す
+ */
+function AnalyzeToggle({
+  view,
+  total,
+  disabled,
+  className,
+}: {
+  view: AnalysisView;
+  total: number;
+  disabled: boolean;
+  className: string;
+}) {
+  const { engine, evals, passRunning, verifying } = view;
+  const on = engine.status === "loading" || engine.status === "ready";
+  const done = evals ? evals.filter((e) => e !== null).length : 0;
+  // 読み込み中は、ボタンそのものを左から塗って進み具合を見せる（読み終えたら起動を待つあいだ点滅させる）
+  const progress = engine.status === "loading" ? engine.progress : null;
+  const loadedRatio =
+    progress && progress.total > 0 ? Math.min(1, progress.loaded / progress.total) : 0;
+  const booting = engine.status === "loading" && progress !== null && loadedRatio >= 1;
+  const label =
+    engine.status === "loading"
+      ? booting
+        ? "起動中…"
+        : `準備中 ${Math.round(loadedRatio * 100)}%`
+      : !on
+        ? "解析する"
+        : passRunning && !verifying
+          ? `解析中 ${done}/${total + 1}`
+          : "解析中";
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      title={on ? "押すと解析を止めます" : "このブラウザの中で解析します"}
+      className={`${className} gap-1.5 aria-pressed:border-pv aria-pressed:bg-pv-soft aria-pressed:text-pv aria-pressed:hover:bg-pv-soft ${booting ? "motion-safe:animate-pulse" : ""}`}
+      style={
+        engine.status === "loading"
+          ? {
+              backgroundImage: `linear-gradient(to right, color-mix(in srgb, var(--color-pv) 32%, transparent) ${loadedRatio * 100}%, transparent ${loadedRatio * 100}%)`,
+            }
+          : undefined
+      }
+      onClick={on ? view.stop : view.start}
+      disabled={!on && disabled}
+    >
+      {on && (
+        <span
+          aria-hidden="true"
+          className="size-2 shrink-0 rounded-full bg-pv motion-safe:animate-pulse"
+        />
+      )}
+      <span className="tabular-nums">{label}</span>
+    </button>
+  );
+}
+
+/** 読みの深さ（今の局面を読む時間） */
+export const DEPTHS = [
+  { ms: 1000, label: "ふつう", note: "1秒" },
+  { ms: 5000, label: "深く", note: "5秒" },
+  { ms: 15000, label: "とても深く", note: "15秒" },
+  { ms: Number.POSITIVE_INFINITY, label: "読み続ける", note: "止めない" },
+] as const;
+
+/** 読みの深さを選ぶ。深いほど読み筋は正確になるが、1 局面ごとに時間がかかり電池も使う */
+export function DepthPicker({
+  value,
+  onChange,
+  className = "",
+}: {
+  value: number;
+  onChange: (ms: number) => void;
+  className?: string;
+}) {
+  return (
+    <div className={`grid gap-1 ${className}`}>
+      <div className="flex gap-1" role="radiogroup" aria-label="読みの深さ（今の局面を読む時間）">
+        {DEPTHS.map((d) => (
+          <button
+            key={d.ms}
+            type="button"
+            role="radio"
+            aria-checked={value === d.ms}
+            onClick={() => onChange(d.ms)}
+            className="grid min-h-10 flex-1 cursor-pointer place-items-center rounded-lg border-[1.5px] border-line-strong bg-surface px-1 py-0.5 font-heading text-[0.82rem] leading-tight font-black text-ink transition hover:border-pv aria-checked:border-pv aria-checked:bg-pv-soft aria-checked:text-pv"
+          >
+            {d.label}
+            <span className="text-[0.68rem] font-bold opacity-75">{d.note}</span>
+          </button>
+        ))}
+      </div>
+      <p className="text-[0.75rem] text-ink-soft">
+        今の局面を読む時間です。深いほど最善手と読み筋が正確になりますが、1
+        局面ごとに時間がかかり、電池も使います。「読み続ける」は、別の局面に移るまで読み続けて深くしていきます（そのあいだ全体の解析は止まり、電池を一番使います）。全体の解析（グラフ）の読み方は変わりません。
+      </p>
     </div>
   );
 }

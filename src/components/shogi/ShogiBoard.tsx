@@ -66,6 +66,8 @@ type Props = {
   tone?: "game" | "variation" | "pv" | "edit";
   /** スマホで、画面の右上に固定したメニューのボタンと重ならないよう、上の段の右を空ける */
   clearTopRight?: boolean;
+  /** 盤の下側の名前の行の左に出すもの（スマホで今の局面を出す） */
+  bottomStart?: ReactNode;
 };
 
 const FILE_DIGITS = ["１", "２", "３", "４", "５", "６", "７", "８", "９"];
@@ -112,6 +114,7 @@ export function ShogiBoard({
   toast = null,
   tone = "game",
   clearTopRight = false,
+  bottomStart = null,
 }: Props) {
   const bottom: Side = flipped ? "gote" : "sente";
   const top: Side = topSide(flipped);
@@ -168,8 +171,10 @@ export function ShogiBoard({
   const promotionStyle = promotion ? popoverPosition(promotion.square, flipped) : null;
 
   return (
-    // 将棋ウォーズと同じく、対局者の名前は盤の上（左寄せ）と下（右寄せ）に、持ち駒は盤の左右に縦に並べる。
-    // 盤の上側の持ち駒は左の列に上から、下側の持ち駒は右の列に下から並べる（盤を 180 度回すとちょうど入れ替わる）
+    // 対局者の名前は盤の上（左寄せ）と下（右寄せ）に置く。
+    // 持ち駒は、広い画面では盤の左右に縦に（上側は左の列に上から、下側は右の列に下から）、
+    // スマホでは盤の幅を広く使うため、盤の上と下に横に（上側は右から、下側は左から）並べる。
+    // どちらも盤を 180 度回すとちょうど入れ替わる
     <div className="board-fit grid w-full gap-1 select-none md:gap-1.5">
       <PlayerBar
         side={top}
@@ -178,7 +183,7 @@ export function ShogiBoard({
         className={clearTopRight ? "max-md:mr-13" : ""}
       />
 
-      <div className="grid grid-cols-[minmax(1.75rem,1fr)_minmax(0,10fr)_minmax(1.75rem,1fr)] gap-x-1 md:gap-x-1.5">
+      <div className="grid gap-y-1 md:grid-cols-[minmax(1.75rem,1fr)_minmax(0,10fr)_minmax(1.75rem,1fr)] md:gap-x-1.5">
         <HandColumn side={top} frame={frame} upsideDown interaction={interaction} />
 
         <div className="grid min-w-0 grid-cols-[1fr_0.9rem] grid-rows-[1.1rem_auto] gap-x-1 md:grid-cols-[1fr_1.1rem]">
@@ -324,7 +329,18 @@ export function ShogiBoard({
         <HandColumn side={bottom} frame={frame} interaction={interaction} />
       </div>
 
-      <PlayerBar side={bottom} frame={frame} player={players[bottom]} alignEnd />
+      <div className="flex min-w-0 items-center gap-2">
+        {bottomStart && <div className="min-w-0 flex-1 md:hidden">{bottomStart}</div>}
+        <PlayerBar
+          side={bottom}
+          frame={frame}
+          player={players[bottom]}
+          alignEnd
+          className={
+            bottomStart ? "flex-1 max-md:max-w-[45%] max-md:flex-none max-md:shrink-0" : "flex-1"
+          }
+        />
+      </div>
     </div>
   );
 }
@@ -452,8 +468,9 @@ function HandColumn({
   const selected = interaction?.selected;
 
   return (
-    // 上の 1.1rem は盤の上の筋の数字の行。駒台の上の端を盤の上の端にそろえる
-    <div className="grid min-w-0 pt-[1.1rem]">
+    // 広い画面では、上の 1.1rem（盤の上の筋の数字の行）を空けて、駒台の上の端を盤の上の端にそろえる。
+    // 駒の大きさは、この箱の幅（広い画面では列の幅、スマホでは盤の幅の 1/9）から決める
+    <div className={`@container grid min-w-0 md:pt-[1.1rem]`}>
       <div
         data-drop={dropValue({ kind: "hand", side })}
         onClick={(e) => {
@@ -464,14 +481,14 @@ function HandColumn({
         }}
         role="group"
         aria-label={`${SIDE_LABEL[side]}の持ち駒: ${spoken}`}
-        className={`@container flex min-w-0 flex-col items-stretch gap-0.5 rounded-lg border-[1.5px] bg-tint py-1 ${
-          upsideDown ? "justify-start" : "justify-end"
+        className={`flex min-w-0 gap-0.5 rounded-lg border-[1.5px] bg-tint max-md:min-h-[calc(100cqi/9*1.1+0.5rem)] max-md:items-center max-md:px-1 md:flex-col md:items-stretch md:py-1 ${
+          upsideDown ? "max-md:justify-end md:justify-start" : "justify-start md:justify-end"
         } ${toMove ? "border-primary/45" : "border-transparent"} ${
           editing && selected ? "border-dashed border-primary/60" : ""
         }`}
       >
         {hand.length === 0 ? (
-          <span className="self-center text-[0.68rem] text-ink-soft [writing-mode:vertical-rl]">
+          <span className="self-center px-1 text-[0.68rem] text-ink-soft md:[writing-mode:vertical-rl]">
             なし
           </span>
         ) : (
@@ -504,19 +521,23 @@ function HandPieceButton({
   const body = (
     <>
       <span
-        className={`pointer-events-none koma h-[90%] w-[84%] text-[50cqi] ${upsideDown ? "rotate-180" : ""}`}
+        className={`pointer-events-none koma h-[90%] w-[84%] text-[calc(var(--slot)*0.5)] ${upsideDown ? "rotate-180" : ""}`}
       >
         <span className="pt-[10%]">{piece.label}</span>
       </span>
       {piece.count > 1 && (
-        <span className="pointer-events-none absolute right-0 bottom-0 z-10 h-[min(1.0625rem,50cqi)] min-w-[min(1.0625rem,50cqi)] rounded-full bg-ink px-[min(0.25rem,8cqi)] text-center text-[min(0.68rem,36cqi)] leading-[min(1.0625rem,50cqi)] font-black text-bg">
+        <span className="pointer-events-none absolute right-0 bottom-0 z-10 h-[min(1.0625rem,calc(var(--slot)*0.5))] min-w-[min(1.0625rem,calc(var(--slot)*0.5))] rounded-full bg-ink px-[min(0.25rem,calc(var(--slot)*0.08))] text-center text-[min(0.68rem,calc(var(--slot)*0.36))] leading-[min(1.0625rem,calc(var(--slot)*0.5))] font-black text-bg">
           {piece.count}
         </span>
       )}
     </>
   );
   if (!interaction) {
-    return <span className="relative grid aspect-[1/1.1] w-full place-items-center">{body}</span>;
+    return (
+      <span className="relative grid aspect-[1/1.1] w-(--slot) shrink-0 place-items-center [--slot:calc(100cqi-3px)] max-md:[--slot:calc((100cqi-0.5rem)/9)]">
+        {body}
+      </span>
+    );
   }
   const source: BoardSource = { kind: "hand", side, piece: piece.type };
   const isSelected =
@@ -532,7 +553,8 @@ function HandPieceButton({
       onClick={() => {
         if (interaction.consumeClick()) interaction.onTap(source);
       }}
-      className={`relative grid aspect-[1/1.1] w-full cursor-pointer place-items-center rounded-md transition ${
+      // --slot は 1 枠の幅（広い画面では列の幅、スマホでは盤の 1 マスの幅）
+      className={`relative grid aspect-[1/1.1] w-(--slot) shrink-0 cursor-pointer place-items-center rounded-md transition [--slot:calc(100cqi-3px)] max-md:[--slot:calc((100cqi-0.5rem)/9)] ${
         isSelected ? "bg-primary/30 ring-2 ring-primary" : "hover:bg-board/40"
       } ${"onPointerDown" in dragProps ? "touch-none" : ""}`}
       {...dragProps}

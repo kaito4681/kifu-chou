@@ -200,7 +200,53 @@ export function playMove(view: BoardView, main: Line, usi: string): BoardView | 
   const shown = shownLine(view, main);
   const { position, played } = playLine(shown.line, shown.ply);
   if (played.length < shown.ply || !isLegalUsi(position, usi)) return null;
-  const full = [...shown.line.moves.slice(0, shown.ply), usi];
+  return goToFull(view, main, [...shown.line.moves.slice(0, shown.ply), usi]);
+}
+
+/**
+ * 見ている読み筋の局面を、そのまま分岐にする（読み筋を閉じ、読み筋のその手までを指したものとして扱う）。
+ * 読み筋を見ていなければ何もしない。読み筋の最後で、その先を最善手で続けて読むのに使う
+ */
+export function adoptPv(view: BoardView, main: Line): BoardView {
+  if (!view.pv) return view;
+  const shown = shownLine(view, main);
+  const { played } = playLine(shown.line, shown.ply);
+  if (played.length < shown.ply) return view;
+  return goToFull(view, main, shown.line.moves.slice(0, shown.ply));
+}
+
+/**
+ * 今の局面から読み筋を指した手順を、そのまま分岐にして、読み筋の index 手目まで進んだ局面を見せる
+ * （分岐には読み筋の手を全部入れるので、そのまま先へ進める）。
+ * 読み筋が本譜と同じ手順なら、本譜のその手数に移る。指せない手があれば、そこまでを使う
+ */
+export function branchPv(
+  view: BoardView,
+  main: Line,
+  moves: readonly string[],
+  index: number,
+): BoardView {
+  const base = closePv(view);
+  const shown = shownLine(base, main);
+  const before = shown.line.moves.slice(0, shown.ply);
+  const line = { rootSfen: shown.line.rootSfen, moves: [...before, ...moves] };
+  const playable = playLine(line, line.moves.length).played.length - before.length;
+  if (playable <= 0) return base;
+  const full = line.moves.slice(0, before.length + playable);
+  const at = before.length + Math.max(1, Math.min(index, playable));
+  const next = goToFull(base, main, full);
+  if (next.inVariation && next.variation) {
+    const v = next.variation;
+    const start = v.base.length;
+    // 見せたい手が、本譜と同じ手順の部分にあるなら、分岐は覚えたまま本譜のその手数を見せる
+    if (at <= start) return { ...next, mainPly: at, inVariation: false };
+    return { ...next, variation: { ...v, index: at - start } };
+  }
+  return { ...next, mainPly: at };
+}
+
+/** 最初の局面から full の手順を指した局面に移る（編集した局面から始まる分岐の中なら、その分岐を書き換える） */
+function goToFull(view: BoardView, main: Line, full: readonly string[]): BoardView {
   const v = view.inVariation ? view.variation : null;
   if (v?.edited) {
     const moves = full.slice(v.base.length);

@@ -13,21 +13,23 @@ import {
   ChevronLastIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
+  CloseIcon,
   DownloadIcon,
+  MenuIcon,
   EditIcon,
   FlipIcon,
   UndoIcon,
 } from "../icons";
 import { ShogiBoard, type BoardPlayer } from "../shogi/ShogiBoard";
-import { describeScore, winRate, type Score } from "../../analysis/score";
-import { SIDE_MARK } from "../../games/labels";
-import type { Side } from "../../shogi/types";
-import { AnalysisPanel, currentEval } from "./AnalysisPanel";
+import { graphSummary } from "../../analysis/graph";
+import { MARK_LABEL, MARK_SYMBOL } from "../../analysis/score";
+import { EvalGraph } from "./EvalGraph";
+import { AnalysisPanel, CompactAnalysis, currentEval, DEPTHS, DepthPicker } from "./AnalysisPanel";
 import { BoardEditor } from "./BoardEditor";
-import { MarkBadge } from "./MarkBadge";
+import { MarkBadge, MarkDot } from "./MarkBadge";
 import { useGameBoard } from "./useGameBoard";
 import { VariationPanel } from "./VariationPanel";
-import { button, flatOnMobile, notice } from "../ui";
+import { button, notice } from "../ui";
 
 type Loaded =
   | { status: "loading" }
@@ -52,8 +54,14 @@ const ctrlMain =
 const moveRow =
   "grid min-h-9.5 w-full cursor-pointer grid-cols-[2.6em_1fr_auto] items-center gap-2 rounded-lg px-2.5 py-1 text-left tabular-nums pointer-coarse:min-h-11 max-md:grid-cols-[1.7em_minmax(0,1fr)_auto] max-md:gap-1.5 max-md:px-1.5";
 
-/** スマホで下の欄に出すもの（広い画面ではすべて並べる） */
-type Tab = "moves" | "analysis" | "variation" | "info";
+/** スマホの小さいボタン（再生の操作など） */
+const miniBase =
+  "grid h-9 shrink-0 cursor-pointer place-items-center rounded-lg border-[1.5px] transition disabled:cursor-default disabled:opacity-35";
+const mini = `${miniBase} border-line-strong bg-surface text-ink enabled:hover:border-primary enabled:hover:text-primary-ink`;
+const miniMain = `${miniBase} border-primary bg-primary text-on-primary enabled:hover:bg-primary-hover`;
+
+/** 読みの深さを覚えておく localStorage のキー */
+const DEPTH_KEY = "kifu-chou:analysis-depth";
 
 const MODE_CHIP = {
   variation: "bg-variation text-surface",
@@ -114,12 +122,32 @@ export function GameReplay({
   const inVariation = view.inVariation && variation !== null;
   const mode = editor ? "edit" : view.pv ? "pv" : inVariation ? "variation" : "game";
 
+  // 読みの深さ（今の局面を読む時間）。このブラウザに覚えておく
+  const [depthMs, setDepthMs] = useState<number>(DEPTHS[0].ms);
+  useEffect(() => {
+    try {
+      const saved = Number(localStorage.getItem(DEPTH_KEY));
+      if (DEPTHS.some((d) => d.ms === saved)) setDepthMs(saved);
+    } catch {
+      // 読めなければふつうの深さのまま
+    }
+  }, []);
+  const changeDepth = (ms: number) => {
+    setDepthMs(ms);
+    try {
+      localStorage.setItem(DEPTH_KEY, String(ms));
+    } catch {
+      // 覚えられなくても、このページのあいだは使う
+    }
+  };
+
   const analysis = useAnalysis({
     gameId: game.id,
     movesHash: game.movesHash,
     record,
     replay,
     target: board.analysis?.target ?? null,
+    currentMovetimeMs: depthMs,
   });
   const { evals, deep, sides, moves } = analysis;
   const graph = useMemo(
@@ -127,34 +155,25 @@ export function GameReplay({
     [evals, deep, sides, moves],
   );
 
-  // スマホで下の欄に出すもの。分岐を指し始めたら分岐の欄、読み筋を盤で見始めたら解析の欄に切り替える
-  const [tab, setTab] = useState<Tab>("moves");
-  const [seenMode, setSeenMode] = useState(mode);
-  // 今の mode になったときの分岐（編集を終えたときに、新しい分岐ができたかを見分ける）
-  const [seenVariation, setSeenVariation] = useState(variation);
-  if (mode !== seenMode) {
-    setSeenMode(mode);
-    setSeenVariation(variation);
-    // 読み筋や編集を閉じて元の分岐に戻っただけなら、見ていた欄のままにする
-    // （読み筋から駒を動かしたり、編集を終えたりして新しい分岐ができたときは、分岐の欄に切り替える）
-    const back = (seenMode === "pv" || seenMode === "edit") && variation === seenVariation;
-    if (mode === "variation" && !back) setTab("variation");
-    else if (mode === "pv") setTab("analysis");
-  }
-  const showVariation = variation !== null && !editor;
-  const shownTab: Tab = tab === "variation" && !showVariation ? "moves" : tab;
-  const tabs: { id: Tab; label: string }[] = [
-    { id: "moves", label: "棋譜" },
-    { id: "analysis", label: "解析" },
-    ...(showVariation ? [{ id: "variation" as const, label: "分岐" }] : []),
-    { id: "info", label: "情報" },
-  ];
-  /** スマホで、選んでいない欄を隠す（広い画面ではすべて並べる） */
-  const panel = (id: Tab) => (shownTab === id ? "" : "max-md:hidden");
+  // スマホのメニュー（盤の反転・編集・ダウンロード・対局の情報）
+  const menuRef = useRef<HTMLDialogElement>(null);
+  const closeMenu = () => menuRef.current?.close();
+  // 開いたまま広い画面（横向きなど）になったら閉じる。メニューは広い画面では出さないので、
+  // 見えないモーダルが残ってページが押せなくなるのを防ぐ（--breakpoint-md と同じ値）
+  useEffect(() => {
+    const wide = window.matchMedia("(min-width: 45rem)");
+    const onWide = () => {
+      if (wide.matches) menuRef.current?.close();
+    };
+    wide.addEventListener("change", onWide);
+    return () => wide.removeEventListener("change", onWide);
+  }, []);
 
   // キーボード: ← → で 1 手ずつ（読み筋・分岐・本譜の、見ているものの中で）、Esc で閉じる
   const onKey = (e: KeyboardEvent) => {
     if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    // メニューを開いているあいだは、盤を動かさない（Esc はメニューを閉じるだけにする）
+    if (menuRef.current?.open) return;
     // ボタンと同じく、棋譜を読み込むまで（読めなかったときも）動かさない
     if (!replay) return;
     const target = e.target as HTMLElement | null;
@@ -168,6 +187,7 @@ export function GameReplay({
     const delta = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
     if (e.key === "Home") nav.toEnd("first");
     else if (e.key === "End") nav.toEnd("last");
+    else if (delta === 1) forward();
     else if (delta) nav.step(delta);
     else return;
     e.preventDefault();
@@ -192,8 +212,7 @@ export function GameReplay({
     if (top < list.scrollTop || top + row.offsetHeight > list.scrollTop + list.clientHeight) {
       list.scrollTo({ top: top - list.clientHeight / 2 + row.offsetHeight / 2 });
     }
-    // スマホで棋譜の欄を開き直したときも、今の手まで動かす（隠れているあいだは動かせない）
-  }, [ply, replay, shownTab]);
+  }, [ply, replay]);
 
   const players: Record<"sente" | "gote", BoardPlayer> = {
     sente: { name: game.senteName, rank: game.senteRank, isMe: game.mySide === "sente" },
@@ -250,6 +269,51 @@ export function GameReplay({
   // スマホでは、盤の下に今の局面の形勢を、再生の操作の欄に印を出す（解析の欄を開かなくても見えるように）
   const now = currentEval(analysis, graph, board.analysis);
 
+  // 分岐の最後まで来たら、▶ で今の局面の最善手を盤で指して、分岐を 1 手のばす。
+  // のびた局面もエンジンがそのまま読むので、▶ を押し続けると、その先どうなるかを 1 手ずつ見られる。
+  // 本譜の最後（投了など）では、▶ で勝手に指さない（読み筋を押して読み筋・分岐に入ったときだけ続ける）
+  const atLineEnd =
+    replay !== null &&
+    !editor &&
+    board.playable &&
+    mode === "variation" &&
+    position.index === position.last;
+  const bestNext = atLineEnd ? (now.shown?.pv[0] ?? null) : null;
+  // 読み筋の最後では、▶ でその読み筋を分岐にする（そこから先は、上と同じく最善手で続きを指せる）
+  // ただし、本譜から読み筋を開いていて分岐を覚えているときは、その分岐を黙って置き換えないよう、分岐にしない
+  const atPvEnd =
+    view.pv !== null &&
+    view.pv.index === view.pv.moves.length &&
+    view.pv.index > 0 &&
+    (!view.variation || view.inVariation);
+  const forward = () => {
+    if (canForward) nav.step(1);
+    else if (atPvEnd) nav.adoptPv();
+    else if (bestNext) nav.playUsi(bestNext);
+  };
+  const canGoOn = canForward || atPvEnd || bestNext !== null;
+  const forwardLabel = canForward
+    ? "1手進む"
+    : atPvEnd
+      ? "読み筋を分岐にして続きを読む"
+      : bestNext
+        ? "最善手を指して1手進む"
+        : "1手進む";
+  /** ▶ が最善手を指すときは、読み筋の色の輪を付けて、ふつうの「1 手進む」と見分けられるようにする */
+  const autoNext =
+    !canForward && (bestNext || atPvEnd) ? "ring-3 ring-pv ring-offset-1 ring-offset-bg" : "";
+  /** 分岐・本譜の最後で、▶ の働きを伝える一言 */
+  // 読み終えても指す手がない局面（詰みなど）では、何も出さない
+  const noMove = now.shown !== null && now.shown !== undefined && now.shown.pv.length === 0;
+  const endHint =
+    !atLineEnd || noMove
+      ? null
+      : bestNext
+        ? "▶ で最善手を指して、続きを読みます"
+        : analysis.engine.status === "ready"
+          ? "読んでいます…（読めたら ▶ で続きを指せます）"
+          : "「解析する」を押すと、▶ で最善手を続けて指せます";
+
   const flipButton = (className: string) => (
     <button
       type="button"
@@ -273,6 +337,40 @@ export function GameReplay({
     >
       <EditIcon size={20} />
     </button>
+  );
+
+  /** KIF・CSA のダウンロード（広い画面は右の列、スマホはメニューの中） */
+  const downloads = (className: string, titleId: string) => (
+    <section className={className} aria-labelledby={titleId}>
+      <h2 id={titleId} className="pb-2 text-[0.95rem] font-black">
+        ダウンロード
+      </h2>
+      <div className="grid grid-cols-2 gap-2">
+        {(
+          [
+            ["KIF", "kif", (r: KifRecord) => `\uFEFF${exportKif(r)}`],
+            ["CSA", "csa", (r: KifRecord, meta: GameMeta) => exportCsa(r, meta)],
+          ] as const
+        ).map(([label, ext, make]) => (
+          <button
+            key={ext}
+            type="button"
+            disabled={loaded.status !== "ready"}
+            onClick={() => {
+              if (loaded.status === "ready")
+                downloadText(`${fileBase}.${ext}`, make(loaded.record, loaded.meta));
+            }}
+            className={button("secondary", "sm")}
+          >
+            <DownloadIcon size={18} />
+            {label}
+          </button>
+        ))}
+      </div>
+      <p className="mt-2 text-[0.8rem] text-ink-soft">
+        ほかの将棋ソフトで読み込めます（分岐は含みません）。
+      </p>
+    </section>
   );
 
   /**
@@ -403,11 +501,11 @@ export function GameReplay({
           </button>
           <button
             type="button"
-            className={`${ctrlMain} max-md:order-4`}
-            onClick={() => nav.step(1)}
-            disabled={!canForward}
-            aria-label="1手進む"
-            title="1手進む（→）"
+            className={`${ctrlMain} max-md:order-4 ${autoNext}`}
+            onClick={forward}
+            disabled={!canGoOn}
+            aria-label={forwardLabel}
+            title={`${forwardLabel}（→）`}
           >
             <ChevronRightIcon size={26} />
           </button>
@@ -428,9 +526,282 @@ export function GameReplay({
     </div>
   );
 
+  // スマホで、盤の下の名前の行の左に出す今の局面と分岐の操作。本譜の手は棋譜のメニューに、読み筋の手は解析の欄に
+  // 出ているので、分岐の手・分岐の操作・印・終局のときだけ出す（今の局面の読み上げは下の欄の aria-live で行う）
+  const statusButton =
+    "inline-flex h-7 shrink-0 cursor-pointer items-center rounded-md border-[1.5px] border-line-strong bg-surface px-1.5 font-heading text-[0.72rem] font-black text-ink transition hover:border-primary";
+  const showPhoneStatus =
+    mode === "variation" ||
+    (mode === "game" && (variation !== null || now.mark !== null || (atEnd && !!replay?.ending)));
+  const phoneStatus = showPhoneStatus ? (
+    <div className="flex min-w-0 items-center gap-1 font-heading text-[0.8rem] font-black md:hidden">
+      <span aria-hidden="true" className="flex min-w-0 items-center gap-1">
+        {status.chip && (
+          <span
+            className={`shrink-0 rounded-full px-1.5 text-[0.68rem] leading-[1.35rem] ${MODE_CHIP[mode as keyof typeof MODE_CHIP]}`}
+          >
+            {status.chip}
+          </span>
+        )}
+        {mode === "variation" && <span className="truncate">{status.move ?? status.where}</span>}
+        {now.mark && <MarkBadge mark={now.mark} short className="shrink-0 text-[0.62rem]" />}
+        {atEnd && replay?.ending && (
+          <span className="shrink-0 rounded-full bg-primary-soft px-1.5 text-[0.68rem] text-primary-ink">
+            {replay.ending}
+          </span>
+        )}
+      </span>
+      {mode === "variation" && (
+        <>
+          <button type="button" className={statusButton} onClick={nav.returnToMain}>
+            本譜へ
+          </button>
+          <button
+            type="button"
+            className={statusButton}
+            onClick={nav.discardVariation}
+            aria-label="分岐を消す"
+          >
+            消す
+          </button>
+        </>
+      )}
+      {mode === "game" && variation && (
+        <button
+          type="button"
+          className={`${statusButton} text-variation`}
+          onClick={nav.resumeVariation}
+        >
+          分岐に戻る
+        </button>
+      )}
+    </div>
+  ) : null;
+
+  // スマホの棋譜は、選択肢のメニュー（<select>）から選んで移る
+  const moveSelect = (
+    <select
+      // 分岐・読み筋を見ているあいだは、本譜の手ではなく「分岐を表示中」を選んだ状態にする
+      // （本譜のどの手を選んでも値が変わり、その手に戻れるように）
+      value={mode === "game" || mode === "edit" ? ply : -1}
+      disabled={!replay}
+      onChange={(e) => {
+        const n = Number(e.target.value);
+        if (n >= 0) nav.goToMainPly(n);
+      }}
+      aria-label="棋譜（選んだ手に移る）"
+      className="h-9 min-w-0 flex-1 cursor-pointer truncate rounded-lg border-[1.5px] border-line-strong bg-surface px-2 font-heading text-[0.85rem] font-black text-ink transition focus-visible:border-primary disabled:opacity-50"
+    >
+      {mode !== "game" && mode !== "edit" && (
+        <option value={-1} disabled>
+          {mode === "pv" ? "読み筋を表示中" : "分岐を表示中"}
+        </option>
+      )}
+      <option value={0}>0 開始局面</option>
+      {replay?.moves.map((m) => {
+        const mark = graph?.marks[m.ply];
+        return (
+          <option key={m.ply} value={m.ply}>
+            {m.ply} {m.text}
+            {mark ? ` ${MARK_SYMBOL[mark]}` : ""}
+            {replay.ending && m.ply === total ? `（${replay.ending}）` : ""}
+          </option>
+        );
+      })}
+    </select>
+  );
+
+  /**
+   * スマホの下の欄（画面の一番下に寄せる）: 小さい操作の行（メニュー・棋譜・再生）と、スクロールしない小さい解析の欄。
+   * 分岐の操作は盤の下の名前の行の左に、読み筋の操作は解析の欄の中に出す（この欄の高さを変えないため）
+   */
+  const phoneDock = (
+    <div className="mt-auto flex min-h-0 flex-col gap-1.5 md:hidden">
+      {/* 読み上げ用の今の局面（見た目は盤の下の名前の行の左に出している） */}
+      <p className="sr-only" aria-live="polite">
+        {status.chip ? `${status.chip} ` : ""}
+        {status.where} {status.move ?? ""}
+      </p>
+      <div className="flex shrink-0 items-center gap-1.5" role="group" aria-label="再生">
+        <button
+          type="button"
+          className={`${mini} w-10`}
+          onClick={() => menuRef.current?.showModal()}
+          aria-label="メニュー（盤の反転・編集・ダウンロード・対局の情報）"
+        >
+          <MenuIcon size={18} />
+        </button>
+        {moveSelect}
+        <button
+          type="button"
+          className={`${mini} w-9`}
+          onClick={() => nav.toEnd("first")}
+          disabled={!canBack}
+          aria-label="最初へ"
+        >
+          <ChevronFirstIcon size={18} />
+        </button>
+        <button
+          type="button"
+          className={`${miniMain} w-11`}
+          onClick={() => nav.step(-1)}
+          disabled={!canBack}
+          aria-label="1手戻る"
+        >
+          <ChevronLeftIcon size={20} />
+        </button>
+        <button
+          type="button"
+          className={`${miniMain} w-11 ${autoNext}`}
+          onClick={forward}
+          disabled={!canGoOn}
+          aria-label={forwardLabel}
+        >
+          <ChevronRightIcon size={20} />
+        </button>
+        <button
+          type="button"
+          className={`${mini} w-9`}
+          onClick={() => nav.toEnd("last")}
+          disabled={!canForward}
+          aria-label="最後へ"
+        >
+          <ChevronLastIcon size={18} />
+        </button>
+      </div>
+
+      {aside && <div className="max-h-44 shrink-0 overflow-y-auto overscroll-contain">{aside}</div>}
+
+      <CompactAnalysis
+        view={analysis}
+        graph={graph}
+        total={total}
+        position={board.analysis}
+        pv={view.pv ? { texts: board.pvTexts, index: view.pv.index } : null}
+        // スマホでは、読み筋を押したら読み筋をそのまま分岐にする（▶ で先へ進め、最後からは最善手で続けられる）
+        onOpenPv={nav.branchPv}
+        onPvIndex={nav.goToPvIndex}
+        onClosePv={nav.closePv}
+        closeLabel={returnLabel}
+        onPlayBest={nav.playUsi}
+        onAdoptPv={nav.adoptPv}
+        hint={endHint}
+        className="shrink-0"
+      />
+    </div>
+  );
+
+  /** スマホのメニュー（画面の下から出す）。盤の反転・編集・ダウンロード・対局の情報・削除・一覧へ戻る */
+  const menuItem =
+    "flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-xl px-3 font-heading font-black text-ink transition hover:bg-tint disabled:cursor-default disabled:opacity-40";
+  const phoneMenu = (
+    <dialog
+      ref={menuRef}
+      aria-label="メニュー"
+      onClick={(e) => {
+        // 外側（背景）を押したら閉じる
+        if (e.target === e.currentTarget) closeMenu();
+      }}
+      className="m-0 mt-auto max-h-[85svh] w-full max-w-none overflow-y-auto overscroll-contain rounded-t-2xl bg-bg p-0 text-ink shadow-pop backdrop:bg-ink/40 md:hidden"
+    >
+      <div className="grid gap-1 px-3 pt-2 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))]">
+        <div className="flex items-center justify-between px-1">
+          <h2 className="font-heading text-[1rem] font-black">メニュー</h2>
+          <button
+            type="button"
+            className="grid size-11 cursor-pointer place-items-center rounded-full text-ink-soft hover:bg-tint"
+            onClick={closeMenu}
+            aria-label="閉じる"
+          >
+            <CloseIcon size={20} />
+          </button>
+        </div>
+        <button
+          type="button"
+          className={menuItem}
+          aria-pressed={flipped}
+          onClick={() => {
+            setFlipped((v) => !v);
+            closeMenu();
+          }}
+        >
+          <FlipIcon size={20} />
+          盤を反転{flipped ? "（反転中）" : ""}
+        </button>
+        <button
+          type="button"
+          className={menuItem}
+          disabled={!replay || !board.playable}
+          onClick={() => {
+            closeMenu();
+            board.editorActions.start();
+          }}
+        >
+          <EditIcon size={20} />
+          盤面を編集
+        </button>
+        <section
+          className="mt-2 grid gap-1.5 rounded-xl bg-tint/60 px-3 pt-2.5 pb-3"
+          aria-labelledby="graph-title-phone"
+        >
+          <h2 id="graph-title-phone" className="text-[0.95rem] font-black">
+            評価値のグラフ
+          </h2>
+          {graph ? (
+            <>
+              <EvalGraph
+                data={graph}
+                summary={graphSummary(graph.evals)}
+                total={total}
+                ply={inVariation && variation ? variation.branchPly : ply}
+                branchPly={
+                  variation && inVariation && !variation.edited ? variation.branchPly : null
+                }
+                onSelect={selectPly}
+              />
+              <p className="text-[0.75rem] text-ink-soft">
+                押すかなぞると、その手数の局面に移ります。
+                {(["blunder", "dubious"] as const).map((m) => (
+                  <span key={m} className="ml-2 inline-flex items-center gap-1">
+                    <MarkDot mark={m} className="size-2.5" />
+                    {MARK_LABEL[m]}
+                  </span>
+                ))}
+              </p>
+            </>
+          ) : (
+            <p className="text-[0.8rem] text-ink-soft">
+              解析すると、ここに評価値のグラフが出ます。
+            </p>
+          )}
+        </section>
+        <section
+          className="mt-2 grid gap-1.5 rounded-xl bg-tint/60 px-3 pt-2.5 pb-3"
+          aria-labelledby="depth-title-phone"
+        >
+          <h2 id="depth-title-phone" className="text-[0.95rem] font-black">
+            読みの深さ
+          </h2>
+          <DepthPicker value={depthMs} onChange={changeDepth} />
+        </section>
+        {downloads("mt-2 rounded-xl bg-tint/60 px-3 pt-2.5 pb-3", "downloads-title-phone")}
+        {info && (
+          <div className="mt-2 grid gap-1 rounded-xl bg-tint/60 px-3 py-2.5">
+            {info.summary}
+            {info.footer}
+          </div>
+        )}
+      </div>
+    </dialog>
+  );
+
   return (
     // スマホ（縦向き）では、盤・再生の操作・下の欄を縦に並べて画面の高さに収め、下の欄の中だけをスクロールする
-    <div className="grid items-start gap-4 max-md:flex max-md:flex-col max-md:items-stretch max-md:gap-2 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-7 phone:min-h-0 phone:flex-1">
+    <div
+      data-editing={editor ? "" : undefined}
+      data-asking={aside && !editor ? "" : undefined}
+      className="grid items-start gap-4 max-md:flex max-md:flex-col max-md:items-stretch max-md:gap-2 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-7 phone:min-h-0 phone:flex-1"
+    >
       <section
         className={`grid min-w-0 gap-2.5 max-md:-mt-1 max-md:flex max-md:flex-col max-md:gap-1.5 lg:sticky lg:top-19 ${editor ? "phone:min-h-0 phone:flex-1" : "max-md:shrink-0"}`}
         aria-label="盤面"
@@ -446,6 +817,7 @@ export function GameReplay({
           toast={board.toast}
           tone={mode}
           clearTopRight
+          bottomStart={editor ? null : phoneStatus}
         />
         {board.drag.ghost}
 
@@ -462,7 +834,7 @@ export function GameReplay({
 
         {editor ? (
           // スマホでは盤の下の残りの高さに収め、その中でスクロールする
-          <div className="min-w-0 phone:min-h-40 phone:flex-1 phone:overflow-y-auto phone:overscroll-contain">
+          <div className="min-w-0 phone:min-h-0 phone:flex-1 phone:overflow-y-auto phone:overscroll-contain">
             <BoardEditor
               editor={editor}
               flipped={flipped}
@@ -510,54 +882,21 @@ export function GameReplay({
               </span>
               駒を動かすと分岐を指せます
             </p>
+            {endHint && (
+              <p className="text-center text-[0.75rem] font-bold text-pv" aria-live="polite">
+                {endHint}
+              </p>
+            )}
           </div>
         )}
       </section>
 
-      {!editor && (
-        <EvalStrip
-          score={now.shown?.score ?? null}
-          top={flipped ? "sente" : "gote"}
-          bottom={flipped ? "gote" : "sente"}
-          className="md:hidden"
-        />
-      )}
-
-      {/*
-        広い画面では右の列（狭ければ盤の下）にすべての欄を並べる。
-        スマホでは 1 つの箱にまとめ、上の切り替えで選んだ欄だけを出す（編集中は編集の道具を出すので隠す）
-      */}
-      <aside
-        className={`grid min-w-0 gap-4 max-md:relative max-md:flex max-md:h-[min(30rem,85svh)] max-md:flex-col max-md:gap-0 max-md:overflow-hidden max-md:card phone:h-auto phone:min-h-28 phone:flex-1 ${editor ? "max-md:hidden" : ""}`}
-      >
-        <div className="flex shrink-0 items-center gap-1 border-b border-line px-1.5 py-0.5 md:hidden">
-          <div className="flex min-w-0 flex-1 gap-0.5" role="group" aria-label="下に出す欄">
-            {tabs.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                aria-pressed={shownTab === t.id}
-                onClick={() => setTab(t.id)}
-                className={`min-h-10 flex-1 cursor-pointer rounded-full px-1 font-heading text-[0.88rem] font-black whitespace-nowrap transition not-aria-pressed:text-ink-soft not-aria-pressed:hover:bg-tint aria-pressed:bg-ink aria-pressed:text-bg ${t.id === "variation" ? "not-aria-pressed:text-variation" : ""}`}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-          {flipButton("max-md:size-10")}
-          {editButton("max-md:size-10")}
-        </div>
-
-        {aside && (
-          <div className="min-w-0 max-md:max-h-[60%] max-md:shrink-0 max-md:overflow-y-auto max-md:overscroll-contain max-md:border-b max-md:border-line">
-            {aside}
-          </div>
-        )}
+      {/* 広い画面では右の列（狭ければ盤の下）にすべての欄を並べる。スマホでは下の小さい欄とメニューに分けて出す */}
+      <aside className="grid min-w-0 gap-4 max-md:hidden">
+        {aside && <div className="min-w-0">{aside}</div>}
 
         {variation && !editor && (
-          <div
-            className={`min-w-0 max-md:min-h-0 max-md:flex-1 max-md:overflow-y-auto max-md:overscroll-contain ${panel("variation")}`}
-          >
+          <div className="min-w-0">
             <VariationPanel
               variation={variation}
               texts={board.variationTexts}
@@ -566,15 +905,11 @@ export function GameReplay({
               onReturn={nav.returnToMain}
               onResume={nav.resumeVariation}
               onDiscard={nav.discardVariation}
-              shown={shownTab === "variation"}
-              className={`${flatOnMobile} max-md:ring-0`}
             />
           </div>
         )}
 
-        <div
-          className={`min-w-0 max-md:min-h-0 max-md:flex-1 max-md:overflow-y-auto max-md:overscroll-contain ${panel("analysis")}`}
-        >
+        <div className="min-w-0">
           <AnalysisPanel
             view={analysis}
             graph={graph}
@@ -588,21 +923,18 @@ export function GameReplay({
             onPvIndex={nav.goToPvIndex}
             onClosePv={nav.closePv}
             closeLabel={returnLabel}
-            className={flatOnMobile}
+            onPlayBest={nav.playUsi}
+            depth={{ value: depthMs, onChange: changeDepth }}
           />
         </div>
 
-        <section
-          className={`overflow-hidden card max-md:flex max-md:min-h-0 max-md:flex-1 max-md:flex-col ${flatOnMobile} ${panel("moves")}`}
-          aria-labelledby="moves-title"
-        >
-          <h2 id="moves-title" className="px-4 pt-3 pb-2 text-[0.95rem] font-black max-md:sr-only">
+        <section className="overflow-hidden card" aria-labelledby="moves-title">
+          <h2 id="moves-title" className="px-4 pt-3 pb-2 text-[0.95rem] font-black">
             棋譜
           </h2>
-          {/* スマホでは 2 列（先手・後手）に並べて、低い欄でも多くの手が見えるようにする */}
           <ol
             ref={listRef}
-            className="max-h-[50vh] overflow-y-auto overscroll-contain border-t border-line px-2 pb-2 max-md:grid max-md:max-h-none max-md:min-h-0 max-md:flex-1 max-md:auto-rows-min max-md:grid-cols-2 max-md:gap-x-1 max-md:pt-1 lg:max-h-[min(30rem,calc(100dvh-24rem))]"
+            className="max-h-[50vh] overflow-y-auto overscroll-contain border-t border-line px-2 pb-2 lg:max-h-[min(30rem,calc(100dvh-24rem))]"
           >
             <MoveRow
               ply={0}
@@ -611,10 +943,6 @@ export function GameReplay({
               onSelect={selectPly}
               wide
             />
-            {/* 駒落ちのように後手から指す対局でも、左の列を先手・右の列を後手にそろえる */}
-            {replay?.moves[0]?.side === "gote" && (
-              <li aria-hidden="true" className="hidden max-md:block" />
-            )}
             {replay?.moves.map((m) => (
               <MoveRow
                 key={m.ply}
@@ -646,103 +974,13 @@ export function GameReplay({
           </ol>
         </section>
 
-        <div
-          className={`grid min-w-0 gap-4 max-md:min-h-0 max-md:flex-1 max-md:content-start max-md:gap-0 max-md:overflow-y-auto max-md:overscroll-contain md:contents ${panel("info")}`}
-        >
-          {info && <div className="grid gap-1 px-4 pt-1 md:hidden">{info.summary}</div>}
-          <section
-            className={`card px-4 pt-3 pb-3.5 ${flatOnMobile}`}
-            aria-labelledby="downloads-title"
-          >
-            <h2 id="downloads-title" className="pb-2 text-[0.95rem] font-black">
-              ダウンロード
-            </h2>
-            <div className="grid grid-cols-2 gap-2">
-              {(
-                [
-                  ["KIF", "kif", (r: KifRecord) => `\uFEFF${exportKif(r)}`],
-                  ["CSA", "csa", (r: KifRecord, meta: GameMeta) => exportCsa(r, meta)],
-                ] as const
-              ).map(([label, ext, make]) => (
-                <button
-                  key={ext}
-                  type="button"
-                  disabled={loaded.status !== "ready"}
-                  onClick={() => {
-                    if (loaded.status === "ready")
-                      downloadText(`${fileBase}.${ext}`, make(loaded.record, loaded.meta));
-                  }}
-                  className={button("secondary", "sm")}
-                >
-                  <DownloadIcon size={18} />
-                  {label}
-                </button>
-              ))}
-            </div>
-            <p className="mt-2 text-[0.8rem] text-ink-soft">
-              ほかの将棋ソフトで読み込めます（分岐は含みません）。
-            </p>
-          </section>
-          {info && <div className="grid gap-1 px-4 pb-4 md:hidden">{info.footer}</div>}
-        </div>
+        {downloads("card px-4 pt-3 pb-3.5", "downloads-title")}
       </aside>
 
-      {playbar("md:hidden")}
+      {editor ? playbar("md:hidden") : phoneDock}
+      {phoneMenu}
     </div>
   );
-}
-
-/**
- * スマホで盤の下に出す、今の局面の形勢（左が盤の上側、右が盤の下側。数字はそれぞれの側から見た評価値）。
- * 解析の欄を開かなくても、どちらがよいかがひと目で分かるように
- */
-function EvalStrip({
-  score,
-  top,
-  bottom,
-  className = "",
-}: {
-  /** 先手から見た点数。まだなければ null */
-  score: Score | null;
-  top: Side;
-  bottom: Side;
-  className?: string;
-}) {
-  const share = score ? winRate(score, bottom) : 0.5;
-  return (
-    <div
-      className={`flex shrink-0 items-center gap-2 font-heading text-[0.78rem] font-black tabular-nums ${className}`}
-      role="img"
-      aria-label={`形勢: ${describeScore(score) ?? "まだ解析していません"}`}
-    >
-      <span className="w-[4.6em] shrink-0 truncate text-ink-soft">
-        <span aria-hidden="true">{SIDE_MARK[top]}</span> {povScore(score, top)}
-      </span>
-      <span className="flex h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-tint">
-        {score && (
-          <>
-            <span
-              className="h-full bg-ink-soft/55 transition-[width] duration-300"
-              style={{ width: `${(1 - share) * 100}%` }}
-            />
-            <span className="h-full flex-1 bg-primary transition-[width] duration-300" />
-          </>
-        )}
-      </span>
-      <span className="w-[4.6em] shrink-0 truncate text-right">
-        {povScore(score, bottom)} <span aria-hidden="true">{SIDE_MARK[bottom]}</span>
-      </span>
-    </div>
-  );
-}
-
-/** side から見た評価値の短い書き方（`+86`、`-86`、`7手詰`）。点数がなければ `—` */
-function povScore(score: Score | null, side: Side): string {
-  if (!score) return "—";
-  const sign = side === "sente" ? 1 : -1;
-  if (score.mate !== null) return sign * score.mate > 0 ? `${Math.abs(score.mate)}手詰` : "";
-  const cp = sign * score.cp;
-  return cp > 0 ? `+${cp}` : String(cp);
 }
 
 function MoveRow({

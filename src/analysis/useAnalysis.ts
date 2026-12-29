@@ -18,6 +18,7 @@ import {
 import type { LoadProgress, UsiEngine } from "./engine";
 import {
   AnalysisRunner,
+  CURRENT_MOVETIME_MS,
   PASS_MOVETIME_MS,
   targetKey,
   type CurrentEval,
@@ -28,6 +29,8 @@ import {
 
 /** 手数を動かしてから今の局面を読み始めるまでの待ち時間（続けて動かしている間は読まない） */
 const CURRENT_DEBOUNCE_MS = 150;
+/** エンジンが止まったときに黙って起動し直すのは、この時間に 1 回まで */
+const AUTO_RESTART_WINDOW_MS = 5 * 60 * 1000;
 
 export type EngineState =
   | { status: "idle" }
@@ -52,6 +55,8 @@ export type AnalysisView = {
   moves: (string | null)[];
   start: () => void;
   stopPass: () => void;
+  /** 解析をすべて止めて、エンジンを捨てる（それまでの結果は残す。次に start で読み込み直す） */
+  stop: () => void;
 };
 
 export function useAnalysis({
@@ -60,6 +65,7 @@ export function useAnalysis({
   record,
   replay,
   target,
+  currentMovetimeMs = CURRENT_MOVETIME_MS,
 }: {
   gameId: string;
   movesHash: string;
@@ -67,6 +73,8 @@ export function useAnalysis({
   replay: Replay | null;
   /** 今の局面の解析で読む局面（本譜の手数か、分岐・編集した局面）。null なら読まない */
   target: CurrentTarget | null;
+  /** 今の局面を読む時間（読みの深さ） */
+  currentMovetimeMs?: number;
 }): AnalysisView {
   const [engine, setEngine] = useState<EngineState>({ status: "idle" });
   const [snapshot, setSnapshot] = useState<RunnerSnapshot | null>(null);
@@ -78,6 +86,13 @@ export function useAnalysis({
     targetRef.current = target;
   }, [target]);
   const currentKey = target ? targetKey(target) : null;
+
+  // 読みの深さを変えたら、動いているエンジンにも伝える（今の局面をその深さで読み直す）
+  const movetimeRef = useRef(currentMovetimeMs);
+  useEffect(() => {
+    movetimeRef.current = currentMovetimeMs;
+    runnerRef.current?.setCurrentMovetime(currentMovetimeMs);
+  }, [currentMovetimeMs]);
 
   const game = useMemo(() => {
     if (!record || !replay) return null;
@@ -109,6 +124,9 @@ export function useAnalysis({
     };
   }, [game, gameId, movesHash]);
 
+  /** 最後に黙って起動し直した時刻（何度も止まるときは、起動し直さずにエラーを出す） */
+  const lastAutoRestartRef = useRef(0);
+  const restartPendingRef = useRef(false);
   /** 読み込み中のエンジンを止める合図。対局を離れたり失敗したりしたら止める */
   const loadAbortRef = useRef<AbortController | null>(null);
 
@@ -133,13 +151,13 @@ export function useAnalysis({
     return () => clearTimeout(timer);
   }, [currentKey, engine.status]);
 
-  const start = () => {
+  const start = (restarting = false) => {
     if (!game) return;
     if (runnerRef.current) {
       runnerRef.current.startPass();
       return;
     }
-    if (engine.status === "loading") return;
+    if (engine.status === "loading" && !restarting) return;
     setEngine({ status: "loading", progress: null });
     const abort = new AbortController();
     loadAbortRef.current = abort;
@@ -170,6 +188,7 @@ export function useAnalysis({
         if (abort.signal.aborted) return;
         const usable = isUsable(saved, { movesHash, positions: game.positions.length });
         const runner = new AnalysisRunner(usi, game, {
+          currentMovetimeMs: movetimeRef.current,
           initial: usable ? saved.evals : undefined,
           initialDeep: usable ? saved.deep : undefined,
           onChange: setSnapshot,
@@ -204,12 +223,40 @@ export function useAnalysis({
   };
 
   const fail = (e: unknown) => {
+    // 起動し直しを予約したあとに届いた、同じ止まり方の 2 回目の知らせ（ランナーの onError と onFailure）は無視する
+    if (restartPendingRef.current) return;
+    const wasReady = engineRef.current !== null && runnerRef.current !== null;
     shutdown();
     setSnapshot((s) => s && { ...s, passRunning: false, current: null });
+    // 動いていたエンジンが止まったとき（iPhone で裏に回したあとに止められた、など）は、
+    // 「解析中」のまま 1 回だけ黙って起動し直す（AUTO_RESTART_WINDOW_MS のあいだに 2 回止まったらエラーを出す）
+    const now = Date.now();
+    if (wasReady && now - lastAutoRestartRef.current > AUTO_RESTART_WINDOW_MS) {
+      lastAutoRestartRef.current = now;
+      setEngine({ status: "loading", progress: null });
+      // 状態を描き直してから（start が新しい状態を見るように）起動し直す
+      restartPendingRef.current = true;
+      setTimeout(() => {
+        restartPendingRef.current = false;
+        startRef.current(true);
+      }, 0);
+      return;
+    }
     setEngine({ status: "error", message: errorMessage(e) });
   };
 
+  const startRef = useRef(start);
+  useEffect(() => {
+    startRef.current = start;
+  });
+
   const stopPass = () => runnerRef.current?.stopPass();
+
+  const stop = () => {
+    shutdown();
+    setSnapshot((s) => s && { ...s, passRunning: false, verifying: null, current: null });
+    setEngine({ status: "idle" });
+  };
 
   const fromRunner =
     snapshot && (snapshot.evals.some((e) => e !== null) || snapshot.deep.some((e) => e !== null));
@@ -223,8 +270,9 @@ export function useAnalysis({
     current: snapshot?.current ?? null,
     sides: game?.sides ?? [],
     moves: game?.moves ?? [],
-    start,
+    start: () => start(),
     stopPass,
+    stop,
   };
 }
 

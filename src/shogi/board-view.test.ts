@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  adoptPv,
+  branchPv,
   analysisSpot,
   closePv,
   discardVariation,
@@ -166,6 +168,46 @@ describe("pv playback", () => {
     const v = play(openPv(goToMainPly(INITIAL_VIEW, main, 2), ["2g2f"]), "8c8d");
     expect(v.inVariation).toBe(false);
     expect(v.mainPly).toBe(4);
+  });
+
+  it("turns the shown pv position into a variation", () => {
+    const at2 = goToMainPly(INITIAL_VIEW, main, 2);
+    const v = adoptPv(goToPvIndex(openPv(at2, ["6g6f", "8c8d", "6f6e"]), 3), main);
+    expect(v.pv).toBeNull();
+    expect(v.variation).toMatchObject({ branchPly: 2, moves: ["6g6f", "8c8d", "6f6e"], index: 3 });
+    expect(shownMoves(v)).toEqual(["7g7f", "3c3d", "6g6f", "8c8d", "6f6e"]);
+  });
+
+  it("follows the main line when the adopted pv matches the game", () => {
+    const v = adoptPv(openPv(goToMainPly(INITIAL_VIEW, main, 2), ["2g2f"]), main);
+    expect(v).toMatchObject({ mainPly: 3, inVariation: false, pv: null });
+  });
+
+  it("turns a whole pv into a variation and shows the chosen move", () => {
+    const at2 = goToMainPly(INITIAL_VIEW, main, 2);
+    const v = branchPv(at2, main, ["6g6f", "8c8d", "6f6e"], 2);
+    expect(v.pv).toBeNull();
+    expect(v.variation).toMatchObject({ branchPly: 2, moves: ["6g6f", "8c8d", "6f6e"], index: 2 });
+    expect(shownMoves(v)).toEqual(["7g7f", "3c3d", "6g6f", "8c8d"]);
+    expect(step(v, main, 1).variation?.index).toBe(3);
+  });
+
+  it("shows the main line when the chosen pv move still follows the game", () => {
+    const at2 = goToMainPly(INITIAL_VIEW, main, 2);
+    const v = branchPv(at2, main, ["2g2f", "4c4d"], 1);
+    expect(v).toMatchObject({ mainPly: 3, inVariation: false });
+    expect(v.variation).toMatchObject({ branchPly: 3, moves: ["4c4d"] });
+  });
+
+  it("stops the branched pv at the first illegal move", () => {
+    const at2 = goToMainPly(INITIAL_VIEW, main, 2);
+    const v = branchPv(at2, main, ["6g6f", "6g6f"], 2);
+    expect(v.variation).toMatchObject({ moves: ["6g6f"], index: 1 });
+  });
+
+  it("does nothing when no pv is shown", () => {
+    const at2 = goToMainPly(INITIAL_VIEW, main, 2);
+    expect(adoptPv(at2, main)).toBe(at2);
   });
 
   it("opens a pv inside a variation and plays from it", () => {
