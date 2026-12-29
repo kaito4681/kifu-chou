@@ -3,6 +3,7 @@ import { SHORTCUT_NAME } from "../../shortcut/config";
 /**
  * 使い方の動画（public/howto/howto.mp4）の場面。
  * end は場面の終わりの秒で、tools/howto-video/build.sh の切り出し（(終了 - 開始) / 速さ の積み上げ）に合わせてある。
+ * 最後の場面だけは、できた動画の長さ（ffprobe で 18.38 秒。計算より少し短い）に合わせる。
  * 動画を作り直したら、ここも合わせる。
  */
 export const DEMO_SCENES = [
@@ -32,7 +33,7 @@ export const DEMO_SCENES = [
     body: "「解析する」で、評価値のグラフと悪手・疑問手が出ます。",
   },
   {
-    end: 18.4,
+    end: 18.38,
     title: "読み筋を盤で動かす",
     body: "最善手の読み筋を、盤で 1 手ずつ動かせます。",
   },

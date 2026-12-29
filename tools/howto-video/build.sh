@@ -17,7 +17,16 @@ trap 'rm -rf "$WORK"' EXIT
 
 # 画面の大きさ（縦横の比）は画面収録のまま変えず、見出しは下の帯に重ねる。
 # 見出しのフォント。BIZ UDPGothic Bold がなければ FONT で渡す
-FONT=${FONT:-$(fc-match -f '%{file}' 'BIZ UDPGothic:bold')}
+# （fc-match はフォントがなくても近いものを返すので、日本語のないフォントで作ってしまわないよう名前を確かめる）
+if [ -z "${FONT:-}" ]; then
+  case $(fc-match -f '%{family}' 'BIZ UDPGothic:bold') in
+  *"BIZ UDPGothic"*) FONT=$(fc-match -f '%{file}' 'BIZ UDPGothic:bold') ;;
+  *)
+    echo "BIZ UDPGothic Bold が見つからない。FONT=<日本語のフォントのファイル> を渡す" >&2
+    exit 1
+    ;;
+  esac
+fi
 WIDTH=600
 BAND=145 # 下の帯の高さ。将棋ウォーズの再生ボタンと Safari のアドレスバーが隠れる高さにする
 SIZE=42  # 見出しの文字の大きさ。トップページでは動画を小さく出すので、1 行だけを大きく書く
