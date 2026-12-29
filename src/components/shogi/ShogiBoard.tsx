@@ -406,7 +406,7 @@ function HandRow({
         toMove ? "border-primary/45" : "border-transparent"
       } ${editing && selected ? "border-dashed border-primary/60" : ""}`}
     >
-      <div className="inline-flex min-w-0 shrink items-center gap-1.5 text-[0.85rem] font-extrabold md:text-[0.9rem]">
+      <div className="inline-flex min-w-0 shrink-[100] items-center gap-1.5 text-[0.85rem] font-extrabold md:text-[0.9rem]">
         <span
           className={side === "sente" ? "text-ink" : "text-ink-soft"}
           aria-label={SIDE_LABEL[side]}
@@ -433,7 +433,7 @@ function HandRow({
         )}
       </div>
       <div
-        className="ml-auto flex shrink-0 flex-nowrap items-center justify-end gap-0.5 md:gap-1"
+        className="ml-auto flex min-w-0 flex-nowrap items-center justify-end gap-0.5 md:gap-1"
         aria-label={`${SIDE_LABEL[side]}の持ち駒: ${spoken}`}
         role="group"
       >
@@ -481,7 +481,7 @@ function HandPieceButton({
     </>
   );
   if (!interaction) {
-    return <span className="relative grid h-9 w-8 place-items-center">{body}</span>;
+    return <span className="relative grid h-9 w-8 min-w-4.5 shrink place-items-center">{body}</span>;
   }
   const source: BoardSource = { kind: "hand", side, piece: piece.type };
   const isSelected =
@@ -497,7 +497,7 @@ function HandPieceButton({
       onClick={() => {
         if (interaction.consumeClick()) interaction.onTap(source);
       }}
-      className={`relative grid h-10 w-8.5 cursor-pointer place-items-center rounded-lg transition md:h-11 md:w-9 ${
+      className={`relative grid h-10 w-8.5 min-w-4.5 shrink cursor-pointer place-items-center rounded-lg transition md:h-11 md:w-9 ${
         isSelected ? "bg-primary/30 ring-2 ring-primary" : "hover:bg-board/40"
       } ${"onPointerDown" in dragProps ? "touch-none" : ""}`}
       {...dragProps}
