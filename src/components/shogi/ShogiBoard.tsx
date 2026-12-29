@@ -481,7 +481,9 @@ function HandPieceButton({
     </>
   );
   if (!interaction) {
-    return <span className="relative grid h-9 w-8 min-w-4.5 shrink place-items-center">{body}</span>;
+    return (
+      <span className="relative grid h-9 w-8 min-w-4.5 shrink place-items-center">{body}</span>
+    );
   }
   const source: BoardSource = { kind: "hand", side, piece: piece.type };
   const isSelected =
