@@ -9,7 +9,10 @@ function currentYear(): string {
 
 export function Footer() {
   return (
-    <footer className="mt-16 border-t border-line pt-8 pb-[calc(2rem+env(safe-area-inset-bottom,0px))] text-[0.85rem] text-ink-soft">
+    <footer
+      data-site-chrome
+      className="mt-16 border-t border-line pt-8 pb-[calc(2rem+env(safe-area-inset-bottom,0px))] text-[0.85rem] text-ink-soft"
+    >
       <div className="container-page flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
         <div>
           <span className="inline-flex items-center gap-2 font-heading text-base font-black tracking-[0.01em] text-ink">

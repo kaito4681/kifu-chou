@@ -8,7 +8,7 @@ import "../styles/global.css";
 export default function Layout({ children }: { children: ReactNode }) {
   const { auth } = useShared();
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div data-site-root className="flex min-h-dvh flex-col">
       <Header user={auth.user} onLogin={() => void signInWithGoogle()} />
       <main className="flex-1">{children}</main>
       <Footer />

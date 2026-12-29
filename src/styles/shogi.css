@@ -60,11 +60,15 @@
 }
 
 /*
- * 盤（持ち駒の欄と座標を含む）の幅。画面の幅いっぱいまで使うが、盤と持ち駒と再生の操作が
- * 1 画面に収まるよう、画面の高さからも決める。盤の縦は横のおよそ 1.1 倍（マスが 1:1.1）。
- * --board-reserve は、盤の縦（横 × 1.1）のほかに縦に要る高さ:
- * - スマホ: ヘッダー（61px）・持ち駒の欄と座標（約 96px）・再生の操作（約 52px）・
+ * 盤（左右の持ち駒の列と座標を含む）の幅。画面の幅いっぱいまで使うが、盤と持ち駒と再生の操作が
+ * 1 画面に収まるよう、画面の高さからも決める。
+ * 高さは 100svh（iOS の Safari で下のバーが出ているときの高さ）を使う。100dvh はスクロールで
+ * バーが縮むたびに変わり、そのたびに盤の大きさが変わってしまうため。
+ * --board-ratio は、この幅に対する盤の縦の割合（マスは 1:1.1。スマホでは左右の持ち駒の列の分だけ小さい）。
+ * --board-reserve は、盤の縦のほかに縦に要る高さ:
+ * - スマホ（縦向き）: 名前の行 2 つと座標（約 90px）・形勢のバー（約 24px）・再生の操作（約 52px）・
  *   下の欄（棋譜・解析などの切り替えと中身、150px 以上は残す）・すき間
+ * - スマホ（横向き）: ヘッダー（61px）なども含める
  * - 広い画面: 盤を貼り付ける位置（76px）・再生のボタン（約 98px）・持ち駒の欄と座標
  *   （スライダーは画面の外にはみ出してもよい）
  * 低い画面でも小さくなりすぎないよう、--board-min は残す（収まらなければページをスクロールさせる）。
@@ -72,12 +76,22 @@
 @utility board-fit {
   --board-reserve: calc(374px + env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px));
   --board-min: 16rem;
-  max-width: max(var(--board-min), min(36rem, calc((100dvh - var(--board-reserve)) / 1.1)));
+  --board-ratio: 1.1;
+  max-width: max(
+    var(--board-min),
+    min(36rem, calc((100svh - var(--board-reserve)) / var(--board-ratio)))
+  );
   margin-inline: auto;
 
   /* 縦向きのスマホでは 1 画面に収めたいので、もう少し小さくしてもよい */
   @media (width < 45rem) and (height >= 30rem) {
     --board-min: 14rem;
+    --board-ratio: 0.95;
+    --board-reserve: calc(340px + env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px));
+  }
+  /* 低いスマホ（iPhone SE で Safari のバーが出ているときなど）では、下の欄を低くして盤を大きく残す */
+  @media (width < 45rem) and (30rem <= height < 40rem) {
+    --board-reserve: calc(290px + env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px));
   }
   @media (width >= 45rem) {
     --board-reserve: 300px;

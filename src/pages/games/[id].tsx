@@ -49,11 +49,12 @@ function useDetail(props: Props) {
 export default function GameDetailPage(props: Props) {
   const { game, askSide, answer } = useDetail(props);
   return (
-    // スマホ（縦向き）では、盤・再生の操作・棋譜や解析の欄を 1 画面（ヘッダーの下の高さ）に収める。
+    // スマホ（縦向き）では、盤・形勢・棋譜や解析の欄・再生の操作を 1 画面の高さ（100svh）に収め、ページはスクロールしない
+    // （ヘッダーの帯は global.css で隠す）。
     // 対局の情報・一覧へ戻るリンク・削除は、下の欄の「情報」に回す（広い画面では盤の上と下に出す）
     <div
       data-one-screen
-      className="container-page flex flex-col pt-1 pb-8 max-md:pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] md:pt-6 phone:h-[calc(100dvh-3.75rem-1px-env(safe-area-inset-top,0px))]"
+      className="container-page flex flex-col pt-1 pb-8 max-md:pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] md:pt-6 phone:h-svh phone:pt-[calc(0.25rem+env(safe-area-inset-top,0px))] phone:[--gutter:0.625rem]"
     >
       <BackLink className="max-md:hidden" />
       <GameSummary game={game} className="max-md:hidden" />

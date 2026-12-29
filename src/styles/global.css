@@ -123,9 +123,17 @@
   backdrop-filter: blur(10px);
 }
 
-/* 対局の画面はスマホで 1 画面に収めるので、ページの下のフッターを出さない（スクロールしないと見えないため） */
+/*
+ * 対局の画面はスマホで、ページ全体をスクロールしない 1 画面にする。ヘッダーの帯とフッターは出さない
+ * （メニューは右上に固定したボタンから開ける）。ページが動かないので、iOS の Safari の下のバーが
+ * 縮んだり伸びたりせず、画面の高さ（100svh）がバーのすぐ上までで変わらない
+ */
 @media (width < 45rem) and (height >= 30rem) {
-  body:has([data-one-screen]) footer {
+  body:has([data-one-screen]) [data-site-chrome] {
     display: none;
+  }
+  /* 外の枠の最小の高さ（100dvh）も外し、Safari の下のバーが縮んでいたときに 1 画面（100svh）より長くならないようにする */
+  body:has([data-one-screen]) [data-site-root] {
+    min-height: 0;
   }
 }

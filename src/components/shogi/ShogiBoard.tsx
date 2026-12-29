@@ -64,6 +64,8 @@ type Props = {
   toast?: string | null;
   /** 盤の枠の色を変える（読み筋・分岐・編集を見ているとき） */
   tone?: "game" | "variation" | "pv" | "edit";
+  /** スマホで、画面の右上に固定したメニューのボタンと重ならないよう、上の段の右を空ける */
+  clearTopRight?: boolean;
 };
 
 const FILE_DIGITS = ["１", "２", "３", "４", "５", "６", "７", "８", "９"];
@@ -109,6 +111,7 @@ export function ShogiBoard({
   shake = 0,
   toast = null,
   tone = "game",
+  clearTopRight = false,
 }: Props) {
   const bottom: Side = flipped ? "gote" : "sente";
   const top: Side = topSide(flipped);
@@ -165,156 +168,163 @@ export function ShogiBoard({
   const promotionStyle = promotion ? popoverPosition(promotion.square, flipped) : null;
 
   return (
-    <div className="board-fit grid w-full gap-1.5 select-none md:gap-2">
-      <HandRow
+    // 将棋ウォーズと同じく、対局者の名前は盤の上（左寄せ）と下（右寄せ）に、持ち駒は盤の左右に縦に並べる。
+    // 盤の上側の持ち駒は左の列に上から、下側の持ち駒は右の列に下から並べる（盤を 180 度回すとちょうど入れ替わる）
+    <div className="board-fit grid w-full gap-1 select-none md:gap-1.5">
+      <PlayerBar
         side={top}
         frame={frame}
         player={players[top]}
-        upsideDown
-        interaction={interaction}
+        className={clearTopRight ? "max-md:mr-13" : ""}
       />
 
-      <div className="grid grid-cols-[1fr_0.9rem] grid-rows-[1.1rem_auto] gap-x-1 md:grid-cols-[1fr_1.1rem]">
-        <div
-          className="grid grid-cols-9 px-1.5 text-center text-[0.62rem] leading-[1.1rem] font-bold text-ink-soft md:text-[0.72rem]"
-          aria-hidden="true"
-        >
-          {files.map((f) => (
-            <span key={f}>{f}</span>
-          ))}
-        </div>
-        <div />
-        <div className="relative">
+      <div className="grid grid-cols-[minmax(1.75rem,1fr)_minmax(0,10fr)_minmax(1.75rem,1fr)] gap-x-1 md:gap-x-1.5">
+        <HandColumn side={top} frame={frame} upsideDown interaction={interaction} />
+
+        <div className="grid min-w-0 grid-cols-[1fr_0.9rem] grid-rows-[1.1rem_auto] gap-x-1 md:grid-cols-[1fr_1.1rem]">
           <div
-            ref={gridRef}
-            role={interaction ? "group" : "img"}
-            aria-label={label}
-            onKeyDown={interaction ? onGridKeyDown : undefined}
-            onPointerDownCapture={() => {
-              lastPointer.current = Date.now();
-              keyboardNav.current = false;
-            }}
-            className={`@container relative grid grid-cols-9 rounded-lg border-[6px] border-board bg-board shadow-[var(--shadow-pop)] outline-2 -outline-offset-1 transition-[outline-color] ${TONE_OUTLINE[tone]} ${
-              shaking ? "motion-safe:animate-shake" : ""
-            }`}
+            className="grid grid-cols-9 px-1.5 text-center text-[0.62rem] leading-[1.1rem] font-bold text-ink-soft md:text-[0.72rem]"
+            aria-hidden="true"
           >
-            {order.map((i, displayIndex) => {
-              const sq = SQUARES[i];
-              const piece = frame?.cells[i] ?? null;
-              const isTo = same(frame?.lastMove?.to, sq);
-              const isFrom = same(frame?.lastMove?.from, sq);
-              const isSelected = selected?.kind === "square" && same(selected.square, sq);
-              const isTarget = targets.has(i);
-              const isChecked = i === checkedKing;
-              const upsideDown = piece !== null && piece.side === top;
-              const look: PieceLook | null = piece && {
-                label: piece.label,
-                promoted: piece.promoted,
-                upsideDown,
-              };
-              const source: BoardSource = { kind: "square", square: sq };
-              const background = isSelected
-                ? "bg-primary/40"
-                : isChecked
-                  ? "bg-blunder/45"
-                  : isTo
-                    ? "bg-primary/30"
-                    : isFrom
-                      ? "bg-primary/12"
-                      : "";
-              const cellClass = `relative grid aspect-[1/1.1] place-items-center border-board-line not-nth-[9n]:border-r not-nth-[n+73]:border-b ${background}`;
-              const pieceNode = piece && (
-                <span
-                  className={`pointer-events-none koma h-[90%] w-[84%] text-[calc(100cqi/9*0.5)] transition-[translate,scale] duration-150 ${upsideDown ? "rotate-180" : ""} ${piece.promoted ? "text-koma-red" : ""} ${isSelected ? "motion-safe:-translate-y-[6%] motion-safe:scale-105" : ""}`}
-                >
-                  <span className="pt-[10%]">{piece.label}</span>
-                </span>
-              );
-              const marker = isTarget && (
-                <span
-                  aria-hidden="true"
-                  className={`pointer-events-none absolute motion-safe:animate-fade-in ${
-                    piece
-                      ? "inset-[6%] rounded-md border-[3px] border-primary/75"
-                      : "size-[26%] rounded-full bg-primary/55"
-                  }`}
-                />
-              );
-              if (!interaction || !frame) {
-                return (
-                  <div key={i} className={cellClass}>
-                    {pieceNode}
-                  </div>
-                );
-              }
-              const states = [
-                isSelected && "選択中",
-                isTarget && (piece ? "取れます" : "動かせます"),
-                isTo && "直前の手",
-                isChecked && "王手",
-              ].filter(Boolean);
-              const dragProps = look ? interaction.drag(source, look) : {};
-              return (
-                <button
-                  key={i}
-                  type="button"
-                  data-square=""
-                  data-drop={dropValue(source)}
-                  tabIndex={displayIndex === focusIndex ? 0 : -1}
-                  aria-label={`${spokenSquare(sq)} ${piece ? spokenPiece(piece) : "空き"}${states.length ? `（${states.join("・")}）` : ""}`}
-                  aria-pressed={isSelected}
-                  onFocus={() => {
-                    setFocusIndex(displayIndex);
-                    if (Date.now() - lastPointer.current > 500) keyboardNav.current = true;
-                  }}
-                  onClick={() => {
-                    if (interaction.consumeClick()) interaction.onTap(source);
-                  }}
-                  className={`${cellClass} cursor-pointer outline-none focus-visible:z-10 focus-visible:ring-3 focus-visible:ring-primary focus-visible:ring-inset ${
-                    "onPointerDown" in dragProps ? "touch-none" : ""
-                  }`}
-                  {...dragProps}
-                >
-                  {pieceNode}
-                  {marker}
-                </button>
-              );
-            })}
-            {HOSHI.map(([left, top]) => (
-              <span
-                key={`${left}${top}`}
-                className="pointer-events-none absolute -mt-0.75 -ml-0.75 size-1.5 rounded-full bg-board-line"
-                style={{ left, top }}
-              />
+            {files.map((f) => (
+              <span key={f}>{f}</span>
             ))}
           </div>
+          <div />
+          <div className="relative">
+            <div
+              ref={gridRef}
+              role={interaction ? "group" : "img"}
+              aria-label={label}
+              onKeyDown={interaction ? onGridKeyDown : undefined}
+              onPointerDownCapture={() => {
+                lastPointer.current = Date.now();
+                keyboardNav.current = false;
+              }}
+              className={`@container relative grid grid-cols-9 rounded-lg border-[6px] border-board bg-board shadow-[var(--shadow-pop)] outline-2 -outline-offset-1 transition-[outline-color] ${TONE_OUTLINE[tone]} ${
+                shaking ? "motion-safe:animate-shake" : ""
+              }`}
+            >
+              {order.map((i, displayIndex) => {
+                const sq = SQUARES[i];
+                const piece = frame?.cells[i] ?? null;
+                const isTo = same(frame?.lastMove?.to, sq);
+                const isFrom = same(frame?.lastMove?.from, sq);
+                const isSelected = selected?.kind === "square" && same(selected.square, sq);
+                const isTarget = targets.has(i);
+                const isChecked = i === checkedKing;
+                const upsideDown = piece !== null && piece.side === top;
+                const look: PieceLook | null = piece && {
+                  label: piece.label,
+                  promoted: piece.promoted,
+                  upsideDown,
+                };
+                const source: BoardSource = { kind: "square", square: sq };
+                const background = isSelected
+                  ? "bg-primary/40"
+                  : isChecked
+                    ? "bg-blunder/45"
+                    : isTo
+                      ? "bg-primary/30"
+                      : isFrom
+                        ? "bg-primary/12"
+                        : "";
+                const cellClass = `relative grid aspect-[1/1.1] place-items-center border-board-line not-nth-[9n]:border-r not-nth-[n+73]:border-b ${background}`;
+                const pieceNode = piece && (
+                  <span
+                    className={`pointer-events-none koma h-[90%] w-[84%] text-[calc(100cqi/9*0.5)] transition-[translate,scale] duration-150 ${upsideDown ? "rotate-180" : ""} ${piece.promoted ? "text-koma-red" : ""} ${isSelected ? "motion-safe:-translate-y-[6%] motion-safe:scale-105" : ""}`}
+                  >
+                    <span className="pt-[10%]">{piece.label}</span>
+                  </span>
+                );
+                const marker = isTarget && (
+                  <span
+                    aria-hidden="true"
+                    className={`pointer-events-none absolute motion-safe:animate-fade-in ${
+                      piece
+                        ? "inset-[6%] rounded-md border-[3px] border-primary/75"
+                        : "size-[26%] rounded-full bg-primary/55"
+                    }`}
+                  />
+                );
+                if (!interaction || !frame) {
+                  return (
+                    <div key={i} className={cellClass}>
+                      {pieceNode}
+                    </div>
+                  );
+                }
+                const states = [
+                  isSelected && "選択中",
+                  isTarget && (piece ? "取れます" : "動かせます"),
+                  isTo && "直前の手",
+                  isChecked && "王手",
+                ].filter(Boolean);
+                const dragProps = look ? interaction.drag(source, look) : {};
+                return (
+                  <button
+                    key={i}
+                    type="button"
+                    data-square=""
+                    data-drop={dropValue(source)}
+                    tabIndex={displayIndex === focusIndex ? 0 : -1}
+                    aria-label={`${spokenSquare(sq)} ${piece ? spokenPiece(piece) : "空き"}${states.length ? `（${states.join("・")}）` : ""}`}
+                    aria-pressed={isSelected}
+                    onFocus={() => {
+                      setFocusIndex(displayIndex);
+                      if (Date.now() - lastPointer.current > 500) keyboardNav.current = true;
+                    }}
+                    onClick={() => {
+                      if (interaction.consumeClick()) interaction.onTap(source);
+                    }}
+                    className={`${cellClass} cursor-pointer outline-none focus-visible:z-10 focus-visible:ring-3 focus-visible:ring-primary focus-visible:ring-inset ${
+                      "onPointerDown" in dragProps ? "touch-none" : ""
+                    }`}
+                    {...dragProps}
+                  >
+                    {pieceNode}
+                    {marker}
+                  </button>
+                );
+              })}
+              {HOSHI.map(([left, top]) => (
+                <span
+                  key={`${left}${top}`}
+                  className="pointer-events-none absolute -mt-0.75 -ml-0.75 size-1.5 rounded-full bg-board-line"
+                  style={{ left, top }}
+                />
+              ))}
+            </div>
 
-          {promotion && promotionStyle && (
-            <PromotionPopover prompt={promotion} style={promotionStyle} />
-          )}
-
-          <div
-            aria-live="polite"
-            className="pointer-events-none absolute inset-x-0 bottom-[8%] flex justify-center px-3"
-          >
-            {toast && (
-              <p className="rounded-full bg-ink/88 px-3.5 py-1.5 text-center text-[0.82rem] font-extrabold text-bg shadow-[var(--shadow-pop)] motion-safe:animate-fade-in">
-                {toast}
-              </p>
+            {promotion && promotionStyle && (
+              <PromotionPopover prompt={promotion} style={promotionStyle} />
             )}
+
+            <div
+              aria-live="polite"
+              className="pointer-events-none absolute inset-x-0 bottom-[8%] flex justify-center px-3"
+            >
+              {toast && (
+                <p className="rounded-full bg-ink/88 px-3.5 py-1.5 text-center text-[0.82rem] font-extrabold text-bg shadow-[var(--shadow-pop)] motion-safe:animate-fade-in">
+                  {toast}
+                </p>
+              )}
+            </div>
+          </div>
+          <div
+            className="grid grid-rows-9 items-center py-1.5 text-center text-[0.62rem] font-bold text-ink-soft md:text-[0.72rem]"
+            aria-hidden="true"
+          >
+            {ranks.map((r) => (
+              <span key={r}>{r}</span>
+            ))}
           </div>
         </div>
-        <div
-          className="grid grid-rows-9 items-center py-1.5 text-center text-[0.62rem] font-bold text-ink-soft md:text-[0.72rem]"
-          aria-hidden="true"
-        >
-          {ranks.map((r) => (
-            <span key={r}>{r}</span>
-          ))}
-        </div>
+
+        <HandColumn side={bottom} frame={frame} interaction={interaction} />
       </div>
 
-      <HandRow side={bottom} frame={frame} player={players[bottom]} interaction={interaction} />
+      <PlayerBar side={bottom} frame={frame} player={players[bottom]} alignEnd />
     </div>
   );
 }
@@ -370,23 +380,71 @@ function PromotionPopover({
   );
 }
 
-function HandRow({
+/** 対局者の名前の行（先手・後手の印・名前・段級・あなた・手番か王手） */
+function PlayerBar({
   side,
   frame,
   player,
+  alignEnd = false,
+  className = "",
+}: {
+  side: Side;
+  frame: Frame | null;
+  player: BoardPlayer;
+  /** 右に寄せる（盤の下側の対局者） */
+  alignEnd?: boolean;
+  className?: string;
+}) {
+  const toMove = frame?.toMove === side;
+  const checked = frame?.check === side;
+  return (
+    <div
+      className={`flex h-8 min-w-0 items-center gap-1.5 overflow-hidden text-[0.85rem] font-extrabold md:h-9 md:text-[0.9rem] ${alignEnd ? "justify-end" : ""} ${className}`}
+    >
+      <span
+        className={side === "sente" ? "text-ink" : "text-ink-soft"}
+        aria-label={SIDE_LABEL[side]}
+      >
+        {SIDE_MARK[side]}
+      </span>
+      <span className="truncate">{player.name}</span>
+      {player.rank && (
+        <span className="shrink-0 text-[0.78rem] font-bold text-ink-soft">{player.rank}</span>
+      )}
+      {player.isMe && <MeTag />}
+      {checked ? (
+        <span className="shrink-0 rounded-full bg-blunder px-1.5 text-[0.7rem] leading-[1.45rem] font-black text-on-blunder">
+          王手
+        </span>
+      ) : (
+        toMove && (
+          <span className="shrink-0 rounded-full bg-primary-soft px-1.5 text-[0.7rem] leading-[1.45rem] font-black text-primary-ink">
+            手番
+          </span>
+        )
+      )}
+    </div>
+  );
+}
+
+/**
+ * 盤の横に縦に並べる持ち駒（駒台）。盤の上側の対局者のものは上から、下側のものは下から並べる。
+ * 駒の大きさは列の幅（盤のマスとほぼ同じ）に合わせる
+ */
+function HandColumn({
+  side,
+  frame,
   upsideDown = false,
   interaction,
 }: {
   side: Side;
   frame: Frame | null;
-  player: BoardPlayer;
-  /** 盤の上側の対局者。盤上の駒と同じく、持ち駒も逆さに描く */
+  /** 盤の上側の対局者。盤上の駒と同じく、持ち駒も逆さに描き、上から並べる */
   upsideDown?: boolean;
   interaction: BoardInteraction | null;
 }) {
   const hand: HandPiece[] = frame?.hands[side] ?? [];
   const toMove = frame?.toMove === side;
-  const checked = frame?.check === side;
   const spoken = hand.length
     ? hand.map((p) => `${p.label}${p.count > 1 ? p.count : ""}`).join(" ")
     : "なし";
@@ -394,52 +452,27 @@ function HandRow({
   const selected = interaction?.selected;
 
   return (
-    <div
-      data-drop={dropValue({ kind: "hand", side })}
-      onClick={(e) => {
-        // 駒のないところを押したときだけ（駒のボタンは自分で処理する）
-        if (interaction?.onTapHandArea && !(e.target as HTMLElement).closest("button")) {
-          interaction.onTapHandArea(side);
-        }
-      }}
-      className={`flex h-11 min-w-0 items-center justify-between gap-x-2 rounded-xl border-[1.5px] bg-tint px-2 md:mr-5 md:h-13 md:gap-x-3 md:px-3 ${
-        toMove ? "border-primary/45" : "border-transparent"
-      } ${editing && selected ? "border-dashed border-primary/60" : ""}`}
-    >
-      <div className="inline-flex min-w-0 shrink-[100] items-center gap-1.5 overflow-hidden text-[0.85rem] font-extrabold md:text-[0.9rem]">
-        <span
-          className={side === "sente" ? "text-ink" : "text-ink-soft"}
-          aria-label={SIDE_LABEL[side]}
-        >
-          {SIDE_MARK[side]}
-        </span>
-        <span className="truncate">{player.name}</span>
-        {player.rank && (
-          <span className="shrink-0 text-[0.78rem] font-bold text-ink-soft max-[380px]:hidden">
-            {player.rank}
-          </span>
-        )}
-        {player.isMe && <MeTag />}
-        {checked ? (
-          <span className="shrink-0 rounded-full bg-blunder px-1.5 text-[0.7rem] leading-[1.45rem] font-black text-on-blunder">
-            王手
-          </span>
-        ) : (
-          toMove && (
-            <span className="shrink-0 rounded-full bg-primary-soft px-1.5 text-[0.7rem] leading-[1.45rem] font-black text-primary-ink">
-              手番
-            </span>
-          )
-        )}
-      </div>
+    // 上の 1.1rem は盤の上の筋の数字の行。駒台の上の端を盤の上の端にそろえる
+    <div className="grid min-w-0 pt-[1.1rem]">
       <div
-        className="ml-auto flex min-w-0 flex-nowrap items-center justify-end gap-0.5 md:gap-1"
-        aria-label={`${SIDE_LABEL[side]}の持ち駒: ${spoken}`}
+        data-drop={dropValue({ kind: "hand", side })}
+        onClick={(e) => {
+          // 駒のないところを押したときだけ（駒のボタンは自分で処理する）
+          if (interaction?.onTapHandArea && !(e.target as HTMLElement).closest("button")) {
+            interaction.onTapHandArea(side);
+          }
+        }}
         role="group"
+        aria-label={`${SIDE_LABEL[side]}の持ち駒: ${spoken}`}
+        className={`@container flex min-w-0 flex-col items-stretch gap-0.5 rounded-lg border-[1.5px] bg-tint py-1 ${
+          upsideDown ? "justify-start" : "justify-end"
+        } ${toMove ? "border-primary/45" : "border-transparent"} ${
+          editing && selected ? "border-dashed border-primary/60" : ""
+        }`}
       >
         {hand.length === 0 ? (
-          <span className="shrink-0 text-[0.75rem] whitespace-nowrap text-ink-soft">
-            持ち駒なし
+          <span className="self-center text-[0.68rem] text-ink-soft [writing-mode:vertical-rl]">
+            なし
           </span>
         ) : (
           hand.map((p) => (
@@ -471,21 +504,19 @@ function HandPieceButton({
   const body = (
     <>
       <span
-        className={`pointer-events-none koma h-7.5 w-6.5 text-[16px] md:h-8 md:w-7 md:text-[17px] ${upsideDown ? "rotate-180" : ""}`}
+        className={`pointer-events-none koma h-[90%] w-[84%] text-[50cqi] ${upsideDown ? "rotate-180" : ""}`}
       >
         <span className="pt-[10%]">{piece.label}</span>
       </span>
       {piece.count > 1 && (
-        <span className="pointer-events-none absolute -right-0.5 -bottom-0.5 z-10 h-4.25 min-w-4.25 rounded-full bg-ink px-1 text-center text-[0.68rem] leading-4.25 font-black text-bg">
+        <span className="pointer-events-none absolute right-0 bottom-0 z-10 h-[min(1.0625rem,50cqi)] min-w-[min(1.0625rem,50cqi)] rounded-full bg-ink px-[min(0.25rem,8cqi)] text-center text-[min(0.68rem,36cqi)] leading-[min(1.0625rem,50cqi)] font-black text-bg">
           {piece.count}
         </span>
       )}
     </>
   );
   if (!interaction) {
-    return (
-      <span className="relative grid h-9 w-8 min-w-4.5 shrink place-items-center">{body}</span>
-    );
+    return <span className="relative grid aspect-[1/1.1] w-full place-items-center">{body}</span>;
   }
   const source: BoardSource = { kind: "hand", side, piece: piece.type };
   const isSelected =
@@ -501,7 +532,7 @@ function HandPieceButton({
       onClick={() => {
         if (interaction.consumeClick()) interaction.onTap(source);
       }}
-      className={`relative grid h-10 w-8.5 min-w-4.5 shrink cursor-pointer place-items-center rounded-lg transition md:h-11 md:w-9 ${
+      className={`relative grid aspect-[1/1.1] w-full cursor-pointer place-items-center rounded-md transition ${
         isSelected ? "bg-primary/30 ring-2 ring-primary" : "hover:bg-board/40"
       } ${"onPointerDown" in dragProps ? "touch-none" : ""}`}
       {...dragProps}
