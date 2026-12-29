@@ -25,11 +25,12 @@ SOFTWARE.
 Exceptions: the following parts are NOT covered by the MIT License above.
 
 - vendor/YaneuraOu (git submodule): YaneuraOu, GPL-3.0.
-- tools/engine-wasm/single-thread.patch: a patch to YaneuraOu, GPL-3.0.
+- tools/engine-wasm/yaneuraou-wasm.patch: a patch to YaneuraOu, GPL-3.0.
 - tools/engine-wasm/usi-worker.js: the Web Worker that runs the YaneuraOu
   WebAssembly build, GPL-3.0-or-later.
-- The built engine (yaneuraou.js, yaneuraou.wasm under public/engine/, produced
-  by tools/engine-wasm/build.sh): GPL-3.0. The full license text is in
+- The built engine (yaneuraou.js, yaneuraou.wasm, yaneuraou-threads.js,
+  yaneuraou-threads.wasm under public/engine/, produced by
+  tools/engine-wasm/build.sh): GPL-3.0. The full license text is in
   public/licenses/GPL-3.0.txt.
 - The evaluation function Tsuyouraou 11micro (nn.bin, progress.bin, downloaded
   at build time): MIT, Copyright (c) 2026 YaneuraOu project.

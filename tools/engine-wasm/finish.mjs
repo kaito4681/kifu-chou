@@ -3,12 +3,13 @@
 //
 //   node tools/engine-wasm/finish.mjs <output dir>
 //
-// Environment: YANEURAOU_COMMIT, BUILD_HASH, REPO_COMMIT (build.sh sets them).
+// Environment: YANEURAOU_COMMIT, BUILD_HASH, REPO_COMMIT, MAX_THREADS (build.sh sets them).
 // Needs `7z` on PATH (preinstalled on GitHub's ubuntu runners; locally: nix shell nixpkgs#p7zip).
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   copyFileSync,
+  existsSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
@@ -56,6 +57,17 @@ const emsdk = /^FROM emscripten\/emsdk:([^\s@]+)/m.exec(
   readFileSync(join(here, "Dockerfile"), "utf8"),
 );
 
+const maxThreads = Number(process.env.MAX_THREADS ?? 4);
+if (!Number.isInteger(maxThreads) || maxThreads < 2) throw new Error("MAX_THREADS must be >= 2");
+for (const name of [
+  "yaneuraou.js",
+  "yaneuraou.wasm",
+  "yaneuraou-threads.js",
+  "yaneuraou-threads.wasm",
+]) {
+  if (!existsSync(join(out, name))) throw new Error(`${name} is missing (compile.sh)`);
+}
+
 const files = readdirSync(out)
   .filter((name) => name !== "manifest.json")
   .sort()
@@ -71,7 +83,16 @@ const manifest = {
     commit,
     edition: `YANEURAOU_ENGINE_${ev.arch}`,
     emsdk: emsdk?.[1] ?? "unknown",
-    threads: 1,
+  },
+  // The browser uses the threaded build only on cross-origin isolated pages and falls back to
+  // the single-threaded one (src/analysis/engine-config.ts).
+  builds: {
+    single: { script: "yaneuraou.js", wasm: "yaneuraou.wasm" },
+    threaded: {
+      script: "yaneuraou-threads.js",
+      wasm: "yaneuraou-threads.wasm",
+      maxThreads: maxThreads,
+    },
   },
   eval: {
     id: ev.id,

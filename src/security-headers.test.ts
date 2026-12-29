@@ -20,6 +20,27 @@ describe("security headers", () => {
     expect(header("/*", "Permissions-Policy")).not.toMatch(/clipboard/);
   });
 
+  it("makes every page cross-origin isolated for the threaded engine", () => {
+    expect(header("/*", "Cross-Origin-Opener-Policy")).toBe("same-origin");
+    // Safari does not support credentialless, so the threaded engine needs require-corp
+    expect(header("/*", "Cross-Origin-Embedder-Policy")).toBe("require-corp");
+  });
+
+  it("does not override the isolation headers for the engine files", () => {
+    expect(header("/engine/*", "Cross-Origin-Embedder-Policy")).toBeUndefined();
+    expect(header("/engine/*", "Cross-Origin-Opener-Policy")).toBeUndefined();
+  });
+
+  it("loads cross-origin resources only from Google Fonts", () => {
+    const csp: { directives: Record<string, readonly string[]> } = config.csp;
+    const origins = Object.values(csp.directives)
+      .flat()
+      .filter((v) => v.startsWith("https://"));
+    expect(new Set(origins)).toEqual(
+      new Set(["https://fonts.googleapis.com", "https://fonts.gstatic.com"]),
+    );
+  });
+
   it("keeps the engine worker off the network", () => {
     const csp = header("/engine/*", "Content-Security-Policy");
     expect(csp).toContain("default-src 'none'");

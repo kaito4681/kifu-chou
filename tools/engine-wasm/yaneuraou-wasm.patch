@@ -1,32 +1,42 @@
-Single-threaded WebAssembly build of YaneuraOu (GPL-3.0).
+WebAssembly builds of YaneuraOu (GPL-3.0): single-threaded and threaded.
 
-Build with `make ... TARGET_CPU=WASM COMPILER=em++ WASM_SINGLE_THREAD=1`.
+Single-threaded: `make ... TARGET_CPU=WASM COMPILER=em++ WASM_SINGLE_THREAD=1`.
 Without -pthread the engine needs no SharedArrayBuffer, so it runs on pages
 without COOP/COEP headers (including iPhone Safari). Search jobs run on the
 calling thread, so `go` returns after `bestmove`; use `go movetime`.
-Also lets the caller override EM_INITIAL_MEMORY_SIZE and EM_STACK_SIZE, and
+
+Threaded: the same command without WASM_SINGLE_THREAD keeps the upstream
+-pthread build. It needs SharedArrayBuffer (a cross-origin isolated page).
+main() keeps the runtime alive (emscripten_runtime_keepalive_push): without it
+the glue treats the return of main() as exit, terminates the pthread workers
+and never delivers the USI output of the search threads.
+
+Both: lets the caller override EM_INITIAL_MEMORY_SIZE, EM_MAXIMUM_MEMORY,
+EM_STACK_SIZE and EM_PTHREAD_POOL_SIZE (Safari reserves the whole maximum of a
+shared memory up front, so the threaded build needs a smaller maximum), and
 adds Module.onUsiLine so USI output reaches JS while a search is running.
 Lists the Module properties the glue reads (INCOMING_MODULE_JS_API): upstream
 links with -s STRICT=1, which empties that list since Emscripten 3.1.46.
 
-The approach follows ShogiAnalyzer-Wasm (https://github.com/retroaegx/ShogiAnalyzer-Wasm).
-Building without WASM_SINGLE_THREAD keeps the upstream threaded build.
+The single-threaded approach follows ShogiAnalyzer-Wasm (https://github.com/retroaegx/ShogiAnalyzer-Wasm).
 
 diff --git a/source/Makefile b/source/Makefile
-index 8f506f69..5534f41d 100644
+index 5b85b3a..e7d974a 100644
 --- a/source/Makefile
 +++ b/source/Makefile
-@@ -242,7 +242,8 @@ else
+@@ -243,7 +243,10 @@ else
  	endif
  	ifneq (,$(findstring em++,$(COMPILER)))
  		EM_EXPORT_NAME=YaneuraOu
 -		EM_INITIAL_MEMORY_SIZE=$(shell if [ $(MATERIAL_LEVEL) -ge 5 ]; then echo 385875968; else echo 138412032; fi)
 +		EM_STACK_SIZE ?= 67108864
++		EM_MAXIMUM_MEMORY ?= 4294967296
++		EM_PTHREAD_POOL_SIZE ?= 32
 +		EM_INITIAL_MEMORY_SIZE ?= $(shell if [ $(MATERIAL_LEVEL) -ge 5 ]; then echo 385875968; else echo 138412032; fi)
  		CPPFLAGS += -Wno-unused-parameter
  		# 🚧 ワークアラウンド : USE_WASM_SIMDは定義しない。
  		#     nnue/wasm_simd.cppのカーネルは重みを行優先の配置で読むが、
-@@ -255,16 +256,28 @@ else
+@@ -256,16 +259,30 @@ else
  		CPPFLAGS += -DUSE_SSE42 -msse4.2
  		# Stockfish同様、WASMではRelaxedAtomicの軽量経路を使う。
  		# ただしポインター幅より大きな型などは、RelaxedAtomic側の判定でatomicを維持する。
@@ -48,17 +58,20 @@ index 8f506f69..5534f41d 100644
  		LDFLAGS += -s MODULARIZE=1 -s EXPORT_NAME="$(EM_EXPORT_NAME)" -s ENVIRONMENT=web,worker,node
 -		LDFLAGS += -s PTHREAD_POOL_SIZE=32
 +		ifneq ($(WASM_SINGLE_THREAD),1)
-+			LDFLAGS += -s PTHREAD_POOL_SIZE=32
++			# Workers are started before main(); a thread created when the pool is empty
++			# only starts after the creating thread yields, so keep enough for every thread.
++			LDFLAGS += -s PTHREAD_POOL_SIZE=$(EM_PTHREAD_POOL_SIZE)
 +		endif
  		# -s PTHREAD_POOL_SIZE_STRICT=32
  		LDFLAGS += -s FILESYSTEM=1 -s EXIT_RUNTIME=0 -s "EXPORTED_RUNTIME_METHODS=['FS','ccall']"
- 		LDFLAGS += -s ALLOW_MEMORY_GROWTH=1 -s INITIAL_MEMORY=$(EM_INITIAL_MEMORY_SIZE) -s MAXIMUM_MEMORY=4294967296
+-		LDFLAGS += -s ALLOW_MEMORY_GROWTH=1 -s INITIAL_MEMORY=$(EM_INITIAL_MEMORY_SIZE) -s MAXIMUM_MEMORY=4294967296
 -		LDFLAGS += -s STACK_SIZE=67108864
++		LDFLAGS += -s ALLOW_MEMORY_GROWTH=1 -s INITIAL_MEMORY=$(EM_INITIAL_MEMORY_SIZE) -s MAXIMUM_MEMORY=$(EM_MAXIMUM_MEMORY)
 +		LDFLAGS += -s STACK_SIZE=$(EM_STACK_SIZE)
  		# LDFLAGS += -s PROXY_TO_PTHREAD
  		# LDFLAGS += -s ALLOW_UNIMPLEMENTED_SYSCALLS
  		# LDFLAGS += -s ASSERTIONS
-@@ -316,7 +329,9 @@ endif
+@@ -317,7 +334,9 @@ endif
  # CPPFLAGS  += -g3 -ggdb
  
  CPPFLAGS += -DNO_EXCEPTIONS
@@ -69,10 +82,10 @@ index 8f506f69..5534f41d 100644
  
  OBJDIR   = ../obj
 diff --git a/source/engine.cpp b/source/engine.cpp
-index aeb0455d..c147c87d 100644
+index 7f5624d..beb976d 100644
 --- a/source/engine.cpp
 +++ b/source/engine.cpp
-@@ -837,7 +837,9 @@ void Engine::run_heavy_job(std::function<void()> job) {
+@@ -836,7 +836,9 @@ void Engine::run_heavy_job(std::function<void()> job) {
      // このあと重い処理を行うのでスレッドの起動が遅延する可能性があるから、先にスレッドを生成して、そのスレッドが起動したことを
      // 確認してから処理を行う。
  
@@ -82,8 +95,36 @@ index aeb0455d..c147c87d 100644
  
      // --- Keep Alive的な処理ここまで ---
  
+diff --git a/source/main.cpp b/source/main.cpp
+index 9864dd7..0846d77 100644
+--- a/source/main.cpp
++++ b/source/main.cpp
+@@ -9,6 +9,10 @@
+ #include "types.h"
+ #include "usi.h"
+ 
++#if defined(__EMSCRIPTEN__) && !defined(YANEURAOU_WASM_SINGLE_THREAD)
++#include <emscripten/eventloop.h>
++#endif
++
+ using namespace YaneuraOu;
+ 
+ namespace
+@@ -55,6 +59,12 @@ int main(int argc, char* argv[])
+ #if defined(__EMSCRIPTEN__)
+     // main()が戻った後もJSから利用できるよう、両インスタンスを保持する。
+     wasm_keep_alive(std::move(engine), std::move(usi));
++#if !defined(YANEURAOU_WASM_SINGLE_THREAD)
++    // Keep the runtime alive after main() returns. Otherwise the glue treats the
++    // return as exit: it terminates the pthread workers and stops running the
++    // callbacks that deliver proxied calls (USI output from the search threads).
++    emscripten_runtime_keepalive_push();
++#endif
+ #else
+     usi->loop();
+ #endif
 diff --git a/source/numa.h b/source/numa.h
-index c83ab36a..6b326c60 100644
+index 377ae8f..93c6ed5 100644
 --- a/source/numa.h
 +++ b/source/numa.h
 @@ -1194,6 +1194,11 @@ class NumaConfig {
@@ -99,7 +140,7 @@ index c83ab36a..6b326c60 100644
              bind_current_thread_to_numa_node(n);
              std::forward<FuncT>(f)();
 diff --git a/source/thread.cpp b/source/thread.cpp
-index 0980d7ab..52e88280 100644
+index 0fa8f5d..8dc94f1 100644
 --- a/source/thread.cpp
 +++ b/source/thread.cpp
 @@ -46,15 +46,23 @@ Thread::Thread(Search::SharedState&                   sharedState,
@@ -181,7 +222,7 @@ index 0980d7ab..52e88280 100644
      if (requested > 0)  // create new thread(s)
      {
 diff --git a/source/wasm_pre.js b/source/wasm_pre.js
-index f8e622fa..6958d76b 100644
+index f8e622f..6958d76 100644
 --- a/source/wasm_pre.js
 +++ b/source/wasm_pre.js
 @@ -5,6 +5,9 @@

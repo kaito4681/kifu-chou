@@ -6,8 +6,9 @@
 ## 前提と方針
 
 - エンジンは [やねうら王](https://github.com/yaneurao/YaneuraOu)（GPL-3.0）を自分たちで WebAssembly にビルドしたもの。評価関数は [つようら王11micro](https://yaneurao.fanbox.cc/posts/12761272)（MIT、約 4.9MB）
-- まずは **1 スレッド版**。SharedArrayBuffer を使わないので、COOP・COEP のヘッダーが要らず、iPhone の Safari でも動く（Emscripten 7 の既定で Safari 15.4 以上）
-  - スレッドを使う版はあとで足せる。パッチは `WASM_SINGLE_THREAD=1` のときだけ効き、外せば元のスレッド版になる。そのときは解析のページにだけ COOP・COEP を付ける
+- エンジンは **スレッド版** と **1 スレッド版** の 2 つをビルドして配り、ブラウザで選ぶ（下の「スレッド版と 1 スレッド版」）
+  - スレッド版は SharedArrayBuffer を使うので、ページが crossOriginIsolated（COOP・COEP のヘッダーが付いている）でないと動かない。すべてのページに付けている（[security.md](security.md)）
+  - 1 スレッド版は SharedArrayBuffer を使わないので、どのブラウザでも動く（Emscripten 7 の既定で Safari 15.4 以上）。スレッド版を使えないときと、起動できなかったときに使う
 - エンジンと評価関数は「解析する」を押したときに初めて読み込む（`src/analysis/engine.ts` も、そのときに読み込む）。ページを開いただけでは読み込まない
 - エンジンは専用の Web Worker で動かし、ページとは USI の文字の行だけでやりとりする
   - Worker には通信をさせない CSP を付けている（`connect-src 'none'`。[security.md](security.md)）。wasm と評価関数はページが取ってきて渡す
@@ -23,7 +24,52 @@
   - 確かめている間は、凡例の横に `悪手を確かめています（3/7）` と出す
 - **今の局面**: 手数を動かすと、150 ミリ秒待ってから、その局面を 1000 ミリ秒読む。最善手と読み筋を日本語の符号（`☗７六歩`）で出す（分岐・編集した局面も読む。下の「盤で指す・読み筋・盤面の編集」）
   - 全体の解析の途中でも、今の局面を先に読む。読み終えた局面に戻ったときは読み直さない
-  - 1 スレッド版は探索を途中で止められない（`stop` が効かない）。手数を続けて動かしたときは、読んでいる局面を時間まで読んでから次へ移る
+  - スレッド版は、手数を続けて動かしたとき、読んでいる局面を `stop` で止めてすぐ次へ移る。1 スレッド版は探索を途中で止められない（`stop` が効かない）ので、読んでいる局面を時間まで読んでから次へ移る
+
+## スレッド版と 1 スレッド版
+
+`src/analysis/engine-config.ts` が、ブラウザの値から版と設定を決める。
+
+| 条件                                                                        | 使う版             | Threads                                     |
+| --------------------------------------------------------------------------- | ------------------ | ------------------------------------------- |
+| `crossOriginIsolated` が true で、`navigator.hardwareConcurrency` が 2 以上 | スレッド版         | `hardwareConcurrency - 1`（2 以上、4 以下） |
+| `crossOriginIsolated` が false（ヘッダーがない・古いブラウザ）、CPU が 1 つ | 1 スレッド版       | 1                                           |
+| スレッド版を起動できなかった（`usi`・`isready` までにエラーか時間切れ）     | 1 スレッド版に戻す | 1                                           |
+
+- CPU を 1 つ残すのは、ページの描画（盤・グラフ）を止めないため。4 より多くは使わない（電池と発熱。200〜1000 ミリ秒の探索では伸びも小さい）
+- スレッド版を起動できなかったら、そのページを開いている間は 1 スレッド版だけを使う。Safari 15.2〜16.3 は crossOriginIsolated になるが、Worker の中で Worker を作れない（スレッド版はエンジンの Worker の中でスレッドの Worker を作る）ので、ここで 1 スレッド版に戻る
+- 解析の欄のエンジンの名前に、スレッド版のときは `（3 スレッド）` のようにスレッドの数を付ける（保存する結果の名前には付けない）
+- engineId は 2 つの版で同じ（同じソース・同じビルドの入力から作る）。読む深さは違うが、保存した結果はどちらの版でも使う
+- スレッド版は探索を別のスレッドで行うので、エンジンの Worker は探索中も `stop` を受け取れる（`UsiEngine.stopsEarly` は Threads が 2 以上のとき true）
+
+### 置換表（USI_Hash）
+
+`navigator.deviceMemory`（Chrome 系だけ。GB）から決める。Safari・Firefox はこの値を出さないので 64MB にする。
+
+| deviceMemory | USI_Hash |
+| ------------ | -------- |
+| わからない   | 64MB     |
+| 1 以下       | 16MB     |
+| 2            | 32MB     |
+| 4            | 64MB     |
+| 8 以上       | 128MB    |
+
+### wasm のメモリー
+
+| 版           | 最初  | 上限               | スタック                                   |
+| ------------ | ----- | ------------------ | ------------------------------------------ |
+| 1 スレッド版 | 64MiB | 4GiB（上流のまま） | 16MiB                                      |
+| スレッド版   | 64MiB | 512MiB             | 16MiB ＋ 探索のスレッドごとに 8MiB（上流） |
+
+- どちらも足りなければ上限まで増やす（`ALLOW_MEMORY_GROWTH`）。置換表 128MB ＋ 探索のスレッド 4 つでも 512MiB に収まる
+- スレッド版の上限を小さくしているのは、Safari が共有メモリー（`shared: true` の `WebAssembly.Memory`）の上限の分を作るときに先に確保し、上限が大きいと `RangeError: Out of memory` で作れないため（iOS 16.4 から。[emscripten#19144](https://github.com/emscripten-core/emscripten/issues/19144)）。作れなければ 1 スレッド版に戻る
+- スレッド版のスレッドの Worker は、起動のときに `MAX_THREADS + 4`（8 つ）作っておく（`PTHREAD_POOL_SIZE`）。足りないときに作るスレッドは、作った側のスレッドが手を離すまで動かないので、探索のスレッドと、少しのあいだだけ使うスレッド（keep-alive・NUMA の設定）の分を用意する。`MAX_THREADS` は `build.sh` にあり、`manifest.json` の `builds.threaded.maxThreads` にも書く
+
+### ファイルの読み込み
+
+- `usi-worker.js` は 2 つの版で同じ。ページが `init` で読む JS（`yaneuraou.js` か `yaneuraou-threads.js`）を渡し、Worker は同じ場所のエンジンの JS だけを読む
+- スレッド版のスレッドの Worker は `yaneuraou-threads.js` を読む（`mainScriptUrlOrBlob`）。`/engine/*` の CSP（通信をさせない）と COEP はこの Worker にも付く
+- ページは選んだ版の wasm だけを読む。1 スレッド版に戻したときは、その wasm（約 1.3MB）をあとから読む
 
 ## 盤で指す・読み筋・盤面の編集
 
@@ -104,19 +150,19 @@ IndexedDB の `kifu-analysis` データベースの `analyses` に、全体の�
 
 ## ファイル
 
-| 場所                                    | 中身                                                         |
-| --------------------------------------- | ------------------------------------------------------------ |
-| `vendor/YaneuraOu`                      | やねうら王のソース（git submodule。コミットで固定）          |
-| `tools/engine-wasm/Dockerfile`          | Emscripten（`emscripten/emsdk:7.0.5`）                       |
-| `tools/engine-wasm/single-thread.patch` | 1 スレッド版にするパッチ                                     |
-| `tools/engine-wasm/compile.sh`          | パッチを当てて `make`（Docker の中で動く）                   |
-| `tools/engine-wasm/finish.mjs`          | 評価関数を取ってきて sha256 を確かめ、`manifest.json` を書く |
-| `tools/engine-wasm/eval.json`           | 評価関数の URL と sha256                                     |
-| `tools/engine-wasm/usi-worker.js`       | エンジンを動かす Web Worker（GPL-3.0）                       |
-| `tools/engine-wasm/smoke-test.mjs`      | ビルドしたエンジンを Node で動かして確かめる                 |
-| `tools/engine-wasm/build.sh`            | 上をまとめて動かし、`public/engine/` に置く                  |
-| `src/analysis/`                         | USI の読み取り・点数・悪手・保存・解析の順番・画面の状態     |
-| `public/licenses/`                      | GPL-3.0 と つようら王11micro（MIT）の全文                    |
+| 場所                                     | 中身                                                         |
+| ---------------------------------------- | ------------------------------------------------------------ |
+| `vendor/YaneuraOu`                       | やねうら王のソース（git submodule。コミットで固定）          |
+| `tools/engine-wasm/Dockerfile`           | Emscripten（`emscripten/emsdk:7.0.5`）                       |
+| `tools/engine-wasm/yaneuraou-wasm.patch` | 1 スレッド版にするパッチ・メモリーとスレッドの設定           |
+| `tools/engine-wasm/compile.sh`           | パッチを当てて `make`（Docker の中で動く）                   |
+| `tools/engine-wasm/finish.mjs`           | 評価関数を取ってきて sha256 を確かめ、`manifest.json` を書く |
+| `tools/engine-wasm/eval.json`            | 評価関数の URL と sha256                                     |
+| `tools/engine-wasm/usi-worker.js`        | エンジンを動かす Web Worker（GPL-3.0）                       |
+| `tools/engine-wasm/smoke-test.mjs`       | ビルドしたエンジンを Node で動かして確かめる                 |
+| `tools/engine-wasm/build.sh`             | 上をまとめて動かし、`public/engine/` に置く                  |
+| `src/analysis/`                          | USI の読み取り・点数・悪手・保存・解析の順番・画面の状態     |
+| `public/licenses/`                       | GPL-3.0 と つようら王11micro（MIT）の全文                    |
 
 `public/engine/` はビルドの出力なので Git に入れない（`.gitignore`）。静的ファイルとして配る。
 
@@ -124,6 +170,8 @@ IndexedDB の `kifu-analysis` データベースの `analyses` に、全体の�
 | ---------------------------------------------------- | -------- |
 | `yaneuraou.wasm`                                     | 約 1.3MB |
 | `yaneuraou.js`                                       | 約 34KB  |
+| `yaneuraou-threads.wasm`                             | 約 1.3MB |
+| `yaneuraou-threads.js`                               | 約 40KB  |
 | `nn.bin`                                             | 約 3.7MB |
 | `progress.bin`                                       | 約 1.0MB |
 | `usi-worker.js`・`eval_options.txt`・`manifest.json` | 数 KB    |
@@ -136,7 +184,7 @@ Cloudflare の静的ファイルは 1 つ 25MiB までなので、CI で大き�
 ```sh
 git submodule update --init
 nix shell nixpkgs#p7zip -c tools/engine-wasm/build.sh   # Docker でビルドして public/engine/ に置く
-node tools/engine-wasm/smoke-test.mjs                   # usi・isready・go movetime 200 を確かめる
+node tools/engine-wasm/smoke-test.mjs                   # 2 つの版で usi・isready・go movetime 200 を、スレッド版は stop も確かめる
 nix develop -c bun run dev
 ```
 
@@ -146,7 +194,7 @@ nix develop -c bun run dev
 
 ## CI
 
-- `.github/actions/engine-wasm` がエンジンをビルドして `public/engine/` に置き、スモークテストを動かす
+- `.github/actions/engine-wasm` がエンジンの 2 つの版をビルドして `public/engine/` に置き、2 つの版のスモークテストを動かす
 - `deploy.yml`・`preview.yml` では、ビルドを `engine-build` ジョブで行い、`public/engine/` を artifact にしてデプロイのジョブに渡す。`engine-build` ジョブには environment も Secrets もない。ビルドは submodule や emsdk のイメージのコードを動かすので、Cloudflare のトークンを持つジョブでは動かさない。デプロイのジョブは artifact を置くだけで、エンジンの JS も動かさない
 - emsdk のイメージは Dockerfile でタグと digest（複数プラットフォームの index のもの）の両方で固定する。Dependabot は両方をいっしょに上げる
 - ビルドの結果は actions/cache に置く。キーは `build.sh --hash`（submodule のコミット・Dockerfile・パッチ・スクリプト・eval.json のハッシュ）。どれかが変われば作り直す
@@ -189,7 +237,7 @@ nix develop -c bun run dev
 
 ## ライセンス
 
-- やねうら王（GPL-3.0）: 配っている `yaneuraou.wasm`・`yaneuraou.js` は GPL-3.0 のオブジェクトコード。`usi-worker.js` も GPL-3.0 にしている
+- やねうら王（GPL-3.0）: 配っている `yaneuraou.wasm`・`yaneuraou.js`・`yaneuraou-threads.wasm`・`yaneuraou-threads.js` は GPL-3.0 のオブジェクトコード。`usi-worker.js` も GPL-3.0 にしている
   - `/licenses` のページに、GPL-3.0 の全文、元のソースのコミット（`manifest.json` から読む）、このリポジトリのパッチとビルドの手順へのリンクを載せる
   - フッターから `/licenses` へリンクする
 - つようら王11micro（MIT）: `nn.bin`・`progress.bin` を変えずに配る。著作権表示と許諾文を `public/licenses/tsuyouraou-11micro.txt` と `/licenses` に載せる

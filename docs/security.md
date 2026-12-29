@@ -8,15 +8,30 @@
 
 ページ・API・静的ファイル（`public/`）のどれにも付ける。静的ファイルも Worker を通して配るので（`runWorkerFirst`）付く。
 
-| ヘッダー                    | 値                                                             | 理由                                                                    |
-| --------------------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `X-Content-Type-Options`    | `nosniff`                                                      | Content-Type と違う種類のファイルとして読ませない                       |
-| `X-Frame-Options`           | `DENY`                                                         | ほかのサイトの iframe に入れさせない（CSP の `frame-ancestors` と同じ） |
-| `Referrer-Policy`           | `same-origin`                                                  | ほかのサイトには参照元を送らない。送る必要のある相手がない              |
-| `Permissions-Policy`        | `camera=(), microphone=(), geolocation=(), payment=(), usb=()` | 使わない機能を止める。クリップボードは棋譜の貼り付けで使うので止めない  |
-| `Strict-Transport-Security` | `max-age=63072000; includeSubDomains`                          | HTTPS だけで開かせる（2 年）。`preload` は付けない                      |
+| ヘッダー                       | 値                                                             | 理由                                                                    |
+| ------------------------------ | -------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `X-Content-Type-Options`       | `nosniff`                                                      | Content-Type と違う種類のファイルとして読ませない                       |
+| `X-Frame-Options`              | `DENY`                                                         | ほかのサイトの iframe に入れさせない（CSP の `frame-ancestors` と同じ） |
+| `Referrer-Policy`              | `same-origin`                                                  | ほかのサイトには参照元を送らない。送る必要のある相手がない              |
+| `Permissions-Policy`           | `camera=(), microphone=(), geolocation=(), payment=(), usb=()` | 使わない機能を止める。クリップボードは棋譜の貼り付けで使うので止めない  |
+| `Strict-Transport-Security`    | `max-age=63072000; includeSubDomains`                          | HTTPS だけで開かせる（2 年）。`preload` は付けない                      |
+| `Cross-Origin-Opener-Policy`   | `same-origin`                                                  | ページを crossOriginIsolated にする（下の「COOP・COEP」）               |
+| `Cross-Origin-Embedder-Policy` | `require-corp`                                                 | 同じ                                                                    |
 
 Void がページに付ける `X-Powered-By: Void` は `src/middleware/00.headers.ts` で外す。
+
+### COOP・COEP（crossOriginIsolated）
+
+解析エンジンのスレッド版は SharedArrayBuffer を使うので、ページが crossOriginIsolated でないと動かない（[analysis.md](analysis.md) の「スレッド版と 1 スレッド版」）。
+`Cross-Origin-Opener-Policy: same-origin` と `Cross-Origin-Embedder-Policy: require-corp` を、すべてのレスポンスに付けている。
+
+- **`require-corp` にした理由**: `credentialless` のほうが緩いが、Safari（iPhone を含む）は対応していない。Safari は `require-corp` なら 15.2 から crossOriginIsolated になる。使う人の多くは iPhone の Safari なので `require-corp` にする
+- **すべてのページに付ける理由**: crossOriginIsolated かどうかは、文書を読み込んだときのヘッダーで決まる。解析のページだけに付けると、ほかのページから画面の中で移ってきたときに外れてしまう。エンジンの Worker（`/engine/*`）にも同じヘッダーが要る
+- **ほかのオリジンから読むもの**: CSP で許しているのは Google Fonts だけ（CSS は `fonts.googleapis.com`、フォントは `fonts.gstatic.com`）。どちらも `Cross-Origin-Resource-Policy: cross-origin` と `Access-Control-Allow-Origin: *` を返すので、`require-corp` でも止まらない。プロフィールの画像など、ほかのオリジンの画像は使っていない
+- **Google でのログイン**: ポップアップではなく、ページごと Google に移って戻ってくる（リダイレクト）。COOP はほかのウィンドウとのつながり（`window.opener`）を切るだけなので、ログインには関係しない。外のサイトへのリンク（`target="_blank"`）は `rel="noreferrer"` で、もともと `window.opener` を使わない
+- ヘッダーが付かないとき（古いブラウザなど）は、解析は 1 スレッド版で動く
+
+外のサイトの画像・スクリプト・フォントを足すときは、相手が `Cross-Origin-Resource-Policy: cross-origin` を返すか、CORS（`crossorigin` の属性と `Access-Control-Allow-Origin`）で読めるかを確かめる。どちらもなければ `require-corp` で止まる（Google のプロフィールの画像 `lh3.googleusercontent.com` などを使うときも確かめる）。
 
 ### ページの CSP（`csp`）
 
@@ -48,7 +63,8 @@ default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'none'; ba
 Worker の CSP は、ページではなく Worker のスクリプト（`/engine/usi-worker.js`）のレスポンスのヘッダーで決まる。
 
 - エンジン（やねうら王）は上流のコードで、アプリと同じオリジンで動く。乗っ取られても、利用者の Cookie で `/api/*` を叩いたり、外にデータを送ったりできないよう、通信を一切させない（`fetch`・WebSocket・ほかのサイトの `importScripts` が止まる）
-- `yaneuraou.js` は `importScripts` で同じオリジンから読む（`script-src 'self'`）。wasm と評価関数はページが取ってきて `postMessage` で渡すので、Worker は通信しなくてよい
+- `yaneuraou.js`（スレッド版は `yaneuraou-threads.js`）は `importScripts` で同じオリジンから読む（`script-src 'self'`）。wasm と評価関数はページが取ってきて `postMessage` で渡すので、Worker は通信しなくてよい
+- スレッド版は、エンジンの Worker の中でスレッドごとの Worker を作り、`yaneuraou-threads.js` を読ませる。`worker-src` を書いていないので `script-src 'self'` が使われ、同じオリジンの Worker だけ作れる。スレッドの Worker のスクリプトも `/engine/*` なので、同じ CSP が付く
 - wasm を動かすのに `'wasm-unsafe-eval'` が要る。ページは wasm を動かさないので、ページの CSP には足さない
 
 ### 変えるとき
@@ -57,6 +73,7 @@ Worker の CSP は、ページではなく Worker のスクリプト（`/engine/
 - Worker で通信が要るようになったら（たとえばエンジンが自分でファイルを取る）、`/engine/*` の `connect-src` に必要な URL だけ足す
 - 試すときは `csp` に `reportOnly: true` を付けると、止めずに報告だけになる
 - 確かめ方: `vite build` してから `vite preview` で開き、`curl -I` でヘッダーを見る。ブラウザの開発者ツールのコンソールに CSP の違反が出ていないか、解析が動くかを見る
+- 確かめ方（COOP・COEP）: 開発者ツールのコンソールで `crossOriginIsolated` が `true` か、COEP で止まったファイルがないかを見る
 - 決めた値は `src/security-headers.test.ts` でも確かめている
 
 ## 古いバージョンを公開しない
