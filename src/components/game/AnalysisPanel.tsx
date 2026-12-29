@@ -73,6 +73,7 @@ export function AnalysisPanel({
   onPvIndex,
   onClosePv,
   closeLabel,
+  onPlayBest,
   className = "",
 }: {
   view: AnalysisView;
@@ -91,6 +92,8 @@ export function AnalysisPanel({
   onOpenPv: (moves: readonly string[], index: number) => void;
   onPvIndex: (index: number) => void;
   onClosePv: () => void;
+  /** 最善手を押したとき、その手を盤で指す（分岐にする）。続けて押すと、読んだ最善手で進め続けられる */
+  onPlayBest?: (usi: string) => void;
   /** 読み筋を閉じるボタンの言葉（本譜に戻る・分岐に戻る） */
   closeLabel: string;
   className?: string;
@@ -194,7 +197,11 @@ export function AnalysisPanel({
               </p>
               <p className="flex min-w-0 items-baseline gap-1.5">
                 <span className="shrink-0 text-[0.8rem] text-ink-soft">最善手</span>
-                <strong className="truncate font-heading font-black">{pvTexts[0] ?? "—"}</strong>
+                <BestMove
+                  text={pvTexts[0]}
+                  usi={pvMoves[0]}
+                  onPlay={pv ? null : (onPlayBest ?? null)}
+                />
               </p>
               {/* スマホでは再生の操作の欄に出しているので、ここでは省いてボタンの場所を空ける */}
               {mark && (
@@ -413,8 +420,16 @@ export function CompactAnalysis({
   onPvIndex,
   onClosePv,
   closeLabel,
+  onPlayBest,
+  hint = null,
+  nextReady = false,
   className = "",
-}: Omit<Parameters<typeof AnalysisPanel>[0], "graphPly" | "branchPly" | "onSelect">) {
+}: Omit<Parameters<typeof AnalysisPanel>[0], "graphPly" | "branchPly" | "onSelect"> & {
+  /** 分岐・本譜の最後で、▶ の働きを伝える一言 */
+  hint?: string | null;
+  /** ▶ で最善手を指せるか（読み筋の見出しを「▶ で続き」にする） */
+  nextReady?: boolean;
+}) {
   const { engine, evals, current, passRunning, verifying } = view;
   const { key, ply, shown, mark } = currentEval(view, graph, position);
   const score = formatScoreCompact(shown?.score);
@@ -443,7 +458,11 @@ export function CompactAnalysis({
             </strong>
             {score && <span className="sr-only">（{describeScore(shown?.score)}）</span>}
             <span className="ml-1 shrink-0 text-ink-soft">最善</span>
-            <strong className="truncate font-heading font-black">{pvTexts[0] ?? "—"}</strong>
+            <BestMove
+              text={pvTexts[0]}
+              usi={pvMoves[0]}
+              onPlay={pv ? null : (onPlayBest ?? null)}
+            />
             {mark && (
               <MarkBadge
                 mark={mark}
@@ -460,7 +479,7 @@ export function CompactAnalysis({
                 ? engine.progress && engine.progress.loaded < engine.progress.total
                   ? `エンジンを読み込んでいます（${megabytes(engine.progress.loaded)} / ${megabytes(engine.progress.total)} MB）`
                   : "エンジンを起動しています…"
-                : "ブラウザの中で解析します（初回は約 6MB）")}
+                : (hint ?? "ブラウザの中で解析します（初回は約 6MB）"))}
           </p>
         )}
         {engine.status === "ready" && passRunning ? (
@@ -539,9 +558,11 @@ export function CompactAnalysis({
             className="flex max-h-[1.3rem] shrink-0 flex-wrap content-start items-center gap-x-1 overflow-hidden text-[0.78rem] leading-[1.3rem]"
             aria-label={thinking ? "読み筋（読んでいます）" : "読み筋"}
           >
-            <li className="shrink-0 text-ink-soft">読み筋{thinking ? "…" : ""}</li>
+            <li className={`shrink-0 ${nextReady ? "font-black text-pv" : "text-ink-soft"}`}>
+              {nextReady ? "▶ で続き" : `読み筋${thinking ? "…" : ""}`}
+            </li>
             {pvTexts.length === 0 ? (
-              <li className="text-ink-soft">—</li>
+              <li className="min-w-0 truncate text-ink-soft">{hint ?? "—"}</li>
             ) : (
               pvTexts.map((text, i) => (
                 <li key={`${i}-${text}`}>
@@ -560,5 +581,38 @@ export function CompactAnalysis({
         )
       )}
     </section>
+  );
+}
+
+/**
+ * 最善手。押せるときは、押すとその手を盤で指す（分岐にする）。
+ * 読み筋を盤で見ているあいだは、見ている局面と読んだ局面が違うので押せない
+ */
+function BestMove({
+  text,
+  usi,
+  onPlay,
+  className = "",
+}: {
+  text: string | undefined;
+  usi: string | undefined;
+  onPlay: ((usi: string) => void) | null;
+  className?: string;
+}) {
+  if (!text || !usi || !onPlay) {
+    return (
+      <strong className={`truncate font-heading font-black ${className}`}>{text ?? "—"}</strong>
+    );
+  }
+  return (
+    <button
+      type="button"
+      className={`min-w-0 cursor-pointer truncate rounded-md px-1 font-heading font-black text-pv underline decoration-pv/40 decoration-2 underline-offset-3 transition hover:bg-pv-soft ${className}`}
+      aria-label={`最善手 ${text} を盤で指す`}
+      title="押すと、この手を盤で指します（続けて押すと最善手で進め続けます）"
+      onClick={() => onPlay(usi)}
+    >
+      {text}
+    </button>
   );
 }

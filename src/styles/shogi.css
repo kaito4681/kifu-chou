@@ -98,3 +98,10 @@
     --board-reserve: 300px;
   }
 }
+
+/* スマホで盤面を編集しているあいだは、盤の下の編集の道具とボタンの場所を空けるため、盤を小さくする */
+@media (width < 45rem) and (height >= 30rem) {
+  [data-editing] .board-fit {
+    --board-reserve: calc(400px + env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px));
+  }
+}

@@ -336,7 +336,7 @@ export function ShogiBoard({
           frame={frame}
           player={players[bottom]}
           alignEnd
-          className={bottomStart ? "max-w-[55%] shrink-0" : "flex-1"}
+          className={bottomStart ? "max-w-[45%] shrink-0" : "flex-1"}
         />
       </div>
     </div>

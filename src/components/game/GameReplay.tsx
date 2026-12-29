@@ -21,10 +21,12 @@ import {
   UndoIcon,
 } from "../icons";
 import { ShogiBoard, type BoardPlayer } from "../shogi/ShogiBoard";
-import { MARK_SYMBOL } from "../../analysis/score";
+import { graphSummary } from "../../analysis/graph";
+import { MARK_LABEL, MARK_SYMBOL } from "../../analysis/score";
+import { EvalGraph } from "./EvalGraph";
 import { AnalysisPanel, CompactAnalysis, currentEval } from "./AnalysisPanel";
 import { BoardEditor } from "./BoardEditor";
-import { MarkBadge } from "./MarkBadge";
+import { MarkBadge, MarkDot } from "./MarkBadge";
 import { useGameBoard } from "./useGameBoard";
 import { VariationPanel } from "./VariationPanel";
 import { button, notice } from "../ui";
@@ -150,6 +152,7 @@ export function GameReplay({
     const delta = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
     if (e.key === "Home") nav.toEnd("first");
     else if (e.key === "End") nav.toEnd("last");
+    else if (delta === 1) forward();
     else if (delta) nav.step(delta);
     else return;
     e.preventDefault();
@@ -230,6 +233,34 @@ export function GameReplay({
 
   // スマホでは、盤の下に今の局面の形勢を、再生の操作の欄に印を出す（解析の欄を開かなくても見えるように）
   const now = currentEval(analysis, graph, board.analysis);
+
+  // 分岐（または本譜）の最後まで来たら、▶ で今の局面の最善手を盤で指して、分岐を 1 手のばす。
+  // のびた局面もエンジンがそのまま読むので、▶ を押し続けると、その先どうなるかを 1 手ずつ見られる
+  const atLineEnd =
+    replay !== null &&
+    !editor &&
+    board.playable &&
+    position.index === position.last &&
+    (mode === "variation" || mode === "game");
+  const bestNext = atLineEnd ? (now.shown?.pv[0] ?? null) : null;
+  const forward = () => {
+    if (canForward) nav.step(1);
+    else if (bestNext) nav.playUsi(bestNext);
+  };
+  const canGoOn = canForward || bestNext !== null;
+  const forwardLabel = !canForward && bestNext ? "最善手を指して1手進む" : "1手進む";
+  /** ▶ が最善手を指すときは、読み筋の色の輪を付けて、ふつうの「1 手進む」と見分けられるようにする */
+  const autoNext = !canForward && bestNext ? "ring-3 ring-pv ring-offset-1 ring-offset-bg" : "";
+  /** 分岐・本譜の最後で、▶ の働きを伝える一言 */
+  const endHint = !atLineEnd
+    ? null
+    : bestNext
+      ? "▶ で最善手を指して、続きを読みます"
+      : analysis.engine.status === "ready"
+        ? "読んでいます…（読めたら ▶ で続きを指せます）"
+        : mode === "variation"
+          ? "「解析する」を押すと、▶ で最善手を続けて指せます"
+          : null;
 
   const flipButton = (className: string) => (
     <button
@@ -418,11 +449,11 @@ export function GameReplay({
           </button>
           <button
             type="button"
-            className={`${ctrlMain} max-md:order-4`}
-            onClick={() => nav.step(1)}
-            disabled={!canForward}
-            aria-label="1手進む"
-            title="1手進む（→）"
+            className={`${ctrlMain} max-md:order-4 ${autoNext}`}
+            onClick={forward}
+            disabled={!canGoOn}
+            aria-label={forwardLabel}
+            title={`${forwardLabel}（→）`}
           >
             <ChevronRightIcon size={26} />
           </button>
@@ -443,42 +474,56 @@ export function GameReplay({
     </div>
   );
 
-  // スマホで、盤の下の名前の行の左に出す今の局面。本譜の手は棋譜のメニューに出ているので、
-  // 分岐・読み筋の手と、印・終局のときだけ出す（読み上げは下の欄の aria-live で行うので、ここでは読ませない）
-  // （読み筋の手は解析の欄に出ているので、ここでは出さない）
+  // スマホで、盤の下の名前の行の左に出す今の局面と分岐の操作。本譜の手は棋譜のメニューに、読み筋の手は解析の欄に
+  // 出ているので、分岐の手・分岐の操作・印・終局のときだけ出す（今の局面の読み上げは下の欄の aria-live で行う）
+  const statusButton =
+    "inline-flex h-7 shrink-0 cursor-pointer items-center rounded-md border-[1.5px] border-line-strong bg-surface px-1.5 font-heading text-[0.72rem] font-black text-ink transition hover:border-primary";
   const showPhoneStatus =
-    mode === "variation" || (mode === "game" && (now.mark !== null || (atEnd && !!replay?.ending)));
+    mode === "variation" ||
+    (mode === "game" && (variation !== null || now.mark !== null || (atEnd && !!replay?.ending)));
   const phoneStatus = showPhoneStatus ? (
-    <p
-      aria-hidden="true"
-      className="flex min-w-0 items-center gap-1.5 font-heading text-[0.8rem] font-black md:hidden"
-    >
-      {status.chip && (
-        <span
-          className={`shrink-0 rounded-full px-1.5 text-[0.68rem] leading-[1.35rem] ${MODE_CHIP[mode as keyof typeof MODE_CHIP]}`}
-        >
-          {status.chip}
-        </span>
-      )}
+    <div className="flex min-w-0 items-center gap-1 font-heading text-[0.8rem] font-black md:hidden">
+      <span aria-hidden="true" className="flex min-w-0 items-center gap-1">
+        {status.chip && (
+          <span
+            className={`shrink-0 rounded-full px-1.5 text-[0.68rem] leading-[1.35rem] ${MODE_CHIP[mode as keyof typeof MODE_CHIP]}`}
+          >
+            {status.chip}
+          </span>
+        )}
+        {mode === "variation" && <span className="truncate">{status.move ?? status.where}</span>}
+        {now.mark && <MarkBadge mark={now.mark} short className="shrink-0 text-[0.62rem]" />}
+        {atEnd && replay?.ending && (
+          <span className="shrink-0 rounded-full bg-primary-soft px-1.5 text-[0.68rem] text-primary-ink">
+            {replay.ending}
+          </span>
+        )}
+      </span>
       {mode === "variation" && (
         <>
-          <span className="shrink-0 text-ink-soft">{status.where}</span>
-          <span className="truncate">{status.move}</span>
+          <button type="button" className={statusButton} onClick={nav.returnToMain}>
+            本譜へ
+          </button>
+          <button
+            type="button"
+            className={statusButton}
+            onClick={nav.discardVariation}
+            aria-label="分岐を消す"
+          >
+            消す
+          </button>
         </>
       )}
-      {now.mark && (
-        <MarkBadge
-          mark={now.mark}
-          prefix={`${now.ply}手目は`}
-          className="shrink-0 text-[0.62rem]"
-        />
+      {mode === "game" && variation && (
+        <button
+          type="button"
+          className={`${statusButton} text-variation`}
+          onClick={nav.resumeVariation}
+        >
+          分岐に戻る
+        </button>
       )}
-      {atEnd && replay?.ending && (
-        <span className="shrink-0 rounded-full bg-primary-soft px-1.5 text-[0.68rem] text-primary-ink">
-          {replay.ending}
-        </span>
-      )}
-    </p>
+    </div>
   ) : null;
 
   // スマホの棋譜は、選択肢のメニュー（<select>）から選んで移る
@@ -506,7 +551,7 @@ export function GameReplay({
 
   /**
    * スマホの下の欄（画面の一番下に寄せる）: 小さい操作の行（メニュー・棋譜・再生）と、スクロールしない小さい解析の欄。
-   * 分岐や読み筋を見ているときは、戻るボタンを操作の行の上に出す
+   * 分岐の操作は盤の下の名前の行の左に、読み筋の操作は解析の欄の中に出す（この欄の高さを変えないため）
    */
   const phoneDock = (
     <div className="mt-auto flex min-h-0 flex-col gap-1.5 md:hidden">
@@ -545,10 +590,10 @@ export function GameReplay({
         </button>
         <button
           type="button"
-          className={`${miniMain} w-11`}
-          onClick={() => nav.step(1)}
-          disabled={!canForward}
-          aria-label="1手進む"
+          className={`${miniMain} w-11 ${autoNext}`}
+          onClick={forward}
+          disabled={!canGoOn}
+          aria-label={forwardLabel}
         >
           <ChevronRightIcon size={20} />
         </button>
@@ -562,39 +607,6 @@ export function GameReplay({
           <ChevronLastIcon size={18} />
         </button>
       </div>
-
-      {variation && !view.pv && (
-        <div className="flex shrink-0 items-center gap-1.5 rounded-lg bg-variation-soft/70 px-2 py-1 text-[0.78rem]">
-          <span className="min-w-0 flex-1 truncate font-black text-variation">
-            分岐 {variation.moves.length}手
-            {!inVariation && <span className="ml-1 font-bold text-ink-soft">（本譜を表示中）</span>}
-          </span>
-          {inVariation ? (
-            <button
-              type="button"
-              className={`${mini} h-8 px-2.5 text-[0.78rem] font-black`}
-              onClick={nav.returnToMain}
-            >
-              本譜に戻る
-            </button>
-          ) : (
-            <button
-              type="button"
-              className={`${mini} h-8 px-2.5 text-[0.78rem] font-black text-variation`}
-              onClick={nav.resumeVariation}
-            >
-              分岐に戻る
-            </button>
-          )}
-          <button
-            type="button"
-            className={`${mini} h-8 px-2.5 text-[0.78rem] font-black`}
-            onClick={nav.discardVariation}
-          >
-            消す
-          </button>
-        </div>
-      )}
 
       {aside && (
         <div className="max-h-[45%] shrink-0 overflow-y-auto overscroll-contain">{aside}</div>
@@ -610,6 +622,9 @@ export function GameReplay({
         onPvIndex={nav.goToPvIndex}
         onClosePv={nav.closePv}
         closeLabel={returnLabel}
+        onPlayBest={nav.playUsi}
+        hint={endHint}
+        nextReady={bestNext !== null}
         className="shrink-0"
       />
     </div>
@@ -664,6 +679,41 @@ export function GameReplay({
           <EditIcon size={20} />
           盤面を編集
         </button>
+        <section
+          className="mt-2 grid gap-1.5 rounded-xl bg-tint/60 px-3 pt-2.5 pb-3"
+          aria-labelledby="graph-title-phone"
+        >
+          <h2 id="graph-title-phone" className="text-[0.95rem] font-black">
+            評価値のグラフ
+          </h2>
+          {graph ? (
+            <>
+              <EvalGraph
+                data={graph}
+                summary={graphSummary(graph.evals)}
+                total={total}
+                ply={inVariation && variation ? variation.branchPly : ply}
+                branchPly={
+                  variation && inVariation && !variation.edited ? variation.branchPly : null
+                }
+                onSelect={selectPly}
+              />
+              <p className="text-[0.75rem] text-ink-soft">
+                押すかなぞると、その手数の局面に移ります。
+                {(["blunder", "dubious"] as const).map((m) => (
+                  <span key={m} className="ml-2 inline-flex items-center gap-1">
+                    <MarkDot mark={m} className="size-2.5" />
+                    {MARK_LABEL[m]}
+                  </span>
+                ))}
+              </p>
+            </>
+          ) : (
+            <p className="text-[0.8rem] text-ink-soft">
+              解析すると、ここに評価値のグラフが出ます。
+            </p>
+          )}
+        </section>
         {downloads("mt-2 rounded-xl bg-tint/60 px-3 pt-2.5 pb-3", "downloads-title-phone")}
         {info && (
           <div className="mt-2 grid gap-1 rounded-xl bg-tint/60 px-3 py-2.5">
@@ -677,7 +727,10 @@ export function GameReplay({
 
   return (
     // スマホ（縦向き）では、盤・再生の操作・下の欄を縦に並べて画面の高さに収め、下の欄の中だけをスクロールする
-    <div className="grid items-start gap-4 max-md:flex max-md:flex-col max-md:items-stretch max-md:gap-2 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-7 phone:min-h-0 phone:flex-1">
+    <div
+      data-editing={editor ? "" : undefined}
+      className="grid items-start gap-4 max-md:flex max-md:flex-col max-md:items-stretch max-md:gap-2 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-7 phone:min-h-0 phone:flex-1"
+    >
       <section
         className={`grid min-w-0 gap-2.5 max-md:-mt-1 max-md:flex max-md:flex-col max-md:gap-1.5 lg:sticky lg:top-19 ${editor ? "phone:min-h-0 phone:flex-1" : "max-md:shrink-0"}`}
         aria-label="盤面"
@@ -710,7 +763,7 @@ export function GameReplay({
 
         {editor ? (
           // スマホでは盤の下の残りの高さに収め、その中でスクロールする
-          <div className="min-w-0 phone:min-h-40 phone:flex-1 phone:overflow-y-auto phone:overscroll-contain">
+          <div className="min-w-0 phone:min-h-0 phone:flex-1 phone:overflow-y-auto phone:overscroll-contain">
             <BoardEditor
               editor={editor}
               flipped={flipped}
@@ -758,6 +811,11 @@ export function GameReplay({
               </span>
               駒を動かすと分岐を指せます
             </p>
+            {endHint && (
+              <p className="text-center text-[0.75rem] font-bold text-pv" aria-live="polite">
+                {endHint}
+              </p>
+            )}
           </div>
         )}
       </section>
@@ -794,6 +852,7 @@ export function GameReplay({
             onPvIndex={nav.goToPvIndex}
             onClosePv={nav.closePv}
             closeLabel={returnLabel}
+            onPlayBest={nav.playUsi}
           />
         </div>
 
