@@ -48,7 +48,7 @@ const ctrlMain =
 
 /** 棋譜の 1 手。指で押す端末では、隣の手を押し間違えないよう高くする */
 const moveRow =
-  "grid min-h-9.5 w-full cursor-pointer grid-cols-[2.6em_1fr_auto] items-center gap-2 rounded-lg px-2.5 py-1 text-left tabular-nums pointer-coarse:min-h-11 max-md:grid-cols-[1.7em_1fr_auto] max-md:gap-1.5 max-md:px-1.5";
+  "grid min-h-9.5 w-full cursor-pointer grid-cols-[2.6em_1fr_auto] items-center gap-2 rounded-lg px-2.5 py-1 text-left tabular-nums pointer-coarse:min-h-11 max-md:grid-cols-[1.7em_minmax(0,1fr)_auto] max-md:gap-1.5 max-md:px-1.5";
 
 /** スマホで下の欄に出すもの（広い画面ではすべて並べる） */
 type Tab = "moves" | "analysis" | "variation" | "info";
@@ -130,7 +130,8 @@ export function GameReplay({
   const [seenMode, setSeenMode] = useState(mode);
   if (mode !== seenMode) {
     setSeenMode(mode);
-    if (mode === "variation") setTab("variation");
+    // 読み筋や盤面の編集を閉じて分岐に戻ったときは、見ていた欄のままにする
+    if (mode === "variation" && seenMode !== "pv" && seenMode !== "edit") setTab("variation");
     else if (mode === "pv") setTab("analysis");
   }
   const showVariation = variation !== null && !editor;
@@ -323,20 +324,23 @@ export function GameReplay({
                 {status.where}
               </span>
               {!editor && nowScore && (
+                // 解析中は何度も変わるので、読み上げの領域（aria-live）では読ませない（解析の欄で読める）
                 <span
+                  aria-hidden="true"
                   className="shrink-0 text-[0.78rem] text-ink-soft tabular-nums md:hidden"
                   title={describeScore(now.shown?.score) ?? undefined}
                 >
-                  <span className="sr-only">評価値</span>
                   {nowScore}
                 </span>
               )}
               {!editor && now.mark && (
-                <MarkBadge
-                  mark={now.mark}
-                  prefix={`${now.ply}手目は`}
-                  className="shrink-0 self-center text-[0.68rem] md:hidden"
-                />
+                <span aria-hidden="true" className="shrink-0 self-center md:hidden">
+                  <MarkBadge
+                    mark={now.mark}
+                    prefix={`${now.ply}手目は`}
+                    className="text-[0.68rem]"
+                  />
+                </span>
               )}
               <span
                 className={`truncate text-[1.05rem] md:text-[1.15rem] ${editor ? "" : "max-md:basis-full max-md:text-[1rem]"}`}
@@ -463,7 +467,7 @@ export function GameReplay({
 
         {editor ? (
           // スマホでは盤の下の残りの高さに収め、その中でスクロールする
-          <div className="min-w-0 phone:min-h-0 phone:flex-1 phone:overflow-y-auto phone:overscroll-contain">
+          <div className="min-w-0 phone:min-h-40 phone:flex-1 phone:overflow-y-auto phone:overscroll-contain">
             <BoardEditor
               editor={editor}
               flipped={flipped}
@@ -520,7 +524,7 @@ export function GameReplay({
         スマホでは 1 つの箱にまとめ、上の切り替えで選んだ欄だけを出す（編集中は編集の道具を出すので隠す）
       */}
       <aside
-        className={`grid min-w-0 gap-4 max-md:relative max-md:flex max-md:h-[min(30rem,85dvh)] max-md:flex-col max-md:gap-0 max-md:overflow-hidden max-md:card phone:h-auto phone:min-h-0 phone:flex-1 ${editor ? "max-md:hidden" : ""}`}
+        className={`grid min-w-0 gap-4 max-md:relative max-md:flex max-md:h-[min(30rem,85dvh)] max-md:flex-col max-md:gap-0 max-md:overflow-hidden max-md:card phone:h-auto phone:min-h-28 phone:flex-1 ${editor ? "max-md:hidden" : ""}`}
       >
         <div className="flex shrink-0 items-center gap-1 border-b border-line px-1.5 py-0.5 md:hidden">
           <div className="flex min-w-0 flex-1 gap-0.5" role="group" aria-label="下に出す欄">
@@ -720,12 +724,17 @@ function MoveRow({
         <span className={`text-right text-[0.78rem] ${current ? "opacity-85" : "text-ink-soft"}`}>
           {ply}
         </span>
-        <span className="text-[0.95rem] font-extrabold max-md:whitespace-nowrap">
-          {text}
+        {/*
+          スマホの 2 列の並びでは 1 列が狭いので、手は 1 行に収めて（長ければ省略して）、
+          印は記号だけにし、印や分岐の札が入らなければ次の行に回す（隣の列にはみ出さないように）
+        */}
+        <span className="text-[0.95rem] font-extrabold max-md:flex max-md:min-w-0 max-md:flex-wrap max-md:items-center max-md:gap-x-1">
+          <span className="max-md:min-w-0 max-md:truncate">{text}</span>
           {mark && (
             <MarkBadge
               mark={mark}
-              className={`ml-1.5 align-[0.1em] text-[0.7rem] ${current ? "ring-2 ring-on-primary" : ""}`}
+              short
+              className={`align-[0.1em] text-[0.7rem] md:ml-1.5 ${current ? "ring-2 ring-on-primary" : ""}`}
             />
           )}
           {branch && (
@@ -748,7 +757,7 @@ function MoveRow({
 function Tagline({ children, current }: { children: ReactNode; current: boolean }) {
   return (
     <span
-      className={`ml-1.5 inline-flex items-center gap-0.5 rounded-full bg-variation px-1.5 align-[0.1em] text-[0.7rem] leading-[1.5] font-black text-surface ${current ? "ring-2 ring-on-primary" : ""}`}
+      className={`inline-flex items-center gap-0.5 rounded-full bg-variation px-1.5 align-[0.1em] text-[0.7rem] leading-[1.5] font-black text-surface md:ml-1.5 ${current ? "ring-2 ring-on-primary" : ""}`}
     >
       {children}
     </span>
