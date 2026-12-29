@@ -330,13 +330,15 @@ export function ShogiBoard({
       </div>
 
       <div className="flex min-w-0 items-center gap-2">
-        {bottomStart && <div className="min-w-0 flex-1">{bottomStart}</div>}
+        {bottomStart && <div className="min-w-0 flex-1 md:hidden">{bottomStart}</div>}
         <PlayerBar
           side={bottom}
           frame={frame}
           player={players[bottom]}
           alignEnd
-          className={bottomStart ? "max-w-[45%] shrink-0" : "flex-1"}
+          className={
+            bottomStart ? "flex-1 max-md:max-w-[45%] max-md:flex-none max-md:shrink-0" : "flex-1"
+          }
         />
       </div>
     </div>

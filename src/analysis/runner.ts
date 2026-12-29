@@ -98,7 +98,10 @@ export type RunnerGame = {
 
 export type RunnerOptions = {
   passMovetimeMs?: number;
+  /** 今の局面を読む時間（読みの深さ）の初めの値。あとから setCurrentMovetime で変えられる */
   currentMovetimeMs?: number;
+  /** 悪手の確かめで読む時間。読みの深さによらず決まった時間で読む */
+  verifyMovetimeMs?: number;
   /** 前に保存した全体の解析の結果（あれば続きから読む） */
   initial?: readonly (PositionEval | null)[];
   /** 前に保存した、長く読んだ結果 */
@@ -256,7 +259,13 @@ export class AnalysisRunner {
     if (this.disposed || ms === this.currentMs) return;
     this.currentMs = ms;
     // 今の局面を区切って読んでいる途中なら、次の区切りから新しい深さに合わせて読み続ける（searchCurrent）
+    const shown = this.current;
     if (this.target) this.setCurrent(this.target);
+    // 同じ局面を読み直すだけなので、新しい深さの結果が出るまで、今出している読みを残す
+    if (shown?.eval && this.current && this.current.key === shown.key && !this.current.eval) {
+      this.current = { ...shown, final: false };
+      this.emit();
+    }
   }
 
   /** 今の読みの深さ以上に長く読み終えた結果（なければ null） */
@@ -360,7 +369,7 @@ export class AnalysisRunner {
     let ms: number;
     if (kind === "verify") {
       // 確かめは、読みの深さによらず決まった時間で読む
-      ms = this.opts.currentMovetimeMs ?? CURRENT_MOVETIME_MS;
+      ms = this.opts.verifyMovetimeMs ?? CURRENT_MOVETIME_MS;
       value = toPositionEval(await this.engine.search(position, ms), side);
       if (this.disposed) return;
     } else {
@@ -426,6 +435,10 @@ export class AnalysisRunner {
       }
       if (deeper(value)) best = value;
       elapsed += ms;
+      // 指す手がない局面（詰み・宣言勝ちなど）は、読み直しても変わらないので、ここで読み終える
+      // （「読み続ける」のときに、すぐ返ってくる探索を休みなく繰り返さないように）
+      if (value.pv.length === 0)
+        return { value: best ?? value, ms: Math.max(elapsed, this.currentMs) };
       // 読みの深さまで読めたら、別の局面に移っていても結果は覚える（時間まで読んだ結果なので）
       if (elapsed >= this.currentMs) return { value: best ?? value, ms: elapsed };
       if (!this.isTarget(key)) return null;

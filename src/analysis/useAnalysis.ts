@@ -126,6 +126,7 @@ export function useAnalysis({
 
   /** 最後に黙って起動し直した時刻（何度も止まるときは、起動し直さずにエラーを出す） */
   const lastAutoRestartRef = useRef(0);
+  const restartPendingRef = useRef(false);
   /** 読み込み中のエンジンを止める合図。対局を離れたり失敗したりしたら止める */
   const loadAbortRef = useRef<AbortController | null>(null);
 
@@ -222,6 +223,8 @@ export function useAnalysis({
   };
 
   const fail = (e: unknown) => {
+    // 起動し直しを予約したあとに届いた、同じ止まり方の 2 回目の知らせ（ランナーの onError と onFailure）は無視する
+    if (restartPendingRef.current) return;
     const wasReady = engineRef.current !== null && runnerRef.current !== null;
     shutdown();
     setSnapshot((s) => s && { ...s, passRunning: false, current: null });
@@ -232,7 +235,11 @@ export function useAnalysis({
       lastAutoRestartRef.current = now;
       setEngine({ status: "loading", progress: null });
       // 状態を描き直してから（start が新しい状態を見るように）起動し直す
-      setTimeout(() => startRef.current(true), 0);
+      restartPendingRef.current = true;
+      setTimeout(() => {
+        restartPendingRef.current = false;
+        startRef.current(true);
+      }, 0);
       return;
     }
     setEngine({ status: "error", message: errorMessage(e) });

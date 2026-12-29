@@ -456,7 +456,7 @@ export function CompactAnalysis({
       aria-label="解析"
     >
       <div className="flex min-w-0 items-center gap-2 text-[0.8rem]">
-        {started && !unavailable ? (
+        {started && !unavailable && engine.status !== "error" ? (
           <p className="flex min-w-0 flex-1 items-baseline gap-1.5">
             <span className="shrink-0 text-ink-soft">評価値</span>
             <strong

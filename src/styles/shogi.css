@@ -101,6 +101,10 @@
 
 /* スマホで盤面を編集しているあいだは、盤の下の編集の道具とボタンの場所を空けるため、盤を小さくする */
 @media (width < 45rem) and (height >= 30rem) {
+  /* 「どちらが自分か」の問い合わせを出しているあいだも、その分だけ盤を小さくする */
+  [data-asking] .board-fit {
+    --board-reserve: calc(420px + env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px));
+  }
   [data-editing] .board-fit {
     --board-reserve: calc(400px + env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px));
   }

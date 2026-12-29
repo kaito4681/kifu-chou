@@ -484,6 +484,43 @@ describe("AnalysisRunner", () => {
     expect(progress.mock.calls.at(-1)?.[0].complete).toBe(true);
   });
 
+  it("verifies candidate marks at the fixed time whatever depth is chosen", async () => {
+    const { engine, runner } = setup({ currentMovetimeMs: Number.POSITIVE_INFINITY });
+    runner.startPass();
+    await flush();
+    await engine.finish(0, ["2g2f"]);
+    await engine.finish(700, ["8c8d"]);
+    await engine.finish(-650, ["2g2f"]);
+    expect(engine.calls[0]?.movetimeMs).toBe(1000);
+  });
+
+  it("stops reading continuously when the position has no move to play", async () => {
+    const { engine, runner, last } = setup({ currentMovetimeMs: Number.POSITIVE_INFINITY });
+    runner.setCurrent(1);
+    await flush();
+    const call = engine.calls.shift();
+    call?.resolve({
+      score: { cp: null, mate: -1 },
+      pv: [],
+      depth: 0,
+      nodes: 0,
+      bestmove: "resign",
+    });
+    await flush();
+    expect(engine.calls).toHaveLength(0);
+    expect(last()?.current).toMatchObject({ ply: 1, final: true });
+  });
+
+  it("keeps showing the current reading while the depth change is read again", async () => {
+    const { engine, runner, last } = setup({ currentMovetimeMs: 1000 });
+    runner.setCurrent(1);
+    await flush();
+    await engine.finish(100);
+    runner.setCurrentMovetime(2000);
+    expect(last()?.current).toMatchObject({ ply: 1, final: false });
+    expect(last()?.current?.eval?.score).toEqual({ cp: -100, mate: null });
+  });
+
   it("does not re-search positions already searched as the current position", async () => {
     const deep = { score: { cp: 0, mate: null }, pv: ["2g2f"], depth: 20 };
     const { engine, runner } = setup({

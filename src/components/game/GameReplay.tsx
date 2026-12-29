@@ -158,10 +158,22 @@ export function GameReplay({
   // スマホのメニュー（盤の反転・編集・ダウンロード・対局の情報）
   const menuRef = useRef<HTMLDialogElement>(null);
   const closeMenu = () => menuRef.current?.close();
+  // 開いたまま広い画面（横向きなど）になったら閉じる。メニューは広い画面では出さないので、
+  // 見えないモーダルが残ってページが押せなくなるのを防ぐ（--breakpoint-md と同じ値）
+  useEffect(() => {
+    const wide = window.matchMedia("(min-width: 45rem)");
+    const onWide = () => {
+      if (wide.matches) menuRef.current?.close();
+    };
+    wide.addEventListener("change", onWide);
+    return () => wide.removeEventListener("change", onWide);
+  }, []);
 
   // キーボード: ← → で 1 手ずつ（読み筋・分岐・本譜の、見ているものの中で）、Esc で閉じる
   const onKey = (e: KeyboardEvent) => {
     if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    // メニューを開いているあいだは、盤を動かさない（Esc はメニューを閉じるだけにする）
+    if (menuRef.current?.open) return;
     // ボタンと同じく、棋譜を読み込むまで（読めなかったときも）動かさない
     if (!replay) return;
     const target = e.target as HTMLElement | null;
@@ -268,7 +280,12 @@ export function GameReplay({
     position.index === position.last;
   const bestNext = atLineEnd ? (now.shown?.pv[0] ?? null) : null;
   // 読み筋の最後では、▶ でその読み筋を分岐にする（そこから先は、上と同じく最善手で続きを指せる）
-  const atPvEnd = view.pv !== null && view.pv.index === view.pv.moves.length && view.pv.index > 0;
+  // ただし、本譜から読み筋を開いていて分岐を覚えているときは、その分岐を黙って置き換えないよう、分岐にしない
+  const atPvEnd =
+    view.pv !== null &&
+    view.pv.index === view.pv.moves.length &&
+    view.pv.index > 0 &&
+    (!view.variation || view.inVariation);
   const forward = () => {
     if (canForward) nav.step(1);
     else if (atPvEnd) nav.adoptPv();
@@ -286,13 +303,16 @@ export function GameReplay({
   const autoNext =
     !canForward && (bestNext || atPvEnd) ? "ring-3 ring-pv ring-offset-1 ring-offset-bg" : "";
   /** 分岐・本譜の最後で、▶ の働きを伝える一言 */
-  const endHint = !atLineEnd
-    ? null
-    : bestNext
-      ? "▶ で最善手を指して、続きを読みます"
-      : analysis.engine.status === "ready"
-        ? "読んでいます…（読めたら ▶ で続きを指せます）"
-        : "「解析する」を押すと、▶ で最善手を続けて指せます";
+  // 読み終えても指す手がない局面（詰みなど）では、何も出さない
+  const noMove = now.shown !== null && now.shown !== undefined && now.shown.pv.length === 0;
+  const endHint =
+    !atLineEnd || noMove
+      ? null
+      : bestNext
+        ? "▶ で最善手を指して、続きを読みます"
+        : analysis.engine.status === "ready"
+          ? "読んでいます…（読めたら ▶ で続きを指せます）"
+          : "「解析する」を押すと、▶ で最善手を続けて指せます";
 
   const flipButton = (className: string) => (
     <button
@@ -561,12 +581,22 @@ export function GameReplay({
   // スマホの棋譜は、選択肢のメニュー（<select>）から選んで移る
   const moveSelect = (
     <select
-      value={ply}
+      // 分岐・読み筋を見ているあいだは、本譜の手ではなく「分岐を表示中」を選んだ状態にする
+      // （本譜のどの手を選んでも値が変わり、その手に戻れるように）
+      value={mode === "game" || mode === "edit" ? ply : -1}
       disabled={!replay}
-      onChange={(e) => nav.goToMainPly(Number(e.target.value))}
+      onChange={(e) => {
+        const n = Number(e.target.value);
+        if (n >= 0) nav.goToMainPly(n);
+      }}
       aria-label="棋譜（選んだ手に移る）"
       className="h-9 min-w-0 flex-1 cursor-pointer truncate rounded-lg border-[1.5px] border-line-strong bg-surface px-2 font-heading text-[0.85rem] font-black text-ink transition focus-visible:border-primary disabled:opacity-50"
     >
+      {mode !== "game" && mode !== "edit" && (
+        <option value={-1} disabled>
+          {mode === "pv" ? "読み筋を表示中" : "分岐を表示中"}
+        </option>
+      )}
       <option value={0}>0 開始局面</option>
       {replay?.moves.map((m) => {
         const mark = graph?.marks[m.ply];
@@ -640,9 +670,7 @@ export function GameReplay({
         </button>
       </div>
 
-      {aside && (
-        <div className="max-h-[45%] shrink-0 overflow-y-auto overscroll-contain">{aside}</div>
-      )}
+      {aside && <div className="max-h-44 shrink-0 overflow-y-auto overscroll-contain">{aside}</div>}
 
       <CompactAnalysis
         view={analysis}
@@ -771,6 +799,7 @@ export function GameReplay({
     // スマホ（縦向き）では、盤・再生の操作・下の欄を縦に並べて画面の高さに収め、下の欄の中だけをスクロールする
     <div
       data-editing={editor ? "" : undefined}
+      data-asking={aside && !editor ? "" : undefined}
       className="grid items-start gap-4 max-md:flex max-md:flex-col max-md:items-stretch max-md:gap-2 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-7 phone:min-h-0 phone:flex-1"
     >
       <section
