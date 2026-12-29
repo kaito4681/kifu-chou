@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  adoptPv,
   analysisSpot,
   closePv,
   discardVariation,
@@ -166,6 +167,24 @@ describe("pv playback", () => {
     const v = play(openPv(goToMainPly(INITIAL_VIEW, main, 2), ["2g2f"]), "8c8d");
     expect(v.inVariation).toBe(false);
     expect(v.mainPly).toBe(4);
+  });
+
+  it("turns the shown pv position into a variation", () => {
+    const at2 = goToMainPly(INITIAL_VIEW, main, 2);
+    const v = adoptPv(goToPvIndex(openPv(at2, ["6g6f", "8c8d", "6f6e"]), 3), main);
+    expect(v.pv).toBeNull();
+    expect(v.variation).toMatchObject({ branchPly: 2, moves: ["6g6f", "8c8d", "6f6e"], index: 3 });
+    expect(shownMoves(v)).toEqual(["7g7f", "3c3d", "6g6f", "8c8d", "6f6e"]);
+  });
+
+  it("follows the main line when the adopted pv matches the game", () => {
+    const v = adoptPv(openPv(goToMainPly(INITIAL_VIEW, main, 2), ["2g2f"]), main);
+    expect(v).toMatchObject({ mainPly: 3, inVariation: false, pv: null });
+  });
+
+  it("does nothing when no pv is shown", () => {
+    const at2 = goToMainPly(INITIAL_VIEW, main, 2);
+    expect(adoptPv(at2, main)).toBe(at2);
   });
 
   it("opens a pv inside a variation and plays from it", () => {

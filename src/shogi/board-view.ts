@@ -200,7 +200,23 @@ export function playMove(view: BoardView, main: Line, usi: string): BoardView | 
   const shown = shownLine(view, main);
   const { position, played } = playLine(shown.line, shown.ply);
   if (played.length < shown.ply || !isLegalUsi(position, usi)) return null;
-  const full = [...shown.line.moves.slice(0, shown.ply), usi];
+  return goToFull(view, main, [...shown.line.moves.slice(0, shown.ply), usi]);
+}
+
+/**
+ * 見ている読み筋の局面を、そのまま分岐にする（読み筋を閉じ、読み筋のその手までを指したものとして扱う）。
+ * 読み筋を見ていなければ何もしない。読み筋の最後で、その先を最善手で続けて読むのに使う
+ */
+export function adoptPv(view: BoardView, main: Line): BoardView {
+  if (!view.pv) return view;
+  const shown = shownLine(view, main);
+  const { played } = playLine(shown.line, shown.ply);
+  if (played.length < shown.ply) return view;
+  return goToFull(view, main, shown.line.moves.slice(0, shown.ply));
+}
+
+/** 最初の局面から full の手順を指した局面に移る（編集した局面から始まる分岐の中なら、その分岐を書き換える） */
+function goToFull(view: BoardView, main: Line, full: readonly string[]): BoardView {
   const v = view.inVariation ? view.variation : null;
   if (v?.edited) {
     const moves = full.slice(v.base.length);

@@ -52,6 +52,8 @@ export type AnalysisView = {
   moves: (string | null)[];
   start: () => void;
   stopPass: () => void;
+  /** 解析をすべて止めて、エンジンを捨てる（それまでの結果は残す。次に start で読み込み直す） */
+  stop: () => void;
 };
 
 export function useAnalysis({
@@ -211,6 +213,12 @@ export function useAnalysis({
 
   const stopPass = () => runnerRef.current?.stopPass();
 
+  const stop = () => {
+    shutdown();
+    setSnapshot((s) => s && { ...s, passRunning: false, verifying: null, current: null });
+    setEngine({ status: "idle" });
+  };
+
   const fromRunner =
     snapshot && (snapshot.evals.some((e) => e !== null) || snapshot.deep.some((e) => e !== null));
   const source = fromRunner ? snapshot : (cached ?? snapshot);
@@ -225,6 +233,7 @@ export function useAnalysis({
     moves: game?.moves ?? [],
     start,
     stopPass,
+    stop,
   };
 }
 

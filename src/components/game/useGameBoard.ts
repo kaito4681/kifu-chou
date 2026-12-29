@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { PieceType, Position, promotedPieceType, Square, standardPieceName } from "tsshogi";
 import type { CurrentTarget } from "../../analysis/runner";
 import {
+  adoptPv,
   analysisSpot,
   closePv,
   discardVariation,
@@ -595,6 +596,8 @@ export function useGameBoard({
       openPv: (moves: readonly string[], index?: number) => setView(openPv(view, moves, index)),
       goToPvIndex: (index: number) => setView(goToPvIndex(view, index)),
       closePv: () => setView(closePv(view)),
+      /** 見ている読み筋の局面を、そのまま分岐にする */
+      adoptPv: () => main && setView(adoptPv(view, main)),
       /** 今の局面で、USI の手を盤で指す（分岐の最後で、解析の最善手を続けて指すのに使う） */
       playUsi: (usi: string) => {
         const next = main && playMove(view, main, usi);

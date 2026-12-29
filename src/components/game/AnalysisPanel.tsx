@@ -98,14 +98,15 @@ export function AnalysisPanel({
   closeLabel: string;
   className?: string;
 }) {
-  const { engine, evals, current, passRunning, verifying } = view;
+  const { engine, evals, current, verifying } = view;
   const { key, ply, shown, mark } = currentEval(view, graph, position);
   // 1 行に収めるため短く書く（詰みは `☗12手詰`。くわしい書き方は title と読み上げで伝える）
   const score = formatScoreCompact(shown?.score);
   const pvMoves = (shown?.pv ?? []).slice(0, PV_LIMIT);
   const pvTexts = position && shown ? pvTextsOnLine(position.line, position.origin, pvMoves) : [];
   const pvTruncated = (shown?.pv.length ?? 0) > PV_LIMIT;
-  const done = evals ? evals.filter((e) => e !== null).length : 0;
+  // 盤で見るときは、ここに並べる 12 手で切らず、エンジンが返した読み筋を（指せる手まで）全部たどれるようにする
+  const fullPv = playablePv(position, shown?.pv);
   const thinking =
     engine.status === "ready" && key !== null && current?.key === key && !current.final;
   const unavailable = position && !position.target ? position.unavailable : null;
@@ -126,24 +127,12 @@ export function AnalysisPanel({
             </span>
           )}
         </h2>
-        {engine.status === "ready" && passRunning ? (
-          <button
-            type="button"
-            className={`${button("secondary", "sm")} ${actionCell}`}
-            onClick={view.stopPass}
-          >
-            {verifying ? "止める" : `止める（${done} / ${total + 1}）`}
-          </button>
-        ) : (
-          <button
-            type="button"
-            className={`${button("primary", "sm")} ${actionCell}`}
-            onClick={view.start}
-            disabled={!position || engine.status === "loading"}
-          >
-            {engine.status === "loading" ? "準備中…" : "解析する"}
-          </button>
-        )}
+        <AnalyzeToggle
+          view={view}
+          total={total}
+          disabled={!position}
+          className={`${button("primary", "sm")} ${actionCell}`}
+        />
       </div>
 
       {engine.status === "idle" && !evals && (
@@ -239,7 +228,7 @@ export function AnalysisPanel({
                     type="button"
                     className={`${button("secondary", "sm")} min-h-10`}
                     disabled={pvTexts.length === 0}
-                    onClick={() => onOpenPv(pvMoves.slice(0, pvTexts.length), 1)}
+                    onClick={() => onOpenPv(fullPv, 1)}
                   >
                     <span aria-hidden="true">▶</span> 読み筋を見る
                   </button>
@@ -262,7 +251,7 @@ export function AnalysisPanel({
                           type="button"
                           className={`${pvChip} hover:bg-pv-soft`}
                           aria-label={`読み筋の${i + 1}手目 ${text} まで盤で見る`}
-                          onClick={() => onOpenPv(pvMoves.slice(0, pvTexts.length), i + 1)}
+                          onClick={() => onOpenPv(fullPv, i + 1)}
                         >
                           {text}
                         </button>
@@ -402,6 +391,16 @@ function PvPlaybackView({
   );
 }
 
+/** 読み筋のうち、今の局面から続けて指せる手まで（盤で見るのに使う。指せない手が混じったらそこで切る） */
+function playablePv(
+  position: AnalysisPosition | null,
+  pv: readonly string[] | undefined,
+): string[] {
+  if (!position || !pv) return [];
+  const moves = [...pv];
+  return moves.slice(0, pvTextsOnLine(position.line, position.origin, moves).length);
+}
+
 /** 小さい解析の欄のボタン */
 const miniButton =
   "inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1 rounded-lg border-[1.5px] px-2.5 font-heading text-[0.8rem] font-black whitespace-nowrap transition disabled:cursor-default disabled:opacity-40";
@@ -423,19 +422,22 @@ export function CompactAnalysis({
   onPlayBest,
   hint = null,
   nextReady = false,
+  onAdoptPv,
   className = "",
 }: Omit<Parameters<typeof AnalysisPanel>[0], "graphPly" | "branchPly" | "onSelect"> & {
+  /** 読み筋の最後で ▶ を押したとき、その読み筋を分岐にする（そこから先を最善手で続けて読む） */
+  onAdoptPv?: () => void;
   /** 分岐・本譜の最後で、▶ の働きを伝える一言 */
   hint?: string | null;
   /** ▶ で最善手を指せるか（読み筋の見出しを「▶ で続き」にする） */
   nextReady?: boolean;
 }) {
-  const { engine, evals, current, passRunning, verifying } = view;
+  const { engine, evals, current } = view;
   const { key, ply, shown, mark } = currentEval(view, graph, position);
   const score = formatScoreCompact(shown?.score);
   const pvMoves = (shown?.pv ?? []).slice(0, PV_LIMIT);
   const pvTexts = position && shown ? pvTextsOnLine(position.line, position.origin, pvMoves) : [];
-  const done = evals ? evals.filter((e) => e !== null).length : 0;
+  const fullPv = playablePv(position, shown?.pv);
   const thinking =
     engine.status === "ready" && key !== null && current?.key === key && !current.final;
   const unavailable = position && !position.target ? position.unavailable : null;
@@ -482,24 +484,12 @@ export function CompactAnalysis({
                 : (hint ?? "ブラウザの中で解析します（初回は約 6MB）"))}
           </p>
         )}
-        {engine.status === "ready" && passRunning ? (
-          <button
-            type="button"
-            className={`${miniButton} border-line-strong bg-surface text-ink`}
-            onClick={view.stopPass}
-          >
-            {verifying ? "止める" : `止める ${done}/${total + 1}`}
-          </button>
-        ) : (
-          <button
-            type="button"
-            className={`${miniButton} border-primary bg-primary text-on-primary`}
-            onClick={view.start}
-            disabled={!position || engine.status === "loading"}
-          >
-            {engine.status === "loading" ? "準備中…" : "解析する"}
-          </button>
-        )}
+        <AnalyzeToggle
+          view={view}
+          total={total}
+          disabled={!position}
+          className={`${miniButton} border-primary bg-primary text-on-primary`}
+        />
       </div>
 
       {engine.status === "loading" && (
@@ -517,7 +507,7 @@ export function CompactAnalysis({
       )}
 
       {started && pv ? (
-        <div className="flex min-w-0 shrink-0 items-center gap-1.5 rounded-lg bg-pv-soft/70 px-2 py-1">
+        <div className="flex min-w-0 shrink-0 items-center gap-1.5 rounded-md bg-pv-soft/70 px-1.5 py-0.5">
           <span className="shrink-0 text-[0.75rem] font-black text-pv" aria-live="polite">
             読み筋 {pv.index}/{pv.texts.length}
           </span>
@@ -526,7 +516,7 @@ export function CompactAnalysis({
           </span>
           <button
             type="button"
-            className={`${miniButton} w-8 border-line-strong bg-surface px-0 text-ink`}
+            className={`${miniButton} h-6 w-7 border-line-strong bg-surface px-0 text-ink`}
             onClick={() => onPvIndex(pv.index - 1)}
             disabled={pv.index === 0}
             aria-label="読み筋を1手戻る"
@@ -535,16 +525,18 @@ export function CompactAnalysis({
           </button>
           <button
             type="button"
-            className={`${miniButton} w-8 border-line-strong bg-surface px-0 text-ink`}
-            onClick={() => onPvIndex(pv.index + 1)}
-            disabled={pv.index === pv.texts.length}
-            aria-label="読み筋を1手進む"
+            className={`${miniButton} h-6 w-7 border-line-strong bg-surface px-0 text-ink`}
+            onClick={() => (pv.index === pv.texts.length ? onAdoptPv?.() : onPvIndex(pv.index + 1))}
+            disabled={pv.index === pv.texts.length && !onAdoptPv}
+            aria-label={
+              pv.index === pv.texts.length ? "読み筋を分岐にして続きを読む" : "読み筋を1手進む"
+            }
           >
             <ChevronRightIcon size={16} />
           </button>
           <button
             type="button"
-            className={`${miniButton} border-line-strong bg-surface text-ink`}
+            className={`${miniButton} h-6 border-line-strong bg-surface px-2 text-[0.75rem] text-ink`}
             onClick={onClosePv}
           >
             {closeLabel}
@@ -570,7 +562,7 @@ export function CompactAnalysis({
                     type="button"
                     className="cursor-pointer rounded px-0.5 font-heading font-extrabold tabular-nums hover:bg-pv-soft"
                     aria-label={`読み筋の${i + 1}手目 ${text} まで盤で見る`}
-                    onClick={() => onOpenPv(pvMoves.slice(0, pvTexts.length), i + 1)}
+                    onClick={() => onOpenPv(fullPv, i + 1)}
                   >
                     {text}
                   </button>
@@ -613,6 +605,52 @@ function BestMove({
       onClick={() => onPlay(usi)}
     >
       {text}
+    </button>
+  );
+}
+
+/**
+ * 解析の入り切りのボタン。押すと解析を始めて「解析中」（押された状態）になり、もう一度押すと止める。
+ * 全体の解析をしているあいだは、読み終えた局面の数も出す
+ */
+function AnalyzeToggle({
+  view,
+  total,
+  disabled,
+  className,
+}: {
+  view: AnalysisView;
+  total: number;
+  disabled: boolean;
+  className: string;
+}) {
+  const { engine, evals, passRunning, verifying } = view;
+  const on = engine.status === "loading" || engine.status === "ready";
+  const done = evals ? evals.filter((e) => e !== null).length : 0;
+  const label =
+    engine.status === "loading"
+      ? "準備中…"
+      : !on
+        ? "解析する"
+        : passRunning && !verifying
+          ? `解析中 ${done}/${total + 1}`
+          : "解析中";
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      title={on ? "押すと解析を止めます" : "このブラウザの中で解析します"}
+      className={`${className} gap-1.5 aria-pressed:border-pv aria-pressed:bg-pv-soft aria-pressed:text-pv aria-pressed:hover:bg-pv-soft`}
+      onClick={on ? view.stop : view.start}
+      disabled={!on && disabled}
+    >
+      {on && (
+        <span
+          aria-hidden="true"
+          className="size-2 shrink-0 rounded-full bg-pv motion-safe:animate-pulse"
+        />
+      )}
+      <span className="tabular-nums">{label}</span>
     </button>
   );
 }

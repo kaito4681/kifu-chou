@@ -234,23 +234,34 @@ export function GameReplay({
   // スマホでは、盤の下に今の局面の形勢を、再生の操作の欄に印を出す（解析の欄を開かなくても見えるように）
   const now = currentEval(analysis, graph, board.analysis);
 
-  // 分岐（または本譜）の最後まで来たら、▶ で今の局面の最善手を盤で指して、分岐を 1 手のばす。
-  // のびた局面もエンジンがそのまま読むので、▶ を押し続けると、その先どうなるかを 1 手ずつ見られる
+  // 分岐の最後まで来たら、▶ で今の局面の最善手を盤で指して、分岐を 1 手のばす。
+  // のびた局面もエンジンがそのまま読むので、▶ を押し続けると、その先どうなるかを 1 手ずつ見られる。
+  // 本譜の最後（投了など）では、▶ で勝手に指さない（読み筋を押して読み筋・分岐に入ったときだけ続ける）
   const atLineEnd =
     replay !== null &&
     !editor &&
     board.playable &&
-    position.index === position.last &&
-    (mode === "variation" || mode === "game");
+    mode === "variation" &&
+    position.index === position.last;
   const bestNext = atLineEnd ? (now.shown?.pv[0] ?? null) : null;
+  // 読み筋の最後では、▶ でその読み筋を分岐にする（そこから先は、上と同じく最善手で続きを指せる）
+  const atPvEnd = view.pv !== null && view.pv.index === view.pv.moves.length && view.pv.index > 0;
   const forward = () => {
     if (canForward) nav.step(1);
+    else if (atPvEnd) nav.adoptPv();
     else if (bestNext) nav.playUsi(bestNext);
   };
-  const canGoOn = canForward || bestNext !== null;
-  const forwardLabel = !canForward && bestNext ? "最善手を指して1手進む" : "1手進む";
+  const canGoOn = canForward || atPvEnd || bestNext !== null;
+  const forwardLabel = canForward
+    ? "1手進む"
+    : atPvEnd
+      ? "読み筋を分岐にして続きを読む"
+      : bestNext
+        ? "最善手を指して1手進む"
+        : "1手進む";
   /** ▶ が最善手を指すときは、読み筋の色の輪を付けて、ふつうの「1 手進む」と見分けられるようにする */
-  const autoNext = !canForward && bestNext ? "ring-3 ring-pv ring-offset-1 ring-offset-bg" : "";
+  const autoNext =
+    !canForward && (bestNext || atPvEnd) ? "ring-3 ring-pv ring-offset-1 ring-offset-bg" : "";
   /** 分岐・本譜の最後で、▶ の働きを伝える一言 */
   const endHint = !atLineEnd
     ? null
@@ -258,9 +269,7 @@ export function GameReplay({
       ? "▶ で最善手を指して、続きを読みます"
       : analysis.engine.status === "ready"
         ? "読んでいます…（読めたら ▶ で続きを指せます）"
-        : mode === "variation"
-          ? "「解析する」を押すと、▶ で最善手を続けて指せます"
-          : null;
+        : "「解析する」を押すと、▶ で最善手を続けて指せます";
 
   const flipButton = (className: string) => (
     <button
@@ -623,6 +632,7 @@ export function GameReplay({
         onClosePv={nav.closePv}
         closeLabel={returnLabel}
         onPlayBest={nav.playUsi}
+        onAdoptPv={nav.adoptPv}
         hint={endHint}
         nextReady={bestNext !== null}
         className="shrink-0"
