@@ -45,6 +45,11 @@
   /* 将棋盤と駒（木の色。ダークでも明るさを落としすぎず、駒の文字が読めるようにする） */
   --color-board: light-dark(#efc77f, #c99a52);
   --color-board-line: light-dark(#a77735, #6e4a1c);
+  /*
+   * 直前の手の印（動かした先の枠・元のマスの点線）。盤の色とのコントラスト比が 3:1 を超えるよう、
+   * 朱色より濃い赤にする（ライト 4.7:1・ダーク 4.9:1。朱色の primary はダークの盤では 1:1 で見えない）
+   */
+  --color-last-move: light-dark(#9e2c0c, #651804);
   --color-koma: light-dark(#f8d699, #ecc684);
   --color-koma-edge: light-dark(#b57d3b, #a06c2e);
   --color-koma-grain: light-dark(#e6b86b, #d6a55a);
