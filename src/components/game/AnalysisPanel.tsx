@@ -507,7 +507,7 @@ export function CompactAnalysis({
       )}
 
       {started && pv ? (
-        <div className="flex min-w-0 shrink-0 items-center gap-1.5 rounded-md bg-pv-soft/70 px-1.5 py-0.5">
+        <div className="flex h-8 min-w-0 shrink-0 items-center gap-1.5 rounded-md bg-pv-soft/70 pl-1.5">
           <span className="shrink-0 text-[0.75rem] font-black text-pv" aria-live="polite">
             読み筋 {pv.index}/{pv.texts.length}
           </span>
@@ -516,27 +516,27 @@ export function CompactAnalysis({
           </span>
           <button
             type="button"
-            className={`${miniButton} h-6 w-7 border-line-strong bg-surface px-0 text-ink`}
+            className={`${miniButton} h-8 w-11 border-line-strong bg-surface px-0 text-ink`}
             onClick={() => onPvIndex(pv.index - 1)}
             disabled={pv.index === 0}
             aria-label="読み筋を1手戻る"
           >
-            <ChevronLeftIcon size={16} />
+            <ChevronLeftIcon size={22} />
           </button>
           <button
             type="button"
-            className={`${miniButton} h-6 w-7 border-line-strong bg-surface px-0 text-ink`}
+            className={`${miniButton} h-8 w-11 border-line-strong bg-surface px-0 text-ink`}
             onClick={() => (pv.index === pv.texts.length ? onAdoptPv?.() : onPvIndex(pv.index + 1))}
             disabled={pv.index === pv.texts.length && !onAdoptPv}
             aria-label={
               pv.index === pv.texts.length ? "読み筋を分岐にして続きを読む" : "読み筋を1手進む"
             }
           >
-            <ChevronRightIcon size={16} />
+            <ChevronRightIcon size={22} />
           </button>
           <button
             type="button"
-            className={`${miniButton} h-6 border-line-strong bg-surface px-2 text-[0.75rem] text-ink`}
+            className={`${miniButton} h-8 border-line-strong bg-surface px-2 text-[0.75rem] text-ink`}
             onClick={onClosePv}
           >
             {closeLabel}
@@ -545,9 +545,10 @@ export function CompactAnalysis({
       ) : (
         started &&
         !unavailable && (
-          // 読み筋は 1 行に収める（はみ出した手は隠す）。押すとその手まで盤で見る
+          // 読み筋は 1 行に収める（はみ出した手は隠す）。押すとその手まで盤で見る。
+          // 読み筋を盤で見ているときの行（上）と同じ高さにして、切り替えても欄の高さが変わらないようにする
           <ol
-            className="flex max-h-[1.3rem] shrink-0 flex-wrap content-start items-center gap-x-1 overflow-hidden text-[0.78rem] leading-[1.3rem]"
+            className="flex h-8 shrink-0 flex-wrap content-start items-center gap-x-1 overflow-hidden text-[0.78rem] leading-8"
             aria-label={thinking ? "読み筋（読んでいます）" : "読み筋"}
           >
             <li className={`shrink-0 ${nextReady ? "font-black text-pv" : "text-ink-soft"}`}>

@@ -88,11 +88,11 @@
   @media (width < 45rem) and (height >= 30rem) {
     --board-min: 14rem;
     --board-ratio: 1.34;
-    --board-reserve: calc(234px + env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px));
+    --board-reserve: calc(238px + env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px));
   }
   /* 低いスマホ（iPhone SE で Safari のバーが出ているときなど）では、下の欄を低くして盤を大きく残す */
   @media (width < 45rem) and (30rem <= height < 40rem) {
-    --board-reserve: calc(222px + env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px));
+    --board-reserve: calc(234px + env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px));
   }
   @media (width >= 45rem) {
     --board-reserve: 300px;
