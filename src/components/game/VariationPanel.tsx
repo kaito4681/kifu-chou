@@ -17,6 +17,7 @@ export function VariationPanel({
   onReturn,
   onResume,
   onDiscard,
+  shown = false,
   className = "",
 }: {
   variation: Variation;
@@ -28,6 +29,8 @@ export function VariationPanel({
   onReturn: () => void;
   onResume: () => void;
   onDiscard: () => void;
+  /** スマホで分岐の欄が選ばれているか（隠れているあいだはスクロールできないので、開いたときに動かす） */
+  shown?: boolean;
   className?: string;
 }) {
   const listRef = useRef<HTMLOListElement>(null);
@@ -43,7 +46,7 @@ export function VariationPanel({
     if (top < list.scrollTop || top + row.offsetHeight > list.scrollTop + list.clientHeight) {
       list.scrollTo({ top: top - list.clientHeight / 2 + row.offsetHeight / 2 });
     }
-  }, [variation.index]);
+  }, [variation.index, shown]);
 
   return (
     <section

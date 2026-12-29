@@ -57,6 +57,10 @@ export default function GameDetailPage(props: Props) {
     >
       <BackLink className="max-md:hidden" />
       <GameSummary game={game} className="max-md:hidden" />
+      {/* スマホでは上の見出しを隠し、対局の情報は「情報」の欄に回すので、読み上げ用の見出しを置く */}
+      <h1 className="sr-only md:hidden">
+        {game.senteName} 対 {game.goteName}
+      </h1>
       {/* 対局を移ったときに手数や反転を持ち越さないよう、id ごとに作り直す */}
       <GameReplay
         key={game.id}
@@ -79,7 +83,11 @@ export default function GameDetailPage(props: Props) {
         // （画面の幅でどちらか一方だけを CSS で出す。読み上げにも出るのは見えている方だけ）
         info={{
           summary: (
-            <GameSummary game={game} className={`${flatOnMobile} max-md:my-0 max-md:px-0`} />
+            <GameSummary
+              game={game}
+              heading="h2"
+              className={`${flatOnMobile} max-md:my-0 max-md:px-0`}
+            />
           ),
           footer: (
             <>

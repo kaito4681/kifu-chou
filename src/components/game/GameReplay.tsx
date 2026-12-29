@@ -128,10 +128,14 @@ export function GameReplay({
   // スマホで下の欄に出すもの。分岐を指し始めたら分岐の欄、読み筋を盤で見始めたら解析の欄に切り替える
   const [tab, setTab] = useState<Tab>("moves");
   const [seenMode, setSeenMode] = useState(mode);
+  // 今の mode になったときの分岐（編集を終えたときに、新しい分岐ができたかを見分ける）
+  const [seenVariation, setSeenVariation] = useState(variation);
   if (mode !== seenMode) {
     setSeenMode(mode);
-    // 読み筋や盤面の編集を閉じて分岐に戻ったときは、見ていた欄のままにする
-    if (mode === "variation" && seenMode !== "pv" && seenMode !== "edit") setTab("variation");
+    setSeenVariation(variation);
+    // 読み筋を閉じて分岐に戻ったときや、編集を取り消して元の分岐に戻ったときは、見ていた欄のままにする
+    const back = seenMode === "pv" || (seenMode === "edit" && variation === seenVariation);
+    if (mode === "variation" && !back) setTab("variation");
     else if (mode === "pv") setTab("analysis");
   }
   const showVariation = variation !== null && !editor;
@@ -562,6 +566,7 @@ export function GameReplay({
               onReturn={nav.returnToMain}
               onResume={nav.resumeVariation}
               onDiscard={nav.discardVariation}
+              shown={shownTab === "variation"}
               className={`${flatOnMobile} max-md:ring-0`}
             />
           </div>
@@ -606,6 +611,10 @@ export function GameReplay({
               onSelect={selectPly}
               wide
             />
+            {/* 駒落ちのように後手から指す対局でも、左の列を先手・右の列を後手にそろえる */}
+            {replay?.moves[0]?.side === "gote" && (
+              <li aria-hidden="true" className="hidden max-md:block" />
+            )}
             {replay?.moves.map((m) => (
               <MoveRow
                 key={m.ply}
