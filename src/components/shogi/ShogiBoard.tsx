@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import { PieceType, standardPieceName } from "tsshogi";
 import { SIDE_LABEL, SIDE_MARK } from "../../games/labels";
 import {
@@ -11,7 +18,7 @@ import {
 } from "../../shogi/replay";
 import type { Side } from "../../shogi/types";
 import { MeTag } from "../games/bits";
-import { dropValue, topSide, type BoardSource, type PieceLook } from "./types";
+import { dropValue, moveAnimation, topSide, type BoardSource, type PieceLook } from "./types";
 
 export type BoardPlayer = { name: string; rank: string | null; isMe: boolean };
 
@@ -80,6 +87,19 @@ const HOSHI = [
   ["33.333%", "66.667%"],
   ["66.667%", "66.667%"],
 ] as const;
+
+/** 局面（Frame）ごとの番号。同じ局面のあいだは同じ番号になる */
+const frameIds = new WeakMap<Frame, number>();
+let nextFrameId = 1;
+function frameId(frame: Frame | null): number {
+  if (!frame) return 0;
+  let id = frameIds.get(frame);
+  if (id === undefined) {
+    id = nextFrameId++;
+    frameIds.set(frame, id);
+  }
+  return id;
+}
 
 function same(a: SquareRef | null | undefined, b: SquareRef): boolean {
   return !!a && a.file === b.file && a.rank === b.rank;
@@ -170,6 +190,17 @@ export function ShogiBoard({
 
   const promotionStyle = promotion ? popoverPosition(promotion.square, flipped) : null;
 
+  // 1 手進めたときは、直前の手の駒を元のマスから動かして見せる（戻ったときや手を飛ばしたときは動かさない）。
+  // 局面ごとに番号を付け、動かすときは駒の要素を作り直してアニメーションをやり直す
+  const prevFrame = useRef<Frame | null>(null);
+  const shownFrame = useRef<Frame | null>(frame);
+  if (shownFrame.current !== frame) {
+    prevFrame.current = shownFrame.current;
+    shownFrame.current = frame;
+  }
+  const motion = moveAnimation(prevFrame.current, frame, flipped);
+  const motionKey = motion ? frameId(frame) : 0;
+
   return (
     // 対局者の名前は盤の上（左寄せ）と下（右寄せ）に置く。
     // 持ち駒は、広い画面では盤の左右に縦に（上側は左の列に上から、下側は右の列に下から）、
@@ -230,14 +261,35 @@ export function ShogiBoard({
                   : isChecked
                     ? "bg-blunder/45"
                     : isTo
-                      ? "bg-primary/30"
+                      ? "bg-primary/35"
                       : isFrom
                         ? "bg-primary/12"
                         : "";
+                const moving = isTo && motion !== null;
+                // 直前の手の印: 動かした先は朱色の枠、元のマスは点線の枠（色だけに頼らない）
+                const lastMark = (isTo || isFrom) && !isSelected && (
+                  <span
+                    aria-hidden="true"
+                    className={`pointer-events-none absolute ${
+                      isTo
+                        ? "inset-0 border-[2.5px] border-primary/85"
+                        : "inset-[10%] rounded-sm border-2 border-dashed border-primary/45"
+                    }`}
+                  />
+                );
                 const cellClass = `relative grid aspect-[1/1.1] place-items-center border-board-line not-nth-[9n]:border-r not-nth-[n+73]:border-b ${background}`;
                 const pieceNode = piece && (
                   <span
-                    className={`pointer-events-none koma h-[90%] w-[84%] text-[calc(100cqi/9*0.5)] transition-[translate,scale] duration-150 ${upsideDown ? "rotate-180" : ""} ${piece.promoted ? "text-koma-red" : ""} ${isSelected ? "motion-safe:-translate-y-[6%] motion-safe:scale-105" : ""}`}
+                    key={moving ? `move-${motionKey}` : "piece"}
+                    className={`pointer-events-none relative z-[1] koma h-[90%] w-[84%] text-[calc(100cqi/9*0.5)] transition-[translate,scale] duration-150 ${upsideDown ? "rotate-180" : ""} ${piece.promoted ? "text-koma-red" : ""} ${isSelected ? "motion-safe:-translate-y-[6%] motion-safe:scale-105" : ""} ${moving ? (motion.kind === "slide" ? "z-[2] motion-safe:animate-move-in" : "motion-safe:animate-drop-in") : ""}`}
+                    style={
+                      moving && motion.kind === "slide"
+                        ? ({
+                            "--from-x": `calc(${motion.dx} * 100cqi / 9)`,
+                            "--from-y": `calc(${motion.dy} * 100cqi / 9 * 1.1)`,
+                          } as CSSProperties)
+                        : undefined
+                    }
                   >
                     <span className="pt-[10%]">{piece.label}</span>
                   </span>
@@ -255,6 +307,7 @@ export function ShogiBoard({
                 if (!interaction || !frame) {
                   return (
                     <div key={i} className={cellClass}>
+                      {lastMark}
                       {pieceNode}
                     </div>
                   );
@@ -287,6 +340,7 @@ export function ShogiBoard({
                     }`}
                     {...dragProps}
                   >
+                    {lastMark}
                     {pieceNode}
                     {marker}
                   </button>

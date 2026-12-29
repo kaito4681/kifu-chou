@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { dropValue, isUpsideDown, parseDropTarget } from "./types";
+import { buildReplay } from "../../shogi/replay";
+import { FORMAT_B_KIF } from "../../shogi/test-fixtures";
+import { parseOk } from "../../shogi/test-helpers";
+import { dropValue, isUpsideDown, moveAnimation, parseDropTarget } from "./types";
 
 describe("drop targets", () => {
   it("round-trips through the data-drop attribute", () => {
@@ -27,5 +30,29 @@ describe("piece orientation", () => {
     expect(isUpsideDown("sente", false)).toBe(false);
     expect(isUpsideDown("sente", true)).toBe(true);
     expect(isUpsideDown("gote", true)).toBe(false);
+  });
+});
+
+describe("moveAnimation", async () => {
+  const { frames } = buildReplay((await parseOk(FORMAT_B_KIF)).record, FORMAT_B_KIF);
+
+  it("slides a moved piece from its old square on a one-move step", () => {
+    // ７六歩(77): one rank up as seen from sente
+    expect(moveAnimation(frames[0]!, frames[1]!, false)).toEqual({ kind: "slide", dx: 0, dy: 1 });
+    expect(moveAnimation(frames[0]!, frames[1]!, true)).toEqual({ kind: "slide", dx: 0, dy: -1 });
+    // ２二角成(88) captures: six files right and six ranks up
+    expect(moveAnimation(frames[2]!, frames[3]!, false)).toEqual({ kind: "slide", dx: -6, dy: 6 });
+  });
+
+  it("drops a piece from the hand", () => {
+    // ４五角打
+    expect(moveAnimation(frames[4]!, frames[5]!, false)).toEqual({ kind: "drop" });
+  });
+
+  it("does not animate when going back or staying", () => {
+    expect(moveAnimation(frames[2]!, frames[1]!, false)).toBeNull();
+    expect(moveAnimation(frames[1]!, frames[0]!, false)).toBeNull();
+    expect(moveAnimation(frames[3]!, frames[3]!, false)).toBeNull();
+    expect(moveAnimation(null, frames[3]!, false)).toBeNull();
   });
 });

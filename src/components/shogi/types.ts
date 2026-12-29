@@ -1,5 +1,5 @@
 import type { PieceType } from "tsshogi";
-import type { SquareRef } from "../../shogi/replay";
+import { squareIndex, type Frame, type SquareRef } from "../../shogi/replay";
 import type { Side } from "../../shogi/types";
 
 /** 盤の上で押せるもの。盤上のマスか、持ち駒の 1 種類 */
@@ -55,4 +55,34 @@ export function parseDropTarget(value: string | undefined | null): DropTarget | 
   if (kind === "hand" && (a === "sente" || a === "gote")) return { kind, side: a };
   if (kind === "box") return { kind };
   return null;
+}
+
+/**
+ * 盤の上で、直前の手の駒を動かして見せるときの動き。prev から 1 手指して frame になったときだけ返す
+ * （戻ったときや、手を飛ばしたときは動かさない）。
+ * - 盤上の駒を動かした手: 元のマスから先のマスまでの、表示の上での筋・段の差（dx, dy）
+ * - 持ち駒を打った手: drop
+ */
+export function moveAnimation(
+  prev: Frame | null,
+  frame: Frame | null,
+  flipped: boolean,
+): { kind: "slide"; dx: number; dy: number } | { kind: "drop" } | null {
+  const last = frame?.lastMove;
+  if (!prev || !frame || !last || prev === frame) return null;
+  const to = squareIndex(last.to);
+  const moved = frame.cells[to];
+  if (!moved || prev.cells[to]?.side === moved.side) return null;
+  if (!last.from) return prev.cells[to] === null ? { kind: "drop" } : null;
+  const from = squareIndex(last.from);
+  const before = prev.cells[from];
+  if (!before || before.side !== moved.side || frame.cells[from] !== null) return null;
+  // 盤を 180 度回して見せているときは、筋も段も逆になる
+  const sign = flipped ? -1 : 1;
+  return {
+    kind: "slide",
+    // -0 にしない
+    dx: sign * ((from % 9) - (to % 9)) || 0,
+    dy: sign * (Math.floor(from / 9) - Math.floor(to / 9)) || 0,
+  };
 }
