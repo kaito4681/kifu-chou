@@ -64,10 +64,11 @@
  * 1 画面に収まるよう、画面の高さからも決める。
  * 高さは 100svh（iOS の Safari で下のバーが出ているときの高さ）を使う。100dvh はスクロールで
  * バーが縮むたびに変わり、そのたびに盤の大きさが変わってしまうため。
- * --board-ratio は、この幅に対する盤の縦の割合（マスは 1:1.1。スマホでは左右の持ち駒の列の分だけ小さい）。
- * --board-reserve は、盤の縦のほかに縦に要る高さ:
- * - スマホ（縦向き）: 名前の行 2 つと座標（約 90px）・形勢のバー（約 24px）・再生の操作（約 52px）・
- *   下の欄（棋譜・解析などの切り替えと中身、150px 以上は残す）・すき間
+ * --board-ratio は、この幅に対する、幅に比例して伸びる縦の割合（マスは 1:1.1）。
+ * スマホでは盤の上と下に横長の持ち駒の欄（それぞれ盤の 1 マス分の高さ）があるので、およそ 1.1 + 0.24。
+ * --board-reserve は、そのほかに縦に要る高さ:
+ * - スマホ（縦向き）: 名前の行 2 つと座標・持ち駒の欄の余白（約 110px）・操作の行（約 40px）・
+ *   小さい解析の欄（評価値・最善手と読み筋の 2 行、約 75px）・すき間
  * - スマホ（横向き）: ヘッダー（61px）なども含める
  * - 広い画面: 盤を貼り付ける位置（76px）・再生のボタン（約 98px）・持ち駒の欄と座標
  *   （スライダーは画面の外にはみ出してもよい）
@@ -86,12 +87,12 @@
   /* 縦向きのスマホでは 1 画面に収めたいので、もう少し小さくしてもよい */
   @media (width < 45rem) and (height >= 30rem) {
     --board-min: 14rem;
-    --board-ratio: 0.95;
-    --board-reserve: calc(340px + env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px));
+    --board-ratio: 1.34;
+    --board-reserve: calc(215px + env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px));
   }
   /* 低いスマホ（iPhone SE で Safari のバーが出ているときなど）では、下の欄を低くして盤を大きく残す */
   @media (width < 45rem) and (30rem <= height < 40rem) {
-    --board-reserve: calc(290px + env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px));
+    --board-reserve: calc(205px + env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px));
   }
   @media (width >= 45rem) {
     --board-reserve: 300px;

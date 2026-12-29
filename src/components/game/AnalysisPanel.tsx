@@ -394,3 +394,171 @@ function PvPlaybackView({
     </div>
   );
 }
+
+/** 小さい解析の欄のボタン */
+const miniButton =
+  "inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1 rounded-lg border-[1.5px] px-2.5 font-heading text-[0.8rem] font-black whitespace-nowrap transition disabled:cursor-default disabled:opacity-40";
+
+/**
+ * スマホ向けの小さい解析の欄。スクロールさせず、評価値・最善手・読み筋（1 行）だけを小さく出す
+ * （評価値のグラフは出さない。手は棋譜のメニューから選ぶ）。
+ */
+export function CompactAnalysis({
+  view,
+  graph,
+  total,
+  position,
+  pv,
+  onOpenPv,
+  onPvIndex,
+  onClosePv,
+  closeLabel,
+  className = "",
+}: Omit<Parameters<typeof AnalysisPanel>[0], "graphPly" | "branchPly" | "onSelect">) {
+  const { engine, evals, current, passRunning, verifying } = view;
+  const { key, ply, shown, mark } = currentEval(view, graph, position);
+  const score = formatScoreCompact(shown?.score);
+  const pvMoves = (shown?.pv ?? []).slice(0, PV_LIMIT);
+  const pvTexts = position && shown ? pvTextsOnLine(position.line, position.origin, pvMoves) : [];
+  const done = evals ? evals.filter((e) => e !== null).length : 0;
+  const thinking =
+    engine.status === "ready" && key !== null && current?.key === key && !current.final;
+  const unavailable = position && !position.target ? position.unavailable : null;
+  const started = evals !== null || engine.status === "ready";
+
+  return (
+    <section
+      className={`flex min-h-0 flex-col gap-1 overflow-hidden card px-2.5 py-1.5 ${className}`}
+      aria-label="解析"
+    >
+      <div className="flex min-w-0 items-center gap-2 text-[0.8rem]">
+        {started && !unavailable ? (
+          <p className="flex min-w-0 flex-1 items-baseline gap-1.5">
+            <span className="shrink-0 text-ink-soft">評価値</span>
+            <strong
+              className="shrink-0 font-heading text-[1rem] font-black tabular-nums"
+              title={describeScore(shown?.score) ?? undefined}
+            >
+              {score ?? "—"}
+            </strong>
+            {score && <span className="sr-only">（{describeScore(shown?.score)}）</span>}
+            <span className="ml-1 shrink-0 text-ink-soft">最善</span>
+            <strong className="truncate font-heading font-black">{pvTexts[0] ?? "—"}</strong>
+            {mark && (
+              <MarkBadge
+                mark={mark}
+                prefix={`${ply}手目は`}
+                short
+                className="shrink-0 self-center text-[0.68rem]"
+              />
+            )}
+          </p>
+        ) : (
+          <p className="min-w-0 flex-1 truncate text-ink-soft">
+            {unavailable ??
+              (engine.status === "loading"
+                ? engine.progress && engine.progress.loaded < engine.progress.total
+                  ? `エンジンを読み込んでいます（${megabytes(engine.progress.loaded)} / ${megabytes(engine.progress.total)} MB）`
+                  : "エンジンを起動しています…"
+                : "ブラウザの中で解析します（初回は約 6MB）")}
+          </p>
+        )}
+        {engine.status === "ready" && passRunning ? (
+          <button
+            type="button"
+            className={`${miniButton} border-line-strong bg-surface text-ink`}
+            onClick={view.stopPass}
+          >
+            {verifying ? "止める" : `止める ${done}/${total + 1}`}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className={`${miniButton} border-primary bg-primary text-on-primary`}
+            onClick={view.start}
+            disabled={!position || engine.status === "loading"}
+          >
+            {engine.status === "loading" ? "準備中…" : "解析する"}
+          </button>
+        )}
+      </div>
+
+      {engine.status === "loading" && (
+        <progress
+          className="h-1.5 w-full shrink-0 accent-primary"
+          max={engine.progress?.total ?? 1}
+          value={engine.progress?.loaded ?? 0}
+          aria-label="エンジンの読み込み"
+        />
+      )}
+      {engine.status === "error" && (
+        <p role="alert" className="truncate text-[0.78rem] font-extrabold text-primary-ink">
+          解析できませんでした: {engine.message}
+        </p>
+      )}
+
+      {started && pv ? (
+        <div className="flex min-w-0 shrink-0 items-center gap-1.5 rounded-lg bg-pv-soft/70 px-2 py-1">
+          <span className="shrink-0 text-[0.75rem] font-black text-pv" aria-live="polite">
+            読み筋 {pv.index}/{pv.texts.length}
+          </span>
+          <span className="min-w-0 flex-1 truncate font-heading text-[0.8rem] font-extrabold">
+            {pv.index > 0 ? pv.texts[pv.index - 1] : "読んだ局面"}
+          </span>
+          <button
+            type="button"
+            className={`${miniButton} w-8 border-line-strong bg-surface px-0 text-ink`}
+            onClick={() => onPvIndex(pv.index - 1)}
+            disabled={pv.index === 0}
+            aria-label="読み筋を1手戻る"
+          >
+            <ChevronLeftIcon size={16} />
+          </button>
+          <button
+            type="button"
+            className={`${miniButton} w-8 border-line-strong bg-surface px-0 text-ink`}
+            onClick={() => onPvIndex(pv.index + 1)}
+            disabled={pv.index === pv.texts.length}
+            aria-label="読み筋を1手進む"
+          >
+            <ChevronRightIcon size={16} />
+          </button>
+          <button
+            type="button"
+            className={`${miniButton} border-line-strong bg-surface text-ink`}
+            onClick={onClosePv}
+          >
+            {closeLabel}
+          </button>
+        </div>
+      ) : (
+        started &&
+        !unavailable && (
+          // 読み筋は 1 行に収める（はみ出した手は隠す）。押すとその手まで盤で見る
+          <ol
+            className="flex max-h-[1.3rem] shrink-0 flex-wrap content-start items-center gap-x-1 overflow-hidden text-[0.78rem] leading-[1.3rem]"
+            aria-label={thinking ? "読み筋（読んでいます）" : "読み筋"}
+          >
+            <li className="shrink-0 text-ink-soft">読み筋{thinking ? "…" : ""}</li>
+            {pvTexts.length === 0 ? (
+              <li className="text-ink-soft">—</li>
+            ) : (
+              pvTexts.map((text, i) => (
+                <li key={`${i}-${text}`}>
+                  <button
+                    type="button"
+                    className="cursor-pointer rounded px-0.5 font-heading font-extrabold tabular-nums hover:bg-pv-soft"
+                    aria-label={`読み筋の${i + 1}手目 ${text} まで盤で見る`}
+                    onClick={() => onOpenPv(pvMoves.slice(0, pvTexts.length), i + 1)}
+                  >
+                    {text}
+                  </button>
+                </li>
+              ))
+            )}
+          </ol>
+        )
+      )}
+    </section>
+  );
+}
