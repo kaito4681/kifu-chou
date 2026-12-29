@@ -445,7 +445,8 @@ export function CompactAnalysis({
 
   return (
     <section
-      className={`flex min-h-0 flex-col gap-1 overflow-hidden card px-2.5 py-1.5 ${className}`}
+      // 高さを決めておき、解析の前・読み込み中・読み筋を見ているときで、欄の高さ（と上の盤の位置）が変わらないようにする
+      className={`flex h-[5.125rem] min-h-0 flex-col gap-1 overflow-hidden card px-2.5 py-1.5 ${className}`}
       aria-label="解析"
     >
       <div className="flex min-w-0 items-center gap-2 text-[0.8rem]">
@@ -475,13 +476,18 @@ export function CompactAnalysis({
             )}
           </p>
         ) : (
-          <p className="min-w-0 flex-1 truncate text-ink-soft">
-            {unavailable ??
-              (engine.status === "loading"
-                ? engine.progress && engine.progress.loaded < engine.progress.total
-                  ? `エンジンを読み込んでいます（${megabytes(engine.progress.loaded)} / ${megabytes(engine.progress.total)} MB）`
-                  : "エンジンを起動しています…"
-                : (hint ?? "ブラウザの中で解析します（初回は約 6MB）"))}
+          <p
+            role={engine.status === "error" ? "alert" : undefined}
+            className={`min-w-0 flex-1 truncate ${engine.status === "error" ? "font-extrabold text-primary-ink" : "text-ink-soft"}`}
+          >
+            {engine.status === "error"
+              ? `解析できませんでした: ${engine.message}`
+              : (unavailable ??
+                (engine.status === "loading"
+                  ? engine.progress && engine.progress.loaded < engine.progress.total
+                    ? `エンジンを読み込んでいます（${megabytes(engine.progress.loaded)} / ${megabytes(engine.progress.total)} MB）`
+                    : "エンジンを起動しています（初回は数十秒かかることがあります）"
+                  : (hint ?? "ブラウザの中で解析します（初回は約 6MB）")))}
           </p>
         )}
         <AnalyzeToggle
@@ -491,20 +497,6 @@ export function CompactAnalysis({
           className={`${miniButton} border-primary bg-primary text-on-primary`}
         />
       </div>
-
-      {engine.status === "loading" && (
-        <progress
-          className="h-1.5 w-full shrink-0 accent-primary"
-          max={engine.progress?.total ?? 1}
-          value={engine.progress?.loaded ?? 0}
-          aria-label="エンジンの読み込み"
-        />
-      )}
-      {engine.status === "error" && (
-        <p role="alert" className="truncate text-[0.78rem] font-extrabold text-primary-ink">
-          解析できませんでした: {engine.message}
-        </p>
-      )}
 
       {started && pv ? (
         <div className="flex h-8 min-w-0 shrink-0 items-center gap-1.5 rounded-md bg-pv-soft/70 pl-1.5">
@@ -628,9 +620,16 @@ function AnalyzeToggle({
   const { engine, evals, passRunning, verifying } = view;
   const on = engine.status === "loading" || engine.status === "ready";
   const done = evals ? evals.filter((e) => e !== null).length : 0;
+  // 読み込み中は、ボタンそのものを左から塗って進み具合を見せる（読み終えたら起動を待つあいだ点滅させる）
+  const progress = engine.status === "loading" ? engine.progress : null;
+  const loadedRatio =
+    progress && progress.total > 0 ? Math.min(1, progress.loaded / progress.total) : 0;
+  const booting = engine.status === "loading" && progress !== null && loadedRatio >= 1;
   const label =
     engine.status === "loading"
-      ? "準備中…"
+      ? booting
+        ? "起動中…"
+        : `準備中 ${Math.round(loadedRatio * 100)}%`
       : !on
         ? "解析する"
         : passRunning && !verifying
@@ -641,7 +640,14 @@ function AnalyzeToggle({
       type="button"
       aria-pressed={on}
       title={on ? "押すと解析を止めます" : "このブラウザの中で解析します"}
-      className={`${className} gap-1.5 aria-pressed:border-pv aria-pressed:bg-pv-soft aria-pressed:text-pv aria-pressed:hover:bg-pv-soft`}
+      className={`${className} gap-1.5 aria-pressed:border-pv aria-pressed:bg-pv-soft aria-pressed:text-pv aria-pressed:hover:bg-pv-soft ${booting ? "motion-safe:animate-pulse" : ""}`}
+      style={
+        engine.status === "loading"
+          ? {
+              backgroundImage: `linear-gradient(to right, color-mix(in srgb, var(--color-pv) 32%, transparent) ${loadedRatio * 100}%, transparent ${loadedRatio * 100}%)`,
+            }
+          : undefined
+      }
       onClick={on ? view.stop : view.start}
       disabled={!on && disabled}
     >
