@@ -11,11 +11,14 @@ export const MARK_FILL: Record<MoveMark, string> = {
 export function MarkBadge({
   mark,
   prefix = "",
+  short = false,
   className = "",
 }: {
   mark: MoveMark;
   /** 印の前に付ける言葉（`12手目は`） */
   prefix?: string;
+  /** スマホでは記号だけを見せる（言葉は読み上げだけ）。狭い棋譜の欄で、隣の手に重ならないように */
+  short?: boolean;
   className?: string;
 }) {
   return (
@@ -27,7 +30,7 @@ export function MarkBadge({
       </span>
       {/* 「6手目は」は読み上げだけ。見た目に出すと最善手の欄を押し出す */}
       {prefix && <span className="sr-only">{prefix}</span>}
-      {MARK_LABEL[mark]}
+      <span className={short ? "max-md:sr-only" : ""}>{MARK_LABEL[mark]}</span>
     </span>
   );
 }

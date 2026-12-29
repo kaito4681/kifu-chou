@@ -19,7 +19,16 @@ function mySideNote(mySide: MySide): string | null {
   return null;
 }
 
-export function GameSummary({ game, className = "" }: { game: Game; className?: string }) {
+export function GameSummary({
+  game,
+  heading: Heading = "h1",
+  className = "",
+}: {
+  game: Game;
+  /** スマホの「情報」の欄では、ページの見出し（h1）は別に置くので h2 にする */
+  heading?: "h1" | "h2";
+  className?: string;
+}) {
   const result = resultSummary(game.winner, game.mySide);
   const note = mySideNote(game.mySide);
   const players: { side: Side; name: string; rank: string | null }[] = [
@@ -36,7 +45,7 @@ export function GameSummary({ game, className = "" }: { game: Game; className?: 
       {/* 結果は横に文字でも書くので、印は読み上げない。どちらが自分か答えていない対局は印を出さない */}
       {outcome !== "unanswered" && <OutcomeBadge outcome={outcome} size="lg" decorative />}
       <div className="min-w-0">
-        <h1 className="flex flex-wrap items-baseline gap-x-2 text-[clamp(1.05rem,0.9rem+1vw,1.4rem)] font-black">
+        <Heading className="flex flex-wrap items-baseline gap-x-2 text-[clamp(1.05rem,0.9rem+1vw,1.4rem)] font-black">
           {players.map((p, i) => (
             <span key={p.side} className="inline-flex min-w-0 flex-wrap items-baseline gap-x-1.5">
               {i === 1 && <span className="mr-0.5 text-[0.8em] text-ink-soft">対</span>}
@@ -49,7 +58,7 @@ export function GameSummary({ game, className = "" }: { game: Game; className?: 
               {game.mySide === p.side && <MeTag className="self-center" />}
             </span>
           ))}
-        </h1>
+        </Heading>
         <p className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[0.86rem]">
           <span className="font-extrabold">
             <span className={OUTCOME_TEXT[result.outcome]}>{result.label}</span>

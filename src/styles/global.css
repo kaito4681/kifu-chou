@@ -3,6 +3,16 @@
 @import "./animations.css";
 @import "./shogi.css";
 
+/*
+ * 縦向きのスマホ（狭くて、ある程度の高さがある画面）。対局の画面を 1 画面に収めるのに使う。
+ * 横向きのスマホのように低い画面では収まらないので、ふつうにページをスクロールさせる
+ */
+@custom-variant phone {
+  @media (width < 45rem) and (height >= 30rem) {
+    @slot;
+  }
+}
+
 @custom-variant dark {
   &:where([data-theme="dark"], [data-theme="dark"] *) {
     @slot;
@@ -111,4 +121,11 @@
   background-color: color-mix(in srgb, var(--color-bg) 92%, transparent);
   padding: 0.6rem var(--gutter) calc(0.6rem + env(safe-area-inset-bottom, 0px));
   backdrop-filter: blur(10px);
+}
+
+/* 対局の画面はスマホで 1 画面に収めるので、ページの下のフッターを出さない（スクロールしないと見えないため） */
+@media (width < 45rem) and (height >= 30rem) {
+  body:has([data-one-screen]) footer {
+    display: none;
+  }
 }
