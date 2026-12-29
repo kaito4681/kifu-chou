@@ -549,7 +549,12 @@ export function CompactAnalysis({
             className="flex h-8 shrink-0 flex-wrap content-start items-center gap-x-1 overflow-hidden text-[0.78rem] leading-8"
             aria-label={thinking ? "読み筋（読んでいます）" : "読み筋"}
           >
-            <li className="shrink-0 text-ink-soft">読み筋{thinking ? "…" : ""}</li>
+            <li className="shrink-0 text-ink-soft">
+              読み筋{thinking ? "…" : ""}
+              {shown?.depth ? (
+                <span className="ml-1 text-[0.7rem] tabular-nums">深さ{shown.depth}</span>
+              ) : null}
+            </li>
             {pvTexts.length === 0 ? (
               <li className="min-w-0 truncate text-ink-soft">{hint ?? "—"}</li>
             ) : (
@@ -671,6 +676,7 @@ export const DEPTHS = [
   { ms: 1000, label: "ふつう", note: "1秒" },
   { ms: 5000, label: "深く", note: "5秒" },
   { ms: 15000, label: "とても深く", note: "15秒" },
+  { ms: Number.POSITIVE_INFINITY, label: "読み続ける", note: "止めない" },
 ] as const;
 
 /** 読みの深さを選ぶ。深いほど読み筋は正確になるが、1 局面ごとに時間がかかり電池も使う */
@@ -702,7 +708,7 @@ export function DepthPicker({
       </div>
       <p className="text-[0.75rem] text-ink-soft">
         今の局面を読む時間です。深いほど最善手と読み筋が正確になりますが、1
-        局面ごとに時間がかかり、電池も使います。全体の解析（グラフ）は変わりません。
+        局面ごとに時間がかかり、電池も使います。「読み続ける」は、別の局面に移るまで読み続けて深くしていきます（そのあいだ全体の解析は止まり、電池を一番使います）。全体の解析（グラフ）の読み方は変わりません。
       </p>
     </div>
   );

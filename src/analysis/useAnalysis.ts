@@ -29,6 +29,8 @@ import {
 
 /** 手数を動かしてから今の局面を読み始めるまでの待ち時間（続けて動かしている間は読まない） */
 const CURRENT_DEBOUNCE_MS = 150;
+/** エンジンが止まったときに黙って起動し直すのは、この時間に 1 回まで */
+const AUTO_RESTART_WINDOW_MS = 5 * 60 * 1000;
 
 export type EngineState =
   | { status: "idle" }
@@ -122,6 +124,8 @@ export function useAnalysis({
     };
   }, [game, gameId, movesHash]);
 
+  /** 最後に黙って起動し直した時刻（何度も止まるときは、起動し直さずにエラーを出す） */
+  const lastAutoRestartRef = useRef(0);
   /** 読み込み中のエンジンを止める合図。対局を離れたり失敗したりしたら止める */
   const loadAbortRef = useRef<AbortController | null>(null);
 
@@ -146,13 +150,13 @@ export function useAnalysis({
     return () => clearTimeout(timer);
   }, [currentKey, engine.status]);
 
-  const start = () => {
+  const start = (restarting = false) => {
     if (!game) return;
     if (runnerRef.current) {
       runnerRef.current.startPass();
       return;
     }
-    if (engine.status === "loading") return;
+    if (engine.status === "loading" && !restarting) return;
     setEngine({ status: "loading", progress: null });
     const abort = new AbortController();
     loadAbortRef.current = abort;
@@ -218,10 +222,26 @@ export function useAnalysis({
   };
 
   const fail = (e: unknown) => {
+    const wasReady = engineRef.current !== null && runnerRef.current !== null;
     shutdown();
     setSnapshot((s) => s && { ...s, passRunning: false, current: null });
+    // 動いていたエンジンが止まったとき（iPhone で裏に回したあとに止められた、など）は、
+    // 「解析中」のまま 1 回だけ黙って起動し直す（AUTO_RESTART_WINDOW_MS のあいだに 2 回止まったらエラーを出す）
+    const now = Date.now();
+    if (wasReady && now - lastAutoRestartRef.current > AUTO_RESTART_WINDOW_MS) {
+      lastAutoRestartRef.current = now;
+      setEngine({ status: "loading", progress: null });
+      // 状態を描き直してから（start が新しい状態を見るように）起動し直す
+      setTimeout(() => startRef.current(true), 0);
+      return;
+    }
     setEngine({ status: "error", message: errorMessage(e) });
   };
+
+  const startRef = useRef(start);
+  useEffect(() => {
+    startRef.current = start;
+  });
 
   const stopPass = () => runnerRef.current?.stopPass();
 
@@ -243,7 +263,7 @@ export function useAnalysis({
     current: snapshot?.current ?? null,
     sides: game?.sides ?? [],
     moves: game?.moves ?? [],
-    start,
+    start: () => start(),
     stopPass,
     stop,
   };
