@@ -5,11 +5,19 @@
  * ファイルは「解析する」を押したときに初めて読み込む。サーバー（Cloudflare Worker）では動かさない。
  */
 import {
+  browserInfo,
+  chooseBuilds,
+  engineOptions,
+  hashMb,
+  type BuildChoice,
+} from "./engine-config";
+import {
   engineLabel,
   ENGINE_BASE,
+  evalFiles,
   fileUrl,
+  findFile,
   manifestSchema,
-  requiredFiles,
   type EngineFile,
   type EngineManifest,
 } from "./manifest";
@@ -50,21 +58,8 @@ function hiddenSince(start: number): boolean {
   return (typeof document !== "undefined" && document.hidden) || lastHiddenAt >= start;
 }
 
-/** エンジンに設定するオプション */
-const ENGINE_OPTIONS: Record<string, string> = {
-  USI_Hash: "16",
-  Threads: "1",
-  EvalDir: "/eval",
-  BookFile: "no_book",
-  // 探索の途中の読みも毎回出す（グラフと読み筋を早めに見せる）
-  PvInterval: "0",
-  // 時間で打ち切ったときも読み筋を最後まで出す
-  ConsiderationMode: "true",
-  // 1 手の時間は go movetime で決めるので、通信の遅れの分を引かない
-  NetworkDelay: "0",
-  NetworkDelay2: "0",
-  MinimumThinkingTime: "1",
-};
+/** スレッド版を起動できなかったら、このページでは次から 1 スレッド版だけを使う */
+let threadedFailed = false;
 
 async function fetchBytes(
   url: string,
@@ -106,6 +101,7 @@ export async function fetchManifest(signal?: AbortSignal): Promise<EngineManifes
 
 /**
  * エンジンと評価関数を読み込み、USI で使える状態にする。
+ * ページが crossOriginIsolated ならスレッド版を先に試し、起動できなければ 1 スレッド版で動かす。
  * WebAssembly が使えないブラウザや、読み込みに失敗したときは Error を投げる。
  */
 export async function loadEngine({
@@ -119,37 +115,53 @@ export async function loadEngine({
     throw new Error("このブラウザは WebAssembly か Web Worker に対応していません");
   }
   const manifest = await fetchManifest(signal);
-  const files = requiredFiles(manifest);
-  const total = files.reduce((sum, f) => sum + f.size, 0);
+  const browser = browserInfo();
+  const all = chooseBuilds(manifest, browser);
+  const choices = threadedFailed ? all.filter((c) => c.threads === 1) : all;
+  const workerFile = findFile(manifest, "usi-worker.js");
+  const evals = evalFiles(manifest);
+  const first = findFile(manifest, choices[0].build.wasm);
+  let total = [first, ...evals].reduce((sum, f) => sum + f.size, 0);
   let loaded = 0;
+  const onChunk = (n: number) => {
+    loaded += n;
+    onProgress?.({ loaded: Math.min(loaded, total), total });
+  };
   onProgress?.({ loaded, total });
-  const buffers = await Promise.all(
-    files.map((file: EngineFile) =>
-      fetchBytes(
-        fileUrl(file),
-        (n) => {
-          loaded += n;
-          onProgress?.({ loaded: Math.min(loaded, total), total });
-        },
-        signal,
-      ),
-    ),
+  const evalBuffers = await Promise.all(
+    evals.map((file: EngineFile) => fetchBytes(fileUrl(file), onChunk, signal)),
   );
-  const [wasm, ...evalFiles] = buffers;
-  const workerFile = manifest.files.find((f) => f.name === "usi-worker.js");
-  if (!workerFile) throw new Error("manifest.json に usi-worker.js がありません");
-  const worker = new Worker(fileUrl(workerFile));
-  const engine = new UsiEngine(worker, manifest);
-  try {
-    await engine.start(
-      wasm,
-      Object.fromEntries(files.slice(1).map((f, i) => [f.name, evalFiles[i]])),
+  const hash = hashMb(browser.deviceMemory);
+
+  let lastError: unknown = null;
+  for (const [i, choice] of choices.entries()) {
+    const wasmFile = findFile(manifest, choice.build.wasm);
+    if (i > 0) {
+      // 1 スレッド版に切り替えたときは、その wasm の分だけ読み込む量が増える
+      total += wasmFile.size;
+      onProgress?.({ loaded, total });
+    }
+    const wasm = await fetchBytes(fileUrl(wasmFile), onChunk, signal);
+    const isLast = i === choices.length - 1;
+    // 次の版を試すかもしれないうちは、評価関数を Worker に渡さず写しを送る
+    const files = Object.fromEntries(
+      evals.map((f, j) => [f.name, isLast ? evalBuffers[j] : evalBuffers[j].slice(0)]),
     );
-  } catch (e) {
-    engine.dispose();
-    throw e;
+    const engine = new UsiEngine(new Worker(fileUrl(workerFile)), manifest, choice);
+    try {
+      await engine.start(wasm, files, {
+        script: fileUrl(findFile(manifest, choice.build.script)),
+        options: engineOptions({ hashMb: hash, threads: choice.threads }),
+      });
+      return engine;
+    } catch (e) {
+      engine.dispose();
+      lastError = e;
+      if (signal?.aborted) break;
+      if (choice.threads > 1) threadedFailed = true;
+    }
   }
-  return engine;
+  throw lastError;
 }
 
 type LineHandler = (line: string) => void;
@@ -157,6 +169,8 @@ type LineHandler = (line: string) => void;
 /** Worker の中のエンジンと、USI の行でやりとりする。 */
 export class UsiEngine implements SearchEngine {
   readonly manifest: EngineManifest;
+  /** エンジンの Threads（1 なら 1 スレッド版） */
+  readonly threads: number;
   private readonly worker: Worker;
   private handler: LineHandler | null = null;
   private failure: Error | null = null;
@@ -164,9 +178,10 @@ export class UsiEngine implements SearchEngine {
   /** 探索を 1 つずつ順に行うための鎖 */
   private queue: Promise<unknown> = Promise.resolve();
 
-  constructor(worker: Worker, manifest: EngineManifest) {
+  constructor(worker: Worker, manifest: EngineManifest, choice: Pick<BuildChoice, "threads">) {
     this.worker = worker;
     this.manifest = manifest;
+    this.threads = choice.threads;
     worker.addEventListener("message", (e: MessageEvent<unknown>) => {
       const data = e.data;
       if (typeof data === "string") this.handler?.(data);
@@ -234,15 +249,22 @@ export class UsiEngine implements SearchEngine {
     });
   }
 
-  /** 評価関数を渡して起動し、`usi` → オプション → `isready` まで済ませる */
-  async start(wasm: ArrayBuffer, files: Record<string, ArrayBuffer>): Promise<void> {
+  /**
+   * 評価関数を渡して起動し、`usi` → オプション → `isready` まで済ませる。
+   * script は Worker が読むエンジンの JS（1 スレッド版かスレッド版）
+   */
+  async start(
+    wasm: ArrayBuffer,
+    files: Record<string, ArrayBuffer>,
+    { script, options }: { script: string; options: Record<string, string> },
+  ): Promise<void> {
     const ready = this.waitFor((l) => l === "\u0000ready", { timeoutMs: START_TIMEOUT_MS });
-    this.worker.postMessage({ type: "init", wasm, files }, [wasm, ...Object.values(files)]);
+    this.worker.postMessage({ type: "init", wasm, files, script }, [wasm, ...Object.values(files)]);
     await ready;
     const usiok = this.waitFor((l) => l === "usiok", { timeoutMs: START_TIMEOUT_MS });
     this.send("usi");
     await usiok;
-    for (const [name, value] of Object.entries(ENGINE_OPTIONS)) {
+    for (const [name, value] of Object.entries(options)) {
       this.send(`setoption name ${name} value ${value}`);
     }
     const readyok = this.waitFor((l) => l === "readyok", { timeoutMs: START_TIMEOUT_MS });
@@ -281,9 +303,12 @@ export class UsiEngine implements SearchEngine {
     this.send("stop");
   }
 
-  /** 1 スレッド版は探索中にメッセージを受け取れないので、stop が効くのは 2 スレッド以上のとき */
+  /**
+   * 1 スレッド版は探索中にメッセージを受け取れないので、stop が効くのはスレッド版（2 スレッド以上）のとき。
+   * スレッド版は探索を別のスレッドで行い、Worker は stop を受け取れる
+   */
   get stopsEarly(): boolean {
-    return this.manifest.engine.threads > 1;
+    return this.threads > 1;
   }
 
   dispose(): void {

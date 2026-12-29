@@ -8,11 +8,16 @@
 #
 # Needs node and 7z on the host to fetch the evaluation files (finish.mjs).
 # Environment: ENGINE_OUT (default: public/engine), JOBS (parallel make jobs).
+#
+# Output: a single-threaded build (any page) and a threaded build (cross-origin isolated pages
+# only); the browser picks one at runtime (src/analysis/engine-config.ts).
 set -euo pipefail
 
 repo="$(cd "$(dirname "$0")/../.." && pwd)"
 here="$repo/tools/engine-wasm"
 out="${ENGINE_OUT:-$repo/public/engine}"
+# Search threads the threaded build supports (pthread pool size, manifest builds.threaded.maxThreads).
+export MAX_THREADS=4
 
 if [[ ! -f "$repo/vendor/YaneuraOu/source/Makefile" ]]; then
   echo "error: vendor/YaneuraOu is empty. Run: git submodule update --init" >&2
@@ -25,7 +30,7 @@ yaneuraou_commit="$(git -C "$repo/vendor/YaneuraOu" rev-parse HEAD)"
 build_hash="$(
   {
     echo "$yaneuraou_commit"
-    cat "$here/Dockerfile" "$here/single-thread.patch" "$here/compile.sh" \
+    cat "$here/Dockerfile" "$here/yaneuraou-wasm.patch" "$here/compile.sh" \
       "$here/finish.mjs" "$here/usi-worker.js" "$here/eval.json" "$here/build.sh"
   } | sha256sum | cut -c1-64
 )"
@@ -63,6 +68,7 @@ else
     "${user[@]}" \
     -e HOME=/tmp \
     -e JOBS="${JOBS:-}" \
+    -e MAX_THREADS \
     -v "$repo:/repo:ro" \
     -v "$stage:/out" \
     "$image" \

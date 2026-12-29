@@ -1,7 +1,8 @@
 name: Engine (WebAssembly)
 description: >-
-  Build the browser analysis engine (YaneuraOu WebAssembly + evaluation files) into
-  public/engine/, or restore it from the cache, then run the smoke test. Needs a checkout
+  Build the browser analysis engine (YaneuraOu WebAssembly, single-threaded and threaded
+  builds, + evaluation files) into public/engine/, or restore it from the cache, then run
+  the smoke test on both builds. Needs a checkout
   with submodules and Node.js. Runs untrusted build code, so use it only in jobs without
   secrets.
   See docs/analysis.md.
@@ -39,5 +40,15 @@ runs:
             exit 1
           fi
         done
+    - shell: bash
+      run: |
+        # The browser picks between the two builds at runtime (src/analysis/engine-config.ts).
+        for f in yaneuraou.js yaneuraou.wasm yaneuraou-threads.js yaneuraou-threads.wasm; do
+          if [[ ! -f "public/engine/$f" ]]; then
+            echo "::error::public/engine/$f is missing"
+            exit 1
+          fi
+        done
+    # Checks both builds; the threaded one also checks that "stop" ends a search early.
     - shell: bash
       run: node tools/engine-wasm/smoke-test.mjs

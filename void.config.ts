@@ -70,6 +70,12 @@ export default defineConfig({
         "Referrer-Policy: same-origin",
         "Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()",
         "Strict-Transport-Security: max-age=63072000; includeSubDomains",
+        // 解析エンジンのスレッド版は SharedArrayBuffer を使うので、ページを crossOriginIsolated にする。
+        // credentialless は Safari が対応していないので require-corp にする。ほかのオリジンから読むのは
+        // Google Fonts だけで、CSS もフォントも Cross-Origin-Resource-Policy: cross-origin を返すので止まらない。
+        // 画面の移り変わりで外れないよう、解析のページだけでなくすべてに付ける。docs/security.md
+        "Cross-Origin-Opener-Policy: same-origin",
+        "Cross-Origin-Embedder-Policy: require-corp",
       ],
       "/engine/*": [`Content-Security-Policy: ${ENGINE_WORKER_CSP}`],
     },

@@ -213,7 +213,8 @@ export function useAnalysis({
         usi.onFailure((e) => fail(e));
         runnerRef.current = runner;
         setSnapshot(runner.snapshot());
-        setEngine({ status: "ready", label });
+        // 画面には、スレッド版で動いているときのスレッドの数も出す（保存する名前には入れない）
+        setEngine({ status: "ready", label: engineLabel(manifest, usi.threads) });
         runner.startPass();
         runner.setCurrent(targetRef.current);
       } catch (e) {

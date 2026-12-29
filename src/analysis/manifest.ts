@@ -10,10 +10,18 @@ z.config({ jitless: true });
 /** エンジンのファイルを置く場所（public/engine/ を静的ファイルとして配る） */
 export const ENGINE_BASE = "/engine/";
 
+const fileName = z.string().regex(/^[\w.-]+$/);
+
 const fileSchema = z.object({
-  name: z.string().regex(/^[\w.-]+$/),
+  name: fileName,
   size: z.number().int().nonnegative(),
   sha256: z.string().regex(/^[0-9a-f]{64}$/),
+});
+
+/** エンジン本体の 1 つの版（読み込む JS と wasm の名前） */
+const buildSchema = z.object({
+  script: fileName,
+  wasm: fileName,
 });
 
 export const manifestSchema = z.object({
@@ -23,7 +31,12 @@ export const manifestSchema = z.object({
     commit: z.string(),
     edition: z.string(),
     emsdk: z.string(),
-    threads: z.number().int().positive(),
+  }),
+  builds: z.object({
+    /** 1 スレッド版。どのブラウザでも動く */
+    single: buildSchema,
+    /** スレッド版。SharedArrayBuffer が要るので、crossOriginIsolated のページでだけ使う */
+    threaded: buildSchema.extend({ maxThreads: z.number().int().min(2) }).optional(),
   }),
   eval: z.object({
     id: z.string().min(1),
@@ -40,18 +53,21 @@ export const manifestSchema = z.object({
 
 export type EngineManifest = z.infer<typeof manifestSchema>;
 export type EngineFile = z.infer<typeof fileSchema>;
+export type EngineBuild = z.infer<typeof buildSchema>;
 
 /** 評価関数のファイル（エンジンの eval/ に置く） */
 export const EVAL_FILES = ["nn.bin", "progress.bin", "eval_options.txt"] as const;
 
-/** 先に読み込むファイル（エンジン本体と評価関数）。足りなければエラーにする */
-export function requiredFiles(manifest: EngineManifest): EngineFile[] {
-  const names = ["yaneuraou.wasm", ...EVAL_FILES];
-  return names.map((name) => {
-    const file = manifest.files.find((f) => f.name === name);
-    if (!file) throw new Error(`manifest.json に ${name} がありません`);
-    return file;
-  });
+/** manifest.json に載っているファイル。なければエラーにする */
+export function findFile(manifest: EngineManifest, name: string): EngineFile {
+  const file = manifest.files.find((f) => f.name === name);
+  if (!file) throw new Error(`manifest.json に ${name} がありません`);
+  return file;
+}
+
+/** 評価関数のファイル。足りなければエラーにする */
+export function evalFiles(manifest: EngineManifest): EngineFile[] {
+  return EVAL_FILES.map((name) => findFile(manifest, name));
 }
 
 /**
@@ -62,7 +78,11 @@ export function fileUrl(file: EngineFile, base = ENGINE_BASE): string {
   return `${base}${file.name}?v=${file.sha256.slice(0, 16)}`;
 }
 
-/** 表示用のエンジンの名前（`やねうら王 40e2676312 + つようら王11micro`） */
-export function engineLabel(manifest: EngineManifest): string {
-  return `${manifest.engine.name} ${manifest.engine.commit.slice(0, 10)} + ${manifest.eval.name}`;
+/**
+ * 表示用のエンジンの名前（`やねうら王 40e2676312 + つようら王11micro`）。
+ * スレッド版で動かしているときは、スレッドの数も付ける（`…（4 スレッド）`）
+ */
+export function engineLabel(manifest: EngineManifest, threads = 1): string {
+  const label = `${manifest.engine.name} ${manifest.engine.commit.slice(0, 10)} + ${manifest.eval.name}`;
+  return threads > 1 ? `${label}（${threads} スレッド）` : label;
 }

@@ -61,7 +61,7 @@ export default function LicensesPage() {
       <Section title="やねうら王（将棋エンジン）">
         <p>
           GNU General Public License version 3（GPL-3.0）。WebAssembly
-          にビルドしたもの（/engine/yaneuraou.wasm、yaneuraou.js、usi-worker.js）を配っています。
+          にビルドしたもの（/engine/yaneuraou.wasm、yaneuraou.js、yaneuraou-threads.wasm、yaneuraou-threads.js、usi-worker.js）を配っています。
         </p>
         <ul className="grid list-disc gap-1 pl-5">
           <li>
@@ -79,13 +79,15 @@ export default function LicensesPage() {
           </li>
           <li>
             加えた変更（パッチ）とビルドの手順:{" "}
-            <A href={`${repoTree}/tools/engine-wasm`}>tools/engine-wasm</A>（single-thread.patch・
+            <A href={`${repoTree}/tools/engine-wasm`}>tools/engine-wasm</A>（yaneuraou-wasm.patch・
             Dockerfile・build.sh・usi-worker.js）
           </li>
           {manifest && (
             <li>
-              ビルドの設定: {manifest.engine.edition}・Emscripten {manifest.engine.emsdk}・
-              {manifest.engine.threads} スレッド
+              ビルドの設定: {manifest.engine.edition}・Emscripten {manifest.engine.emsdk}・1
+              スレッド版
+              {manifest.builds?.threaded &&
+                `と、スレッド版（${manifest.builds.threaded.maxThreads} スレッドまで）`}
             </li>
           )}
         </ul>
