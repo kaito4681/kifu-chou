@@ -402,11 +402,11 @@ function HandRow({
           interaction.onTapHandArea(side);
         }
       }}
-      className={`flex h-11 items-center justify-between gap-x-2 rounded-xl border-[1.5px] bg-tint px-2 md:mr-5 md:h-13 md:gap-x-3 md:px-3 ${
+      className={`flex h-11 min-w-0 items-center justify-between gap-x-2 rounded-xl border-[1.5px] bg-tint px-2 md:mr-5 md:h-13 md:gap-x-3 md:px-3 ${
         toMove ? "border-primary/45" : "border-transparent"
       } ${editing && selected ? "border-dashed border-primary/60" : ""}`}
     >
-      <div className="inline-flex min-w-0 shrink-[100] items-center gap-1.5 text-[0.85rem] font-extrabold md:text-[0.9rem]">
+      <div className="inline-flex min-w-0 shrink-[100] items-center gap-1.5 overflow-hidden text-[0.85rem] font-extrabold md:text-[0.9rem]">
         <span
           className={side === "sente" ? "text-ink" : "text-ink-soft"}
           aria-label={SIDE_LABEL[side]}
