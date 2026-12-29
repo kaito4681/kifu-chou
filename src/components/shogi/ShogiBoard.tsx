@@ -438,7 +438,9 @@ function HandRow({
         role="group"
       >
         {hand.length === 0 ? (
-          <span className="text-[0.75rem] text-ink-soft">持ち駒なし</span>
+          <span className="shrink-0 text-[0.75rem] whitespace-nowrap text-ink-soft">
+            持ち駒なし
+          </span>
         ) : (
           hand.map((p) => (
             <HandPieceButton
