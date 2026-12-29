@@ -402,11 +402,11 @@ function HandRow({
           interaction.onTapHandArea(side);
         }
       }}
-      className={`flex min-h-10.5 items-center justify-between gap-x-2 rounded-xl border-[1.5px] bg-tint px-2 md:mr-5 md:min-h-12 md:gap-x-3 md:px-3 md:py-1 ${
+      className={`flex h-11 min-w-0 items-center justify-between gap-x-2 rounded-xl border-[1.5px] bg-tint px-2 md:mr-5 md:h-13 md:gap-x-3 md:px-3 ${
         toMove ? "border-primary/45" : "border-transparent"
       } ${editing && selected ? "border-dashed border-primary/60" : ""}`}
     >
-      <div className="inline-flex min-w-0 shrink items-center gap-1.5 text-[0.85rem] font-extrabold md:text-[0.9rem]">
+      <div className="inline-flex min-w-0 shrink-[100] items-center gap-1.5 overflow-hidden text-[0.85rem] font-extrabold md:text-[0.9rem]">
         <span
           className={side === "sente" ? "text-ink" : "text-ink-soft"}
           aria-label={SIDE_LABEL[side]}
@@ -433,12 +433,14 @@ function HandRow({
         )}
       </div>
       <div
-        className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-0.5 md:gap-1"
+        className="ml-auto flex min-w-0 flex-nowrap items-center justify-end gap-0.5 md:gap-1"
         aria-label={`${SIDE_LABEL[side]}の持ち駒: ${spoken}`}
         role="group"
       >
         {hand.length === 0 ? (
-          <span className="text-[0.75rem] text-ink-soft">持ち駒なし</span>
+          <span className="shrink-0 text-[0.75rem] whitespace-nowrap text-ink-soft">
+            持ち駒なし
+          </span>
         ) : (
           hand.map((p) => (
             <HandPieceButton
@@ -474,14 +476,16 @@ function HandPieceButton({
         <span className="pt-[10%]">{piece.label}</span>
       </span>
       {piece.count > 1 && (
-        <span className="pointer-events-none absolute -right-0.5 -bottom-0.5 h-4.25 min-w-4.25 rounded-full bg-ink px-1 text-center text-[0.68rem] leading-4.25 font-black text-bg">
+        <span className="pointer-events-none absolute -right-0.5 -bottom-0.5 z-10 h-4.25 min-w-4.25 rounded-full bg-ink px-1 text-center text-[0.68rem] leading-4.25 font-black text-bg">
           {piece.count}
         </span>
       )}
     </>
   );
   if (!interaction) {
-    return <span className="relative grid h-9 w-8 place-items-center">{body}</span>;
+    return (
+      <span className="relative grid h-9 w-8 min-w-4.5 shrink place-items-center">{body}</span>
+    );
   }
   const source: BoardSource = { kind: "hand", side, piece: piece.type };
   const isSelected =
@@ -497,7 +501,7 @@ function HandPieceButton({
       onClick={() => {
         if (interaction.consumeClick()) interaction.onTap(source);
       }}
-      className={`relative grid h-10 w-8.5 cursor-pointer place-items-center rounded-lg transition md:h-11 md:w-9 ${
+      className={`relative grid h-10 w-8.5 min-w-4.5 shrink cursor-pointer place-items-center rounded-lg transition md:h-11 md:w-9 ${
         isSelected ? "bg-primary/30 ring-2 ring-primary" : "hover:bg-board/40"
       } ${"onPointerDown" in dragProps ? "touch-none" : ""}`}
       {...dragProps}
