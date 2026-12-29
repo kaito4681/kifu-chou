@@ -528,7 +528,7 @@ export function GameReplay({
         スマホでは 1 つの箱にまとめ、上の切り替えで選んだ欄だけを出す（編集中は編集の道具を出すので隠す）
       */}
       <aside
-        className={`grid min-w-0 gap-4 max-md:relative max-md:flex max-md:h-[min(30rem,85dvh)] max-md:flex-col max-md:gap-0 max-md:overflow-hidden max-md:card phone:h-auto phone:min-h-28 phone:flex-1 ${editor ? "max-md:hidden" : ""}`}
+        className={`grid min-w-0 gap-4 max-md:relative max-md:flex max-md:h-[min(30rem,85svh)] max-md:flex-col max-md:gap-0 max-md:overflow-hidden max-md:card phone:h-auto phone:min-h-28 phone:flex-1 ${editor ? "max-md:hidden" : ""}`}
       >
         <div className="flex shrink-0 items-center gap-1 border-b border-line px-1.5 py-0.5 md:hidden">
           <div className="flex min-w-0 flex-1 gap-0.5" role="group" aria-label="下に出す欄">

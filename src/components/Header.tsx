@@ -79,74 +79,77 @@ export function Header({ user, onLogin }: HeaderProps) {
   const closeMenu = () => setMenuOpen(false);
 
   return (
-    <header
-      ref={headerRef}
-      // スマホでは backdrop-filter を付けない（付けると、中の position: fixed のボタンとメニューがヘッダーの中に閉じ込められる）
-      className="relative z-20 border-b border-line bg-bg pt-[env(safe-area-inset-top,0px)] md:sticky md:top-0 md:bg-bg/88 md:backdrop-blur-[10px]"
-    >
-      <div className="container-page flex h-15 items-center gap-4">
-        <Link
-          href="/"
-          className="group inline-flex min-h-11 items-center gap-2 font-heading text-[1.15rem] font-black tracking-[0.01em] no-underline hover:text-inherit"
-          aria-label="棋譜帳 トップへ"
-        >
-          <AppIcon
-            size={36}
-            decorative
-            className="shrink-0 origin-[47%_97%] motion-safe:group-hover:animate-hop motion-safe:group-focus-visible:animate-hop"
-          />
-          棋譜帳
-        </Link>
-        <div className="ml-auto flex items-center gap-2">
-          <ThemeToggle />
-          <div className="flex items-center gap-2 max-md:hidden">
-            {user && (
-              <Link href="/" className={headerButton}>
-                <ListIcon size={18} />
-                対局一覧
-              </Link>
-            )}
-            <Link href="/usage" className={headerButton}>
-              <HelpIcon size={18} />
-              使い方
-            </Link>
-            {user && (
-              <Link href="/mypage" className={headerButton}>
-                <UserIcon size={18} />
-                マイページ
-              </Link>
-            )}
-            {user ? (
-              <form method="post" action="/logout">
-                <button type="submit" className={headerButton}>
-                  <LogOutIcon size={18} />
-                  ログアウト
-                </button>
-              </form>
-            ) : (
-              onLogin && (
-                <button type="button" className={headerButton} onClick={onLogin}>
-                  ログイン
-                </button>
-              )
-            )}
-          </div>
-          {/* メニューのボタンは画面に固定するので、ヘッダーの中にはその場所だけを空けておく */}
-          <span className="size-11 shrink-0 md:hidden" aria-hidden="true" />
-          <button
-            ref={menuButtonRef}
-            type="button"
-            data-floating={floating || undefined}
-            className={`${roundIconButton} fixed top-[calc(env(safe-area-inset-top,0px)+0.5rem)] right-[max(var(--gutter),env(safe-area-inset-right,0px))] z-40 transition-shadow data-floating:shadow-pop md:hidden`}
-            aria-label="メニュー"
-            aria-expanded={menuOpen}
-            aria-controls={menuId}
-            onClick={() => setMenuOpen((open) => !open)}
+    // メニューのボタンとメニューは <header> の外に置く。スマホの対局の画面ではヘッダーの帯を隠すが、
+    // ボタンは画面の右上に固定して残すため
+    <>
+      <header
+        ref={headerRef}
+        className="relative z-20 border-b border-line bg-bg pt-[env(safe-area-inset-top,0px)] md:sticky md:top-0 md:bg-bg/88 md:backdrop-blur-[10px]"
+      >
+        <div className="container-page flex h-15 items-center gap-4">
+          <Link
+            href="/"
+            className="group inline-flex min-h-11 items-center gap-2 font-heading text-[1.15rem] font-black tracking-[0.01em] no-underline hover:text-inherit"
+            aria-label="棋譜帳 トップへ"
           >
-            {menuOpen ? <CloseIcon size={20} /> : <MenuIcon size={20} />}
-          </button>
+            <AppIcon
+              size={36}
+              decorative
+              className="shrink-0 origin-[47%_97%] motion-safe:group-hover:animate-hop motion-safe:group-focus-visible:animate-hop"
+            />
+            棋譜帳
+          </Link>
+          <div className="ml-auto flex items-center gap-2">
+            <ThemeToggle />
+            <div className="flex items-center gap-2 max-md:hidden">
+              {user && (
+                <Link href="/" className={headerButton}>
+                  <ListIcon size={18} />
+                  対局一覧
+                </Link>
+              )}
+              <Link href="/usage" className={headerButton}>
+                <HelpIcon size={18} />
+                使い方
+              </Link>
+              {user && (
+                <Link href="/mypage" className={headerButton}>
+                  <UserIcon size={18} />
+                  マイページ
+                </Link>
+              )}
+              {user ? (
+                <form method="post" action="/logout">
+                  <button type="submit" className={headerButton}>
+                    <LogOutIcon size={18} />
+                    ログアウト
+                  </button>
+                </form>
+              ) : (
+                onLogin && (
+                  <button type="button" className={headerButton} onClick={onLogin}>
+                    ログイン
+                  </button>
+                )
+              )}
+            </div>
+            {/* メニューのボタンは画面に固定するので、ヘッダーの中にはその場所だけを空けておく */}
+            <span className="size-11 shrink-0 md:hidden" aria-hidden="true" />
+          </div>
         </div>
-      </div>
+      </header>
+      <button
+        ref={menuButtonRef}
+        type="button"
+        data-floating={floating || undefined}
+        className={`${roundIconButton} fixed top-[calc(env(safe-area-inset-top,0px)+0.5rem)] right-[max(var(--gutter),env(safe-area-inset-right,0px))] z-40 transition-shadow data-floating:shadow-pop md:hidden`}
+        aria-label="メニュー"
+        aria-expanded={menuOpen}
+        aria-controls={menuId}
+        onClick={() => setMenuOpen((open) => !open)}
+      >
+        {menuOpen ? <CloseIcon size={20} /> : <MenuIcon size={20} />}
+      </button>
       <div
         ref={panelRef}
         id={menuId}
@@ -154,11 +157,16 @@ export function Header({ user, onLogin }: HeaderProps) {
         // ページのどこにいても開けるよう、画面の上に固定する（上の段はヘッダーと同じ高さにして、右上のボタンを重ねる）
         className="fixed inset-x-0 top-0 z-30 border-b border-line bg-bg pt-[env(safe-area-inset-top,0px)] shadow-pop md:hidden"
       >
-        <div className="container-page flex h-15 items-center">
+        {/* 上の段はヘッダーと同じ並び（右上のボタンの場所は空ける）。ヘッダーの帯を隠す画面でも、ここで表示を切り替えられる */}
+        <div className="container-page flex h-15 items-center gap-2">
           <span className="inline-flex items-center gap-2 font-heading text-[1.15rem] font-black">
             <AppIcon size={36} decorative className="shrink-0" />
             棋譜帳
           </span>
+          <span className="ml-auto">
+            <ThemeToggle />
+          </span>
+          <span className="size-11 shrink-0" aria-hidden="true" />
         </div>
         <nav
           aria-label="メニュー"
@@ -216,6 +224,6 @@ export function Header({ user, onLogin }: HeaderProps) {
           </ul>
         </nav>
       </div>
-    </header>
+    </>
   );
 }
