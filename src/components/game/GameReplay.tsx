@@ -133,8 +133,9 @@ export function GameReplay({
   if (mode !== seenMode) {
     setSeenMode(mode);
     setSeenVariation(variation);
-    // 読み筋を閉じて分岐に戻ったときや、編集を取り消して元の分岐に戻ったときは、見ていた欄のままにする
-    const back = seenMode === "pv" || (seenMode === "edit" && variation === seenVariation);
+    // 読み筋や編集を閉じて元の分岐に戻っただけなら、見ていた欄のままにする
+    // （読み筋から駒を動かしたり、編集を終えたりして新しい分岐ができたときは、分岐の欄に切り替える）
+    const back = (seenMode === "pv" || seenMode === "edit") && variation === seenVariation;
     if (mode === "variation" && !back) setTab("variation");
     else if (mode === "pv") setTab("analysis");
   }
