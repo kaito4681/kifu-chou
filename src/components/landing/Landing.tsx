@@ -23,6 +23,7 @@ export function Landing({
         <LandingNotice loginError={loginError} loggedOut={loggedOut} />
         <Hero />
       </div>
+      <Demo />
       <Features />
       <Steps />
       <Notes />
@@ -132,6 +133,62 @@ function Hero() {
             </p>
             <JumpingIcon size={200} />
           </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** 動画の各場面（動画の上の帯に出す文言と同じ。動画を見られない人にも流れが分かるよう、文字でも並べる） */
+const DEMO_STEPS = [
+  "将棋ウォーズの棋譜解析で、コピーのボタンを押す",
+  "背面タップ（トリプルタップ）で、ショートカット「棋譜帳に送る」を動かす",
+  "「保存しました」と出たら、「ページを開く」で棋譜帳を開く",
+  "保存した対局が、棋譜帳ですぐに開く",
+  "「解析する」で、評価値のグラフと悪手・疑問手が出る",
+  "最善手の読み筋を、盤で 1 手ずつ動かせる",
+] as const;
+
+/** 実際に iPhone で保存して解析するまでの動画（public/howto/、作り方は tools/howto-video/） */
+function Demo() {
+  return (
+    <section aria-labelledby="demo-title" className="pb-14 md:pb-20">
+      <div className="container-page max-w-240">
+        <SectionHeading id="demo-title" kicker="使っているところ">
+          コピーして、背面タップで保存
+        </SectionHeading>
+        <div className="mt-8 grid items-center gap-8 md:mt-10 md:grid-cols-[auto_1fr] md:gap-12">
+          <video
+            className="mx-auto w-full max-w-[17rem] rounded-[1.6rem] border-4 border-ink/85 bg-ink shadow-card"
+            src="/howto/howto.mp4"
+            poster="/howto/howto-poster.webp"
+            width={600}
+            height={1454}
+            autoPlay
+            muted
+            loop
+            playsInline
+            controls
+            preload="metadata"
+            aria-label="iPhone で棋譜を保存して解析するまでの動画（音なし、18 秒）"
+          />
+          {/* list-style: none だと Safari の VoiceOver がリストとして読まないので、役割を明示する */}
+          <ol role="list" className="grid gap-3">
+            {DEMO_STEPS.map((step, i) => (
+              <li key={step} className="flex items-start gap-3">
+                <span
+                  aria-hidden="true"
+                  className="grid size-7 shrink-0 place-items-center rounded-full bg-primary font-heading text-[0.9rem] font-black text-on-primary"
+                >
+                  {i + 1}
+                </span>
+                <span className="pt-0.5 [word-break:auto-phrase]">
+                  <span className="sr-only">{i + 1}. </span>
+                  {step}
+                </span>
+              </li>
+            ))}
+          </ol>
         </div>
       </div>
     </section>
