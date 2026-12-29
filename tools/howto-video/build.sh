@@ -15,10 +15,11 @@ ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
+# 画面の大きさ（縦横の比）は画面収録のまま変えず、見出しは下の帯に重ねる。
 # 見出しのフォント。BIZ UDPGothic Bold がなければ FONT で渡す
 FONT=${FONT:-$(fc-match -f '%{file}' 'BIZ UDPGothic:bold')}
 WIDTH=600
-BAND=150 # 上の帯（見出しと説明）の高さ
+BAND=145 # 下の帯（見出しと説明）の高さ。将棋ウォーズの再生ボタンと Safari のアドレスバーの上に重ねる
 
 # 場面: 名前 開始 終了 速さ 見出し 説明 [追加のフィルター]
 scene() {
@@ -26,10 +27,10 @@ scene() {
   printf '%s' "$title" >"$WORK/$name.title"
   printf '%s' "$sub" >"$WORK/$name.sub"
   ffmpeg -v error -y -i "$SRC" -an -filter_complex "
-    [0:v]trim=$start:$end,setpts=(PTS-STARTPTS)/$speed,fps=30,${extra}scale=$WIDTH:-2,
-    pad=$WIDTH:ih+$BAND:0:$BAND:color=0x231d19,
-    drawtext=fontfile=$FONT:textfile=$WORK/$name.title:fontcolor=0xff7a45:fontsize=40:x=(w-tw)/2:y=34,
-    drawtext=fontfile=$FONT:textfile=$WORK/$name.sub:fontcolor=white:fontsize=24:x=(w-tw)/2:y=96[out]" \
+    [0:v]trim=$start:$end,setpts=(PTS-STARTPTS)/$speed,fps=60,${extra}scale=$WIDTH:-2,
+    drawbox=x=0:y=ih-$BAND:w=iw:h=$BAND:color=0x231d19@0.88:t=fill,
+    drawtext=fontfile=$FONT:textfile=$WORK/$name.title:fontcolor=0xff7a45:fontsize=40:x=(w-tw)/2:y=h-$BAND+26,
+    drawtext=fontfile=$FONT:textfile=$WORK/$name.sub:fontcolor=white:fontsize=24:x=(w-tw)/2:y=h-$BAND+86[out]" \
     -map "[out]" -c:v libx264 -crf 18 -preset medium -pix_fmt yuv420p "$WORK/$name.mp4"
 }
 
@@ -48,7 +49,7 @@ ffmpeg -v error -y -f concat -safe 0 -i "$WORK/list.txt" \
   -c:v libx264 -crf 28 -preset slow -pix_fmt yuv420p -movflags +faststart "$ROOT/public/howto/howto.mp4"
 ffmpeg -v error -y -ss 0.3 -i "$ROOT/public/howto/howto.mp4" -frames:v 1 -c:v libwebp -quality 80 \
   "$ROOT/public/howto/howto-poster.webp"
-ffmpeg -v error -y -i "$ROOT/public/howto/howto.mp4" -vf "fps=10,scale=320:-1:flags=lanczos,split[a][b];
+ffmpeg -v error -y -i "$ROOT/public/howto/howto.mp4" -vf "fps=20,scale=320:-1:flags=lanczos,split[a][b];
   [a]palettegen=max_colors=96:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle" \
   "$ROOT/docs/images/howto.gif"
 ls -la "$ROOT/public/howto" "$ROOT/docs/images/howto.gif"

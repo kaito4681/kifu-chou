@@ -163,7 +163,7 @@ function Demo() {
             src="/howto/howto.mp4"
             poster="/howto/howto-poster.webp"
             width={600}
-            height={1454}
+            height={1304}
             autoPlay
             muted
             loop
