@@ -476,7 +476,7 @@ function HandPieceButton({
         <span className="pt-[10%]">{piece.label}</span>
       </span>
       {piece.count > 1 && (
-        <span className="pointer-events-none absolute -right-0.5 -bottom-0.5 h-4.25 min-w-4.25 rounded-full bg-ink px-1 text-center text-[0.68rem] leading-4.25 font-black text-bg">
+        <span className="pointer-events-none absolute -right-0.5 -bottom-0.5 z-10 h-4.25 min-w-4.25 rounded-full bg-ink px-1 text-center text-[0.68rem] leading-4.25 font-black text-bg">
           {piece.count}
         </span>
       )}
