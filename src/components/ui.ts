@@ -51,3 +51,7 @@ export const notice = {
   ok: "rounded-card border-[1.5px] border-win bg-win-soft/50",
   error: "rounded-card border-[1.5px] border-primary bg-primary-soft/60",
 } as const;
+
+/** スマホで、外側の箱（card）の中に入れたときに枠と影を消す（箱の中に箱を重ねない） */
+export const flatOnMobile =
+  "max-md:rounded-none max-md:border-0 max-md:bg-transparent max-md:shadow-none";

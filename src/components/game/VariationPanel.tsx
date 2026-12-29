@@ -17,6 +17,7 @@ export function VariationPanel({
   onReturn,
   onResume,
   onDiscard,
+  className = "",
 }: {
   variation: Variation;
   /** 分岐の指し手（日本語） */
@@ -27,6 +28,7 @@ export function VariationPanel({
   onReturn: () => void;
   onResume: () => void;
   onDiscard: () => void;
+  className?: string;
 }) {
   const listRef = useRef<HTMLOListElement>(null);
   const from = variation.edited ? "編集した局面から" : `本譜の${variation.branchPly}手目から`;
@@ -45,21 +47,25 @@ export function VariationPanel({
 
   return (
     <section
-      className={`grid gap-2 card px-4 pt-3 pb-3 ${active ? "ring-2 ring-variation/60" : ""}`}
+      className={`grid gap-2 card px-4 pt-3 pb-3 max-md:pt-2 ${active ? "ring-2 ring-variation/60" : ""} ${className}`}
       aria-labelledby="variation-title"
     >
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
-        <h2 id="variation-title" className="flex items-baseline gap-2 text-[0.95rem] font-black">
-          <span className="text-variation">分岐</span>
-          <span className="text-[0.78rem] font-bold text-ink-soft">
+      {/* スマホでは欄が低いので折り返さず、どこからの分岐かの説明を省略する */}
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5 max-md:flex-nowrap max-md:gap-x-2">
+        <h2
+          id="variation-title"
+          className="flex min-w-0 items-baseline gap-2 text-[0.95rem] font-black"
+        >
+          <span className="shrink-0 text-variation">分岐</span>
+          <span className="min-w-0 truncate text-[0.78rem] font-bold text-ink-soft">
             {from}・{texts.length}手
           </span>
         </h2>
-        <div className="flex items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1.5">
           {active ? (
             <button
               type="button"
-              className={`${button("secondary", "sm")} min-h-10`}
+              className={`${button("secondary", "sm")} min-h-10 max-md:px-3`}
               onClick={onReturn}
             >
               本譜に戻る
@@ -67,7 +73,7 @@ export function VariationPanel({
           ) : (
             <button
               type="button"
-              className={`${button("secondary", "sm")} min-h-10`}
+              className={`${button("secondary", "sm")} min-h-10 max-md:px-3`}
               onClick={onResume}
             >
               分岐に戻る
@@ -75,7 +81,7 @@ export function VariationPanel({
           )}
           <button
             type="button"
-            className={`${button("secondary", "sm")} min-h-10`}
+            className={`${button("secondary", "sm")} min-h-10 max-md:px-3`}
             onClick={onDiscard}
             aria-label="分岐を消す"
           >

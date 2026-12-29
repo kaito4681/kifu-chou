@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import type { GraphData } from "../../analysis/graph";
 import { graphSummary } from "../../analysis/graph";
 import { targetKey } from "../../analysis/runner";
@@ -22,12 +23,37 @@ export type PvPlayback = {
   index: number;
 };
 
+/** スマホで、解析の欄の 2 列（評価値の行・解析のボタン）をまたぐ行 */
+const wide = "max-md:col-span-2";
+/** スマホで、解析のボタンの左に置く行（評価値と最善手） */
+const firstCell = "max-md:col-start-1 max-md:row-start-1";
+/** スマホで、評価値の行の右に置く解析のボタン */
+const actionCell = "max-md:col-start-2 max-md:row-start-1 max-md:justify-self-end";
+
 /** 読み筋を出す手数。これより先は省く */
 export const PV_LIMIT = 12;
 
 /** 読み筋の 1 手（押すとその手まで盤で見る）。狭い画面では余白を詰めて 1 行に多く並べる */
 const pvChip =
   "inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-lg px-1 font-heading text-[0.88rem] font-extrabold tabular-nums transition min-[400px]:px-1.5 pointer-coarse:min-h-11";
+
+/**
+ * 今の局面の評価。じっくり読んだ結果（途中でも）を優先し、なければ（長く読んだ結果を優先して）全体の解析の結果を使う。
+ * 解析の欄と、スマホの再生の操作の欄（今の手の横）で同じものを出す。
+ */
+export function currentEval(
+  view: AnalysisView,
+  graph: GraphData | null,
+  position: AnalysisPosition | null,
+) {
+  const { evals, current } = view;
+  const key = position?.target ? targetKey(position.target) : null;
+  const ply = position?.ply ?? null;
+  const live = key !== null && current?.key === key ? current.eval : null;
+  const shown = live ?? (ply !== null ? (graph?.evals[ply] ?? evals?.[ply] ?? null) : null);
+  const mark = ply !== null ? (graph?.marks[ply] ?? null) : null;
+  return { key, ply, shown, mark };
+}
 
 /**
  * 解析（評価値のグラフ・今の局面の最善手と読み筋）。
@@ -47,6 +73,7 @@ export function AnalysisPanel({
   onPvIndex,
   onClosePv,
   closeLabel,
+  className = "",
 }: {
   view: AnalysisView;
   graph: GraphData | null;
@@ -66,28 +93,29 @@ export function AnalysisPanel({
   onClosePv: () => void;
   /** 読み筋を閉じるボタンの言葉（本譜に戻る・分岐に戻る） */
   closeLabel: string;
+  className?: string;
 }) {
   const { engine, evals, current, passRunning, verifying } = view;
-  const key = position?.target ? targetKey(position.target) : null;
-  const ply = position?.ply ?? null;
-  // 今の局面は、じっくり読んだ結果（途中でも）を優先し、なければ（長く読んだ結果を優先して）全体の解析の結果を見せる
-  const live = key !== null && current?.key === key ? current.eval : null;
-  const shown = live ?? (ply !== null ? (graph?.evals[ply] ?? evals?.[ply] ?? null) : null);
+  const { key, ply, shown, mark } = currentEval(view, graph, position);
   // 1 行に収めるため短く書く（詰みは `☗12手詰`。くわしい書き方は title と読み上げで伝える）
   const score = formatScoreCompact(shown?.score);
   const pvMoves = (shown?.pv ?? []).slice(0, PV_LIMIT);
   const pvTexts = position && shown ? pvTextsOnLine(position.line, position.origin, pvMoves) : [];
   const pvTruncated = (shown?.pv.length ?? 0) > PV_LIMIT;
   const done = evals ? evals.filter((e) => e !== null).length : 0;
-  const mark = ply !== null ? (graph?.marks[ply] ?? null) : null;
   const thinking =
     engine.status === "ready" && key !== null && current?.key === key && !current.final;
   const unavailable = position && !position.target ? position.unavailable : null;
 
   return (
-    <section className="grid w-full gap-2 card px-4 pt-3 pb-3.5" aria-labelledby="analysis-title">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h2 id="analysis-title" className="text-[0.95rem] font-black">
+    // スマホでは欄が低いので、解析のボタンを評価値の行の右に並べる（ほかの行は 2 列をまたぐ）
+    <section
+      className={`grid w-full gap-2 card px-4 pt-3 pb-3.5 max-md:grid-cols-[minmax(0,1fr)_auto] max-md:items-center max-md:pt-2 ${className}`}
+      aria-labelledby="analysis-title"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 max-md:contents">
+        {/* スマホでは上の切り替えに「解析」と、再生の操作の欄に「分岐」と出ているので、見た目には出さない */}
+        <h2 id="analysis-title" className="text-[0.95rem] font-black max-md:sr-only">
           解析
           {ply === null && position?.target && (
             <span className="ml-2 rounded-full bg-variation-soft px-2 py-0.5 align-[0.1em] text-[0.72rem] font-black text-variation">
@@ -96,13 +124,17 @@ export function AnalysisPanel({
           )}
         </h2>
         {engine.status === "ready" && passRunning ? (
-          <button type="button" className={button("secondary", "sm")} onClick={view.stopPass}>
+          <button
+            type="button"
+            className={`${button("secondary", "sm")} ${actionCell}`}
+            onClick={view.stopPass}
+          >
             {verifying ? "止める" : `止める（${done} / ${total + 1}）`}
           </button>
         ) : (
           <button
             type="button"
-            className={button("primary", "sm")}
+            className={`${button("primary", "sm")} ${actionCell}`}
             onClick={view.start}
             disabled={!position || engine.status === "loading"}
           >
@@ -112,13 +144,13 @@ export function AnalysisPanel({
       </div>
 
       {engine.status === "idle" && !evals && (
-        <p className="text-[0.8rem] text-ink-soft">
+        <p className={`text-[0.8rem] text-ink-soft ${wide}`}>
           このブラウザの中で将棋エンジンを動かして、評価値のグラフと最善手を出します。初めは約 6MB
           を読み込みます。
         </p>
       )}
       {engine.status === "loading" && (
-        <div className="grid gap-1" aria-live="polite">
+        <div className={`grid gap-1 ${wide}`} aria-live="polite">
           <progress
             className="h-2 w-full accent-primary"
             max={engine.progress?.total ?? 1}
@@ -136,7 +168,7 @@ export function AnalysisPanel({
         </div>
       )}
       {engine.status === "error" && (
-        <p role="alert" className="text-[0.85rem] font-extrabold text-primary-ink">
+        <p role="alert" className={`text-[0.85rem] font-extrabold text-primary-ink ${wide}`}>
           解析できませんでした: {engine.message}
         </p>
       )}
@@ -144,10 +176,12 @@ export function AnalysisPanel({
       {(evals || engine.status === "ready") && (
         <>
           {unavailable ? (
-            <p className="text-[0.85rem] text-ink-soft">{unavailable}</p>
+            <p className={`text-[0.85rem] text-ink-soft ${firstCell}`}>{unavailable}</p>
           ) : (
             // 印の有無で折り返すと下の欄が動くので、1 行に収める（最善手が長ければ省略する）
-            <div className="flex min-w-0 flex-nowrap items-baseline gap-x-3 sm:gap-x-4">
+            <div
+              className={`flex min-w-0 flex-nowrap items-baseline gap-x-3 sm:gap-x-4 ${firstCell}`}
+            >
               <p className="flex shrink-0 items-baseline gap-1.5">
                 <span className="text-[0.8rem] text-ink-soft">評価値</span>
                 <strong
@@ -162,8 +196,13 @@ export function AnalysisPanel({
                 <span className="shrink-0 text-[0.8rem] text-ink-soft">最善手</span>
                 <strong className="truncate font-heading font-black">{pvTexts[0] ?? "—"}</strong>
               </p>
+              {/* スマホでは再生の操作の欄に出しているので、ここでは省いてボタンの場所を空ける */}
               {mark && (
-                <MarkBadge mark={mark} prefix={`${ply}手目は`} className="shrink-0 text-[0.8rem]" />
+                <MarkBadge
+                  mark={mark}
+                  prefix={`${ply}手目は`}
+                  className="shrink-0 text-[0.8rem] max-md:hidden"
+                />
               )}
             </div>
           )}
@@ -177,7 +216,8 @@ export function AnalysisPanel({
             />
           ) : (
             !unavailable && (
-              <div className="grid gap-1">
+              // スマホでは欄が低いので、グラフを先に出す（読み筋は下に回し、欄の中でスクロールして見る）
+              <div className={`grid gap-1 max-md:order-1 ${wide}`}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[0.8rem] text-ink-soft">
                     <span id="pv-label">読み筋</span>
@@ -199,10 +239,11 @@ export function AnalysisPanel({
                 </div>
                 {/*
                   読み筋の長さで下が動かないよう、12 手（4 行）が収まる高さに決めておく。
-                  手が長くて 5 行目にはみ出しても高さは変えず、スクロールもさせずに隠す
+                  手が長くて 5 行目にはみ出しても高さは変えず、スクロールもさせずに隠す。
+                  スマホでは読み筋が一番下なので、高さを決めずに全部出す
                 */}
                 <ol
-                  className="relative flex h-[9.5rem] flex-wrap content-start items-center gap-x-0.5 gap-y-0.5 overflow-hidden text-ink pointer-coarse:h-[11.5rem]"
+                  className="relative flex flex-wrap content-start items-center gap-x-0.5 gap-y-0.5 text-ink md:h-[9.5rem] md:overflow-hidden md:pointer-coarse:h-[11.5rem]"
                   aria-labelledby="pv-label"
                 >
                   {pvTexts.length === 0 ? (
@@ -228,15 +269,19 @@ export function AnalysisPanel({
 
           {graph && (
             <>
-              <EvalGraph
-                data={graph}
-                summary={graphSummary(graph.evals)}
-                total={total}
-                ply={graphPly}
-                branchPly={branchPly}
-                onSelect={onSelect}
-              />
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.75rem] text-ink-soft">
+              <div className={wide}>
+                <EvalGraph
+                  data={graph}
+                  summary={graphSummary(graph.evals)}
+                  total={total}
+                  ply={graphPly}
+                  branchPly={branchPly}
+                  onSelect={onSelect}
+                />
+              </div>
+              <div
+                className={`flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.75rem] text-ink-soft ${wide}`}
+              >
                 {(["blunder", "dubious"] as const).map((m) => (
                   <span key={m} className="inline-flex items-center gap-1">
                     <MarkDot mark={m} className="size-2.5" />
@@ -276,10 +321,18 @@ function PvPlaybackView({
   onClose: () => void;
   closeLabel: string;
 }) {
+  // スマホでは欄の中をスクロールしていることがあるので、開いたら見えるところまで動かす
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    ref.current?.scrollIntoView({ block: "nearest" });
+  }, []);
   const ctrl =
     "grid size-10 shrink-0 cursor-pointer place-items-center rounded-full border-[1.5px] border-line-strong bg-surface text-ink transition enabled:hover:border-pv enabled:hover:text-pv disabled:cursor-default disabled:opacity-35 pointer-coarse:size-11";
   return (
-    <div className="grid gap-1.5 rounded-xl border-[1.5px] border-pv/50 bg-pv-soft/60 px-2.5 py-2">
+    <div
+      ref={ref}
+      className={`grid gap-1.5 rounded-xl border-[1.5px] border-pv/50 bg-pv-soft/60 px-2.5 py-2 ${wide}`}
+    >
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-[0.82rem] font-black text-pv" aria-live="polite">
           読み筋を盤で表示中（{pv.index}/{pv.texts.length}）

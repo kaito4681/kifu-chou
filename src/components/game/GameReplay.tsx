@@ -19,12 +19,13 @@ import {
   UndoIcon,
 } from "../icons";
 import { ShogiBoard, type BoardPlayer } from "../shogi/ShogiBoard";
-import { AnalysisPanel } from "./AnalysisPanel";
+import { describeScore, formatScoreCompact } from "../../analysis/score";
+import { AnalysisPanel, currentEval } from "./AnalysisPanel";
 import { BoardEditor } from "./BoardEditor";
 import { MarkBadge } from "./MarkBadge";
 import { useGameBoard } from "./useGameBoard";
 import { VariationPanel } from "./VariationPanel";
-import { button, notice } from "../ui";
+import { button, flatOnMobile, notice } from "../ui";
 
 type Loaded =
   | { status: "loading" }
@@ -43,11 +44,14 @@ function downloadText(filename: string, text: string) {
 const ctrl =
   "grid size-11 shrink-0 cursor-pointer place-items-center rounded-full border-[1.5px] border-line-strong bg-surface text-ink transition enabled:hover:border-primary enabled:hover:text-primary-ink disabled:cursor-default disabled:opacity-35";
 const ctrlMain =
-  "grid h-12 w-14 shrink-0 cursor-pointer place-items-center rounded-full bg-primary text-on-primary transition enabled:hover:bg-primary-hover disabled:cursor-default disabled:opacity-35 min-[400px]:w-15";
+  "grid h-12 w-14 shrink-0 cursor-pointer place-items-center rounded-full bg-primary text-on-primary transition enabled:hover:bg-primary-hover disabled:cursor-default disabled:opacity-35 max-md:h-11 max-[400px]:w-12 min-[400px]:w-15";
 
 /** 棋譜の 1 手。指で押す端末では、隣の手を押し間違えないよう高くする */
 const moveRow =
-  "grid min-h-9.5 w-full cursor-pointer grid-cols-[2.6em_1fr_auto] items-center gap-2 rounded-lg px-2.5 py-1 text-left tabular-nums pointer-coarse:min-h-11";
+  "grid min-h-9.5 w-full cursor-pointer grid-cols-[2.6em_1fr_auto] items-center gap-2 rounded-lg px-2.5 py-1 text-left tabular-nums pointer-coarse:min-h-11 max-md:grid-cols-[1.7em_1fr_auto] max-md:gap-1.5 max-md:px-1.5";
+
+/** スマホで下の欄に出すもの（広い画面ではすべて並べる） */
+type Tab = "moves" | "analysis" | "variation" | "info";
 
 const MODE_CHIP = {
   variation: "bg-variation text-surface",
@@ -62,10 +66,16 @@ const MODE_CHIP = {
 export function GameReplay({
   game,
   aside = null,
+  info = null,
 }: {
   game: GameDetail;
-  /** 右の列（スマホでは盤と再生の操作の下）の一番上に出すもの */
+  /** 右の列（スマホでは下の欄）の一番上に出すもの */
   aside?: ReactNode;
+  /**
+   * スマホの「情報」の欄に出すもの（対局の情報・一覧へ戻るリンク・削除）。
+   * 広い画面ではページが盤の上と下に出すので、ここでは出さない
+   */
+  info?: { summary: ReactNode; footer: ReactNode } | null;
 }) {
   const [loaded, setLoaded] = useState<Loaded>({ status: "loading" });
   // 既定は自分の側を下にする。自分が分からなければ先手を下にする
@@ -115,6 +125,25 @@ export function GameReplay({
     [evals, deep, sides, moves],
   );
 
+  // スマホで下の欄に出すもの。分岐を指し始めたら分岐の欄、読み筋を盤で見始めたら解析の欄に切り替える
+  const [tab, setTab] = useState<Tab>("moves");
+  const [seenMode, setSeenMode] = useState(mode);
+  if (mode !== seenMode) {
+    setSeenMode(mode);
+    if (mode === "variation") setTab("variation");
+    else if (mode === "pv") setTab("analysis");
+  }
+  const showVariation = variation !== null && !editor;
+  const shownTab: Tab = tab === "variation" && !showVariation ? "moves" : tab;
+  const tabs: { id: Tab; label: string }[] = [
+    { id: "moves", label: "棋譜" },
+    { id: "analysis", label: "解析" },
+    ...(showVariation ? [{ id: "variation" as const, label: "分岐" }] : []),
+    { id: "info", label: "情報" },
+  ];
+  /** スマホで、選んでいない欄を隠す（広い画面ではすべて並べる） */
+  const panel = (id: Tab) => (shownTab === id ? "" : "max-md:hidden");
+
   // キーボード: ← → で 1 手ずつ（読み筋・分岐・本譜の、見ているものの中で）、Esc で閉じる
   const onKey = (e: KeyboardEvent) => {
     if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
@@ -155,7 +184,8 @@ export function GameReplay({
     if (top < list.scrollTop || top + row.offsetHeight > list.scrollTop + list.clientHeight) {
       list.scrollTo({ top: top - list.clientHeight / 2 + row.offsetHeight / 2 });
     }
-  }, [ply, replay]);
+    // スマホで棋譜の欄を開き直したときも、今の手まで動かす（隠れているあいだは動かせない）
+  }, [ply, replay, shownTab]);
 
   const players: Record<"sente" | "gote", BoardPlayer> = {
     sente: { name: game.senteName, rank: game.senteRank, isMe: game.mySide === "sente" },
@@ -209,9 +239,42 @@ export function GameReplay({
   // 編集中は ← → と同じく手数を変えない（キャンセルしたら編集を始めた局面に戻るように）
   const selectPly = editor ? null : nav.goToMainPly;
 
+  // スマホでは、再生の操作の欄に今の局面の評価値と印も出す（解析の欄を開かなくても見えるように）
+  const now = currentEval(analysis, graph, board.analysis);
+  const nowScore = formatScoreCompact(now.shown?.score);
+
+  const flipButton = (className: string) => (
+    <button
+      type="button"
+      className={`${ctrl} aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-bg ${className}`}
+      onClick={() => setFlipped((v) => !v)}
+      aria-pressed={flipped}
+      aria-label="盤を反転"
+      title="盤を反転"
+    >
+      <FlipIcon size={20} />
+    </button>
+  );
+  const editButton = (className: string) => (
+    <button
+      type="button"
+      className={`${ctrl} ${className}`}
+      onClick={board.editorActions.start}
+      disabled={!replay || !board.playable}
+      aria-label="盤面を編集"
+      title="盤面を編集"
+    >
+      <EditIcon size={20} />
+    </button>
+  );
+
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-7">
-      <section className="grid min-w-0 gap-2.5 max-md:-mt-1 lg:sticky lg:top-19" aria-label="盤面">
+    // スマホ（縦向き）では、盤・再生の操作・下の欄を縦に並べて画面の高さに収め、下の欄の中だけをスクロールする
+    <div className="grid items-start gap-4 max-md:flex max-md:flex-col max-md:items-stretch max-md:gap-2 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-7 phone:min-h-0 phone:flex-1">
+      <section
+        className={`grid min-w-0 gap-2.5 max-md:-mt-1 max-md:flex max-md:flex-col max-md:gap-1.5 lg:sticky lg:top-19 ${editor ? "phone:min-h-0 phone:flex-1" : "max-md:shrink-0"}`}
+        aria-label="盤面"
+      >
         <ShogiBoard
           frame={board.frame}
           players={players}
@@ -234,22 +297,67 @@ export function GameReplay({
           </p>
         )}
 
-        <div className="board-fit grid w-full gap-1.5 max-md:sticky-bar max-md:w-auto max-md:max-w-none max-md:py-2 [@media(max-height:30rem)]:static">
-          <div className="flex min-h-10 items-center gap-2 md:min-h-11" aria-live="polite">
-            <p className="flex min-w-0 flex-1 items-baseline gap-2 font-heading font-black">
+        {/*
+          スマホでは 1 行にまとめる: 最初へ・1 手戻る・今の手（評価値と印）・1 手進む・最後へ。
+          盤の反転と編集は下の欄の切り替えの横に、本譜・分岐に戻るボタンは分岐・解析の欄に置く
+          （編集中は、枠の色と編集の道具の説明で分かるので、今の状態の行を出さずに道具の場所を空ける）
+        */}
+        <div
+          className={`board-fit grid w-full gap-1.5 max-md:max-w-none ${editor ? "" : "max-md:grid-cols-[auto_auto_minmax(0,1fr)_auto_auto] max-md:items-center max-md:gap-1"}`}
+        >
+          <div
+            className={`flex min-h-10 items-center gap-2 md:min-h-11 ${editor ? "max-md:hidden" : "max-md:order-3 max-md:justify-center"}`}
+            aria-live="polite"
+          >
+            <p
+              className={`flex min-w-0 flex-1 items-baseline gap-2 font-heading font-black ${editor ? "" : "max-md:flex-wrap max-md:justify-center max-md:gap-x-1.5 max-md:gap-y-0 max-md:text-center max-md:leading-tight"}`}
+            >
               {status.chip && (
                 <span
-                  className={`shrink-0 self-center rounded-full px-2 text-[0.75rem] leading-[1.6rem] ${MODE_CHIP[mode as keyof typeof MODE_CHIP]}`}
+                  className={`shrink-0 self-center rounded-full px-2 text-[0.75rem] leading-[1.6rem] max-md:leading-[1.3rem] ${MODE_CHIP[mode as keyof typeof MODE_CHIP]}`}
                 >
                   {status.chip}
                 </span>
               )}
-              <span className="shrink-0 text-[0.85rem] text-ink-soft">{status.where}</span>
-              <span className="truncate text-[1.05rem] md:text-[1.15rem]">
-                {status.move ?? (mode === "game" ? "—" : "")}
+              <span className="shrink-0 text-[0.85rem] text-ink-soft max-md:text-[0.78rem]">
+                {status.where}
+              </span>
+              {!editor && nowScore && (
+                <span
+                  className="shrink-0 text-[0.78rem] text-ink-soft tabular-nums md:hidden"
+                  title={describeScore(now.shown?.score) ?? undefined}
+                >
+                  <span className="sr-only">評価値</span>
+                  {nowScore}
+                </span>
+              )}
+              {!editor && now.mark && (
+                <MarkBadge
+                  mark={now.mark}
+                  prefix={`${now.ply}手目は`}
+                  className="shrink-0 self-center text-[0.68rem] md:hidden"
+                />
+              )}
+              <span
+                className={`truncate text-[1.05rem] md:text-[1.15rem] ${editor ? "" : "max-md:basis-full max-md:text-[1rem]"}`}
+              >
+                {status.move ??
+                  (mode === "game" ? (
+                    <>
+                      <span className={ply === 0 ? "max-md:hidden" : ""}>—</span>
+                      {/* スマホでは盤の下に説明を置く場所がないので、開始局面のときだけここで伝える */}
+                      {ply === 0 && (
+                        <span className="text-[0.7rem] font-bold text-ink-soft md:hidden">
+                          駒を動かすと分岐を指せます
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    ""
+                  ))}
               </span>
               {atEnd && replay?.ending && (
-                <span className="shrink-0 rounded-full bg-primary-soft px-2.5 text-[0.85rem] text-primary-ink">
+                <span className="shrink-0 rounded-full bg-primary-soft px-2.5 text-[0.85rem] text-primary-ink max-md:text-[0.75rem]">
                   {replay.ending}
                 </span>
               )}
@@ -257,7 +365,7 @@ export function GameReplay({
             {(mode === "variation" || mode === "pv") && (
               <button
                 type="button"
-                className={`${button("secondary", "sm")} min-h-10 shrink-0 px-3 md:min-h-11`}
+                className={`${button("secondary", "sm")} min-h-10 shrink-0 px-3 md:min-h-11 ${editor ? "" : "max-md:hidden"}`}
                 onClick={view.pv ? nav.closePv : nav.returnToMain}
               >
                 {returnLabel}
@@ -266,7 +374,7 @@ export function GameReplay({
             {mode === "game" && variation && (
               <button
                 type="button"
-                className={`${button("secondary", "sm")} min-h-10 shrink-0 px-3 text-variation md:min-h-11`}
+                className={`${button("secondary", "sm")} min-h-10 shrink-0 px-3 text-variation max-md:hidden md:min-h-11`}
                 onClick={nav.resumeVariation}
               >
                 分岐に戻る
@@ -303,13 +411,13 @@ export function GameReplay({
             </div>
           ) : (
             <div
-              className="flex items-center justify-center gap-1.5 min-[400px]:gap-2"
+              className="flex items-center justify-center gap-1.5 max-md:contents min-[400px]:gap-2"
               role="group"
               aria-label="再生"
             >
               <button
                 type="button"
-                className={ctrl}
+                className={`${ctrl} max-[400px]:size-10 max-md:order-1`}
                 onClick={() => nav.toEnd("first")}
                 disabled={!canBack}
                 aria-label="最初へ"
@@ -319,7 +427,7 @@ export function GameReplay({
               </button>
               <button
                 type="button"
-                className={ctrlMain}
+                className={`${ctrlMain} max-md:order-2`}
                 onClick={() => nav.step(-1)}
                 disabled={!canBack}
                 aria-label="1手戻る"
@@ -329,7 +437,7 @@ export function GameReplay({
               </button>
               <button
                 type="button"
-                className={ctrlMain}
+                className={`${ctrlMain} max-md:order-4`}
                 onClick={() => nav.step(1)}
                 disabled={!canForward}
                 aria-label="1手進む"
@@ -339,7 +447,7 @@ export function GameReplay({
               </button>
               <button
                 type="button"
-                className={ctrl}
+                className={`${ctrl} max-[400px]:size-10 max-md:order-5`}
                 onClick={() => nav.toEnd("last")}
                 disabled={!canForward}
                 aria-label="最後へ"
@@ -347,40 +455,26 @@ export function GameReplay({
               >
                 <ChevronLastIcon size={22} />
               </button>
-              <button
-                type="button"
-                className={`${ctrl} ml-1 aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-bg min-[400px]:ml-2`}
-                onClick={() => setFlipped((v) => !v)}
-                aria-pressed={flipped}
-                aria-label="盤を反転"
-                title="盤を反転"
-              >
-                <FlipIcon size={20} />
-              </button>
-              <button
-                type="button"
-                className={ctrl}
-                onClick={board.editorActions.start}
-                disabled={!replay || !board.playable}
-                aria-label="盤面を編集"
-                title="盤面を編集"
-              >
-                <EditIcon size={20} />
-              </button>
+              {flipButton("ml-1 max-md:hidden min-[400px]:ml-2")}
+              {editButton("max-md:hidden")}
             </div>
           )}
         </div>
 
         {editor ? (
-          <BoardEditor
-            editor={editor}
-            flipped={flipped}
-            actions={board.editorActions}
-            drag={board.drag.handlers}
-            consumeClick={board.drag.consumeClick}
-          />
+          // スマホでは盤の下の残りの高さに収め、その中でスクロールする
+          <div className="min-w-0 phone:min-h-0 phone:flex-1 phone:overflow-y-auto phone:overscroll-contain">
+            <BoardEditor
+              editor={editor}
+              flipped={flipped}
+              actions={board.editorActions}
+              drag={board.drag.handlers}
+              consumeClick={board.drag.consumeClick}
+            />
+          </div>
         ) : (
-          <div className="board-fit grid w-full gap-1">
+          // スマホでは高さが足りないので出さない（棋譜の欄の手やグラフを押して移る）
+          <div className="board-fit grid w-full gap-1 max-md:hidden">
             <div className="flex items-center gap-3">
               <input
                 type="range"
@@ -412,7 +506,7 @@ export function GameReplay({
               </label>
             </div>
             <p className="text-center text-[0.75rem] text-ink-soft">
-              <span className="max-md:hidden [@media(hover:none)]:hidden">
+              <span className="[@media(hover:none)]:hidden">
                 <Kbd>←</Kbd> <Kbd>→</Kbd> で1手ずつ・
               </span>
               駒を動かすと分岐を指せます
@@ -421,48 +515,92 @@ export function GameReplay({
         )}
       </section>
 
-      <aside className="grid min-w-0 gap-4">
-        {aside}
-        {variation && !editor && (
-          <VariationPanel
-            variation={variation}
-            texts={board.variationTexts}
-            active={inVariation}
-            onSelect={nav.goToVariationIndex}
-            onReturn={nav.returnToMain}
-            onResume={nav.resumeVariation}
-            onDiscard={nav.discardVariation}
-          />
+      {/*
+        広い画面では右の列（狭ければ盤の下）にすべての欄を並べる。
+        スマホでは 1 つの箱にまとめ、上の切り替えで選んだ欄だけを出す（編集中は編集の道具を出すので隠す）
+      */}
+      <aside
+        className={`grid min-w-0 gap-4 max-md:relative max-md:flex max-md:h-[min(30rem,85dvh)] max-md:flex-col max-md:gap-0 max-md:overflow-hidden max-md:card phone:h-auto phone:min-h-0 phone:flex-1 ${editor ? "max-md:hidden" : ""}`}
+      >
+        <div className="flex shrink-0 items-center gap-1 border-b border-line px-1.5 py-0.5 md:hidden">
+          <div className="flex min-w-0 flex-1 gap-0.5" role="group" aria-label="下に出す欄">
+            {tabs.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                aria-pressed={shownTab === t.id}
+                onClick={() => setTab(t.id)}
+                className={`min-h-10 flex-1 cursor-pointer rounded-full px-1 font-heading text-[0.88rem] font-black whitespace-nowrap transition not-aria-pressed:text-ink-soft not-aria-pressed:hover:bg-tint aria-pressed:bg-ink aria-pressed:text-bg ${t.id === "variation" ? "not-aria-pressed:text-variation" : ""}`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+          {flipButton("max-md:size-10")}
+          {editButton("max-md:size-10")}
+        </div>
+
+        {aside && (
+          <div className="min-w-0 max-md:max-h-[60%] max-md:shrink-0 max-md:overflow-y-auto max-md:overscroll-contain max-md:border-b max-md:border-line">
+            {aside}
+          </div>
         )}
 
-        <AnalysisPanel
-          view={analysis}
-          graph={graph}
-          total={total}
-          position={board.analysis}
-          graphPly={inVariation && variation ? variation.branchPly : ply}
-          branchPly={variation && inVariation && !variation.edited ? variation.branchPly : null}
-          onSelect={selectPly}
-          pv={view.pv ? { texts: board.pvTexts, index: view.pv.index } : null}
-          onOpenPv={nav.openPv}
-          onPvIndex={nav.goToPvIndex}
-          onClosePv={nav.closePv}
-          closeLabel={returnLabel}
-        />
+        {variation && !editor && (
+          <div
+            className={`min-w-0 max-md:min-h-0 max-md:flex-1 max-md:overflow-y-auto max-md:overscroll-contain ${panel("variation")}`}
+          >
+            <VariationPanel
+              variation={variation}
+              texts={board.variationTexts}
+              active={inVariation}
+              onSelect={nav.goToVariationIndex}
+              onReturn={nav.returnToMain}
+              onResume={nav.resumeVariation}
+              onDiscard={nav.discardVariation}
+              className={`${flatOnMobile} max-md:ring-0`}
+            />
+          </div>
+        )}
 
-        <section className="overflow-hidden card" aria-labelledby="moves-title">
-          <h2 id="moves-title" className="px-4 pt-3 pb-2 text-[0.95rem] font-black">
+        <div
+          className={`min-w-0 max-md:min-h-0 max-md:flex-1 max-md:overflow-y-auto max-md:overscroll-contain ${panel("analysis")}`}
+        >
+          <AnalysisPanel
+            view={analysis}
+            graph={graph}
+            total={total}
+            position={board.analysis}
+            graphPly={inVariation && variation ? variation.branchPly : ply}
+            branchPly={variation && inVariation && !variation.edited ? variation.branchPly : null}
+            onSelect={selectPly}
+            pv={view.pv ? { texts: board.pvTexts, index: view.pv.index } : null}
+            onOpenPv={nav.openPv}
+            onPvIndex={nav.goToPvIndex}
+            onClosePv={nav.closePv}
+            closeLabel={returnLabel}
+            className={flatOnMobile}
+          />
+        </div>
+
+        <section
+          className={`overflow-hidden card max-md:flex max-md:min-h-0 max-md:flex-1 max-md:flex-col ${flatOnMobile} ${panel("moves")}`}
+          aria-labelledby="moves-title"
+        >
+          <h2 id="moves-title" className="px-4 pt-3 pb-2 text-[0.95rem] font-black max-md:sr-only">
             棋譜
           </h2>
+          {/* スマホでは 2 列（先手・後手）に並べて、低い欄でも多くの手が見えるようにする */}
           <ol
             ref={listRef}
-            className="max-h-[50vh] overflow-y-auto overscroll-contain border-t border-line px-2 pb-2 lg:max-h-[min(30rem,calc(100dvh-24rem))]"
+            className="max-h-[50vh] overflow-y-auto overscroll-contain border-t border-line px-2 pb-2 max-md:grid max-md:max-h-none max-md:min-h-0 max-md:flex-1 max-md:auto-rows-min max-md:grid-cols-2 max-md:gap-x-1 max-md:pt-1 lg:max-h-[min(30rem,calc(100dvh-24rem))]"
           >
             <MoveRow
               ply={0}
               text="開始局面"
               current={mode === "game" && ply === 0}
               onSelect={selectPly}
+              wide
             />
             {replay?.moves.map((m) => (
               <MoveRow
@@ -495,36 +633,45 @@ export function GameReplay({
           </ol>
         </section>
 
-        <section className="card px-4 pt-3 pb-3.5" aria-labelledby="downloads-title">
-          <h2 id="downloads-title" className="pb-2 text-[0.95rem] font-black">
-            ダウンロード
-          </h2>
-          <div className="grid grid-cols-2 gap-2">
-            {(
-              [
-                ["KIF", "kif", (r: KifRecord) => `\uFEFF${exportKif(r)}`],
-                ["CSA", "csa", (r: KifRecord, meta: GameMeta) => exportCsa(r, meta)],
-              ] as const
-            ).map(([label, ext, make]) => (
-              <button
-                key={ext}
-                type="button"
-                disabled={loaded.status !== "ready"}
-                onClick={() => {
-                  if (loaded.status === "ready")
-                    downloadText(`${fileBase}.${ext}`, make(loaded.record, loaded.meta));
-                }}
-                className={button("secondary", "sm")}
-              >
-                <DownloadIcon size={18} />
-                {label}
-              </button>
-            ))}
-          </div>
-          <p className="mt-2 text-[0.8rem] text-ink-soft">
-            ほかの将棋ソフトで読み込めます（分岐は含みません）。
-          </p>
-        </section>
+        <div
+          className={`grid min-w-0 gap-4 max-md:min-h-0 max-md:flex-1 max-md:content-start max-md:gap-0 max-md:overflow-y-auto max-md:overscroll-contain md:contents ${panel("info")}`}
+        >
+          {info && <div className="grid gap-1 px-4 pt-1 md:hidden">{info.summary}</div>}
+          <section
+            className={`card px-4 pt-3 pb-3.5 ${flatOnMobile}`}
+            aria-labelledby="downloads-title"
+          >
+            <h2 id="downloads-title" className="pb-2 text-[0.95rem] font-black">
+              ダウンロード
+            </h2>
+            <div className="grid grid-cols-2 gap-2">
+              {(
+                [
+                  ["KIF", "kif", (r: KifRecord) => `\uFEFF${exportKif(r)}`],
+                  ["CSA", "csa", (r: KifRecord, meta: GameMeta) => exportCsa(r, meta)],
+                ] as const
+              ).map(([label, ext, make]) => (
+                <button
+                  key={ext}
+                  type="button"
+                  disabled={loaded.status !== "ready"}
+                  onClick={() => {
+                    if (loaded.status === "ready")
+                      downloadText(`${fileBase}.${ext}`, make(loaded.record, loaded.meta));
+                  }}
+                  className={button("secondary", "sm")}
+                >
+                  <DownloadIcon size={18} />
+                  {label}
+                </button>
+              ))}
+            </div>
+            <p className="mt-2 text-[0.8rem] text-ink-soft">
+              ほかの将棋ソフトで読み込めます（分岐は含みません）。
+            </p>
+          </section>
+          {info && <div className="grid gap-1 px-4 pb-4 md:hidden">{info.footer}</div>}
+        </div>
       </aside>
     </div>
   );
@@ -538,6 +685,7 @@ function MoveRow({
   shaded = false,
   mark = null,
   branch = false,
+  wide = false,
   onSelect,
 }: {
   ply: number;
@@ -549,11 +697,13 @@ function MoveRow({
   mark?: MoveMark | null;
   /** 覚えている分岐が、この手のあとから分かれているか */
   branch?: boolean;
+  /** スマホの 2 列の並びで、1 行を使う（開始局面） */
+  wide?: boolean;
   /** 押した手数に移る。null なら押せない（盤面の編集中） */
   onSelect: ((ply: number) => void) | null;
 }) {
   return (
-    <li data-ply={ply}>
+    <li data-ply={ply} className={wide ? "max-md:col-span-2" : undefined}>
       <button
         type="button"
         aria-current={current ? "step" : undefined}
@@ -570,7 +720,7 @@ function MoveRow({
         <span className={`text-right text-[0.78rem] ${current ? "opacity-85" : "text-ink-soft"}`}>
           {ply}
         </span>
-        <span className="text-[0.95rem] font-extrabold">
+        <span className="text-[0.95rem] font-extrabold max-md:whitespace-nowrap">
           {text}
           {mark && (
             <MarkBadge
@@ -584,7 +734,12 @@ function MoveRow({
             </Tagline>
           )}
         </span>
-        <span className={`text-[0.75rem] ${current ? "opacity-85" : "text-ink-soft"}`}>{time}</span>
+        {/* スマホの 2 列の並びでは、狭い画面だと手が折り返すので、消費時間を出さない */}
+        <span
+          className={`text-[0.75rem] max-[400px]:hidden ${current ? "opacity-85" : "text-ink-soft"}`}
+        >
+          {time}
+        </span>
       </button>
     </li>
   );

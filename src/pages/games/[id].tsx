@@ -5,6 +5,7 @@ import { DeleteGame } from "../../components/game/DeleteGame";
 import { GameReplay } from "../../components/game/GameReplay";
 import { GameSummary } from "../../components/game/GameSummary";
 import { SidePrompt, sideErrorMessage } from "../../components/games/SidePrompt";
+import { flatOnMobile } from "../../components/ui";
 import type { SideAnswer } from "../../games/types";
 import type { Props } from "./[id].server";
 
@@ -48,16 +49,19 @@ function useDetail(props: Props) {
 export default function GameDetailPage(props: Props) {
   const { game, askSide, answer } = useDetail(props);
   return (
-    // スマホでは盤を一番上に出し、対局の情報と一覧へ戻るリンクは棋譜の下に回す
-    // （ヘッダーのすぐ下から盤を置き、盤と再生の操作を 1 画面に収める）
-    <div className="container-page flex flex-col pt-1 pb-8 md:pt-6">
-      <BackLink className="max-md:order-3 max-md:mt-3" />
-      <GameSummary game={game} className="max-md:order-2 max-md:mt-5 max-md:mb-0" />
+    // スマホ（縦向き）では、盤・再生の操作・棋譜や解析の欄を 1 画面（ヘッダーの下の高さ）に収める。
+    // 対局の情報・一覧へ戻るリンク・削除は、下の欄の「情報」に回す（広い画面では盤の上と下に出す）
+    <div
+      data-one-screen
+      className="container-page flex flex-col pt-1 pb-8 max-md:pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] md:pt-6 phone:h-[calc(100dvh-3.75rem-1px-env(safe-area-inset-top,0px))]"
+    >
+      <BackLink className="max-md:hidden" />
+      <GameSummary game={game} className="max-md:hidden" />
       {/* 対局を移ったときに手数や反転を持ち越さないよう、id ごとに作り直す */}
       <GameReplay
         key={game.id}
         game={game}
-        // どちらが自分かの問い合わせは、盤を押し下げないよう、右の列（スマホでは盤と再生の操作の下）の一番上に出す
+        // どちらが自分かの問い合わせは、盤を押し下げないよう、右の列（スマホでは下の欄）の一番上に出す
         aside={
           askSide && (
             <SidePrompt
@@ -65,14 +69,31 @@ export default function GameDetailPage(props: Props) {
               key={`side-${game.id}`}
               game={game}
               question={askSide}
-              className=""
+              className={flatOnMobile}
               framed
               onAnswer={answer}
             />
           )
         }
+        // スマホでは盤の上と下に置く場所がないので、同じものを「情報」の欄にも作る
+        // （画面の幅でどちらか一方だけを CSS で出す。読み上げにも出るのは見えている方だけ）
+        info={{
+          summary: (
+            <GameSummary game={game} className={`${flatOnMobile} max-md:my-0 max-md:px-0`} />
+          ),
+          footer: (
+            <>
+              <DeleteGame
+                key={`delete-mobile-${game.id}`}
+                gameId={game.id}
+                className="max-md:mt-2"
+              />
+              <BackLink className="mt-1" />
+            </>
+          ),
+        }}
       />
-      <DeleteGame key={`delete-${game.id}`} gameId={game.id} className="max-md:order-4" />
+      <DeleteGame key={`delete-${game.id}`} gameId={game.id} className="max-md:hidden" />
     </div>
   );
 }
