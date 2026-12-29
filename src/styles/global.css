@@ -132,4 +132,8 @@
   body:has([data-one-screen]) [data-site-chrome] {
     display: none;
   }
+  /* 外の枠の最小の高さ（100dvh）も外し、Safari の下のバーが縮んでいたときに 1 画面（100svh）より長くならないようにする */
+  body:has([data-one-screen]) [data-site-root] {
+    min-height: 0;
+  }
 }

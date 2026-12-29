@@ -29,10 +29,13 @@ export function Header({ user, onLogin }: HeaderProps) {
   const [floating, setFloating] = useState(false);
   useEffect(() => {
     const header = headerRef.current;
-    if (!header) return;
+    const button = menuButtonRef.current;
+    if (!header || !button) return;
+    // ボタンの下の端より上までヘッダーが隠れたら（ノッチのある iPhone ではセーフエリアの分だけ下になる。
+    // rootMargin には env() を書けないので、ボタンの位置を測って決める）
+    const bottom = Math.round(button.getBoundingClientRect().bottom) || 52;
     const observer = new IntersectionObserver(([entry]) => setFloating(!entry?.isIntersecting), {
-      // ボタンの下の端（ヘッダーのおよそ 4/5）が隠れたら
-      rootMargin: "-48px 0px 0px 0px",
+      rootMargin: `-${bottom}px 0px 0px 0px`,
     });
     observer.observe(header);
     return () => observer.disconnect();
@@ -48,7 +51,8 @@ export function Header({ user, onLogin }: HeaderProps) {
 
   useEffect(() => {
     if (!menuOpen) return;
-    panelRef.current?.querySelector<HTMLElement>("a, button")?.focus();
+    // 上の段の表示の切り替えではなく、メニューの最初の項目に移す
+    panelRef.current?.querySelector<HTMLElement>("nav a, nav button")?.focus();
 
     function onPointerDown(event: PointerEvent) {
       const target = event.target as Node;
