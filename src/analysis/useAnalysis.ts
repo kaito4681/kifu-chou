@@ -15,6 +15,7 @@ import {
   saveCached,
   type CachedAnalysis,
 } from "./cache";
+import { readEngineCount, saveEngineCount } from "./engine-config";
 import type { LoadProgress, UsiEngine } from "./engine";
 import {
   AnalysisRunner,
@@ -175,29 +176,52 @@ export function useAnalysis({
         // サーバーで描くときは押せないが、エンジンのコードをサーバーの束に入れないよう明示しておく
         if (import.meta.env.SSR) return;
         const { loadEngines, engineLabel } = await import("./engine");
-        const engines = await loadEngines({
+        const saved = readEngineCount();
+        const loaded = await loadEngines({
           onProgress: (progress) => setEngine({ status: "loading", progress }),
           signal: abort.signal,
+          maxEngines: saved?.count,
         });
         // 読み込みのあいだに対局を離れたら、エンジンを捨てて何もしない
         if (abort.signal.aborted) {
-          for (const e of engines) e.dispose();
+          for (const e of loaded) e.dispose();
           return;
+        }
+        // 初めてなら、実際の速さを測って並べる数を決め、多すぎる分は止める（決めた数は覚えておく）
+        let engines = loaded;
+        if (!saved && loaded.length > 2) {
+          const { fitEngineCount } = await import("./fit");
+          const step = Math.max(1, Math.floor(game.positions.length / 8));
+          const samples = game.positions.filter((_, i) => i % step === 0);
+          const count = await fitEngineCount(loaded, samples);
+          if (abort.signal.aborted) {
+            for (const e of loaded) e.dispose();
+            return;
+          }
+          for (const e of loaded.slice(count)) e.dispose();
+          engines = loaded.slice(0, count);
+          saveEngineCount({ cpus: navigator.hardwareConcurrency, planned: loaded.length, count });
+        } else if (!saved) {
+          saveEngineCount({
+            cpus: navigator.hardwareConcurrency,
+            planned: loaded.length,
+            count: loaded.length,
+          });
         }
         enginesRef.current = engines;
         const usi = engines[0] as UsiEngine;
         const { manifest } = usi;
         const label = engineLabel(manifest);
         const base = { gameId, engineId: manifest.engine.id, evalId: manifest.eval.id };
-        const saved = await loadCached(base).catch(() => undefined);
+        const cachedRecord = await loadCached(base).catch(() => undefined);
         if (abort.signal.aborted) return;
-        const usable = isUsable(saved, { movesHash, positions: game.positions.length });
+        const usable = isUsable(cachedRecord, { movesHash, positions: game.positions.length });
         const runner = new AnalysisRunner(engines, game, {
           passMovetimeMs: passMovetimeRef.current,
-          initial: usable ? saved.evals : undefined,
-          initialEvalMs: usable ? saved.evalMs : undefined,
-          initialDeep: usable ? saved.deep : undefined,
-          initialDeepMs: usable ? saved.deepMs : undefined,
+          initial: usable ? cachedRecord.evals : undefined,
+          initialEvalMs: usable ? cachedRecord.evalMs : undefined,
+          initialDeep: usable ? cachedRecord.deep : undefined,
+          initialDeepMs: usable ? cachedRecord.deepMs : undefined,
           onChange: setSnapshot,
           onProgress: ({ evals, evalMs, deep, deepMs, complete }) => {
             const r: CachedAnalysis = {

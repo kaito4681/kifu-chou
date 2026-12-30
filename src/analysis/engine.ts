@@ -103,16 +103,22 @@ export async function fetchManifest(signal?: AbortSignal): Promise<EngineManifes
 export async function loadEngines({
   onProgress,
   signal,
+  maxEngines,
 }: {
   onProgress?: (p: LoadProgress) => void;
   signal?: AbortSignal;
+  /** 並べるエンジンの数の上限（前に測って決めた数。なければ CPU とメモリーの量から決めた数） */
+  maxEngines?: number;
 } = {}): Promise<UsiEngine[]> {
   if (typeof WebAssembly !== "object" || typeof Worker === "undefined") {
     throw new Error("このブラウザは WebAssembly か Web Worker に対応していません");
   }
   const manifest = await fetchManifest(signal);
   const browser = browserInfo();
-  const all = chooseBuilds(manifest, browser);
+  const all = chooseBuilds(manifest, browser).map((c) => ({
+    ...c,
+    threads: maxEngines ? c.threads.slice(0, Math.max(1, maxEngines)) : c.threads,
+  }));
   const threadedBuild = manifest.builds.threaded;
   const choices = threadedFailed ? all.filter((c) => c.build !== threadedBuild) : all;
   const workerFile = findFile(manifest, "usi-worker.js");

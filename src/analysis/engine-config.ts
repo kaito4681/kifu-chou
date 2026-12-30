@@ -134,15 +134,45 @@ export function engineOptions({
   };
 }
 
+/** 測って決めたエンジンの数を覚えておくキー（このブラウザだけ。CPU の数が変われば測り直す） */
+const ENGINE_COUNT_KEY = "kifu-chou:engine-count";
+
+/** 測って決めたエンジンの数（fit.ts）。cpus はそのときの hardwareConcurrency、planned は測る前に並べた数 */
+export type SavedEngineCount = { cpus: number; planned: number; count: number };
+
+/** 前に測って決めたエンジンの数。まだ測っていない・CPU の数が変わった・読めないときは null */
+export function readEngineCount(): SavedEngineCount | null {
+  try {
+    const v = JSON.parse(
+      localStorage.getItem(ENGINE_COUNT_KEY) ?? "null",
+    ) as SavedEngineCount | null;
+    if (v && v.cpus === navigator.hardwareConcurrency && v.count >= 1) return v;
+  } catch {
+    // 読めなければ測り直す
+  }
+  return null;
+}
+
+export function saveEngineCount(v: SavedEngineCount): void {
+  try {
+    localStorage.setItem(ENGINE_COUNT_KEY, JSON.stringify(v));
+  } catch {
+    // 覚えられなくても、次に開いたときに測り直すだけ
+  }
+}
+
 /**
  * エンジンを読み込む前の、並べて動かすエンジンの数の見込み（かかる時間の目安に使う）。
- * スレッド版は 1 つあたり MAX_THREADS スレッドまでとして数える。サーバーで描くときは 1
+ * 前に測って決めた数があればそれを使う。サーバーで描くときは 1
  */
 export function expectedEngines(): number {
   if (typeof navigator === "undefined") return 1;
   const browser = browserInfo();
-  if (!browser.crossOriginIsolated) return singleEngines(browser);
-  return threadedPlan(browser, MAX_THREADS)?.length ?? singleEngines(browser);
+  const planned = !browser.crossOriginIsolated
+    ? singleEngines(browser)
+    : (threadedPlan(browser, MAX_THREADS)?.length ?? singleEngines(browser));
+  const saved = readEngineCount();
+  return saved ? Math.min(planned, saved.count) : planned;
 }
 
 /** 今のブラウザの値を読む（サーバーでは呼ばない） */
