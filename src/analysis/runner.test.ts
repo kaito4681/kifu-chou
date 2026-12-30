@@ -57,9 +57,9 @@ const game = {
 function setup(options: Partial<ConstructorParameters<typeof AnalysisRunner>[2]> = {}) {
   const engine = new FakeEngine();
   const snapshots: RunnerSnapshot[] = [];
-  // 既定では、全体の解析は 200 ミリ秒、今の局面は 1 区切り（1 秒）で読み終える
+  // 既定では、全体の解析は 200 ミリ秒の 1 回だけ、今の局面は 1 区切り（1 秒）で読み終える
   const runner = new AnalysisRunner(engine, game, {
-    passMovetimeMs: 200,
+    passMovetimes: [200],
     currentLimitMs: 1000,
     onChange: (s) => snapshots.push(s),
     ...options,
@@ -497,7 +497,7 @@ describe("AnalysisRunner", () => {
 
   it("uses pass results as long results when they are read at least as long as verification", async () => {
     const progress = vi.fn();
-    const { engine, runner, last } = setup({ passMovetimeMs: 1000, onProgress: progress });
+    const { engine, runner, last } = setup({ passMovetimes: [1000], onProgress: progress });
     runner.startPass();
     await flush();
     await engine.finish(0, ["2g2f"]);
@@ -508,42 +508,70 @@ describe("AnalysisRunner", () => {
     expect(last()?.passRunning).toBe(false);
     expect(last()?.deep.map((e) => e?.score?.cp ?? null)).toEqual([0, -700, -650]);
     expect(progress.mock.calls.at(-1)?.[0]).toMatchObject({
-      passMs: 1000,
+      evalMs: [1000, 1000, 1000],
       deepMs: [1000, 1000, 1000],
       complete: true,
     });
   });
 
-  it("restarts the pass at a new time, keeping old results until new ones arrive", async () => {
+  it("reads every position again at longer times up to the maximum", async () => {
     const progress = vi.fn();
-    const { engine, runner, last } = setup({ onProgress: progress });
+    const { engine, runner, last } = setup({
+      passMovetimes: [200, 400, 800],
+      passMaxMs: 400,
+      onProgress: progress,
+    });
     runner.startPass();
     await flush();
-    await engine.finish(10);
-    runner.restartPass(3000);
-    expect(engine.stops).toBe(1);
-    await engine.finish(20); // 前の時間で読んでいた ply 1（捨てる）
-    expect(last()?.passMs).toBe(3000);
-    expect(last()?.evals).toEqual([null, null, null]);
-    // 前の結果は、新しい結果が出るまでの代わりに残す
-    expect(last()?.deep[0]?.score).toEqual({ cp: 10, mate: null });
-    expect(engine.calls.map((c) => [c.position, c.movetimeMs])).toEqual([
-      [game.positions[0], 3000],
-    ]);
-    await engine.finish(30);
-    expect(last()?.evals[0]?.score).toEqual({ cp: 30, mate: null });
-    expect(last()?.deep[0]?.score).toEqual({ cp: 30, mate: null });
-    expect(progress.mock.calls.at(-1)?.[0].passMs).toBe(3000);
+    const order = [];
+    for (const cp of [10, 20, 30]) {
+      order.push((await engine.finish(cp)).movetimeMs);
+    }
+    // 一度読み終えたら、グラフは全部の局面がそろったまま、長く読んだ結果に置き換わっていく
+    expect(last()).toMatchObject({ passMs: 400, evalMs: [200, 200, 200] });
+    expect(progress.mock.calls.at(-1)?.[0].complete).toBe(false);
+    order.push((await engine.finish(11)).movetimeMs);
+    expect(last()?.evals.map((e) => e?.score?.cp)).toEqual([11, -20, 30]);
+    expect(last()?.evalMs).toEqual([400, 200, 200]);
+    for (const cp of [21, 31]) order.push((await engine.finish(cp)).movetimeMs);
+    expect(order).toEqual([200, 200, 200, 400, 400, 400]);
+    expect(engine.calls).toHaveLength(0);
+    expect(last()).toMatchObject({ passRunning: false, passMs: null, evalMs: [400, 400, 400] });
+    expect(progress.mock.calls.at(-1)?.[0]).toMatchObject({
+      evalMs: [400, 400, 400],
+      complete: true,
+    });
   });
 
-  it("drops a pass result read at the old time even when the engine cannot stop early", async () => {
-    const { engine, runner, last } = setup({ passMovetimeMs: 1000 });
-    engine.stopsEarly = false;
+  it("continues reading deeper when the maximum is raised, and stops a longer read when lowered", async () => {
+    const { engine, runner, last } = setup({ passMovetimes: [200, 400], passMaxMs: 200 });
     runner.startPass();
     await flush();
-    runner.restartPass(3000);
-    await engine.finish(20);
-    expect(last()?.evals[0]).toBeNull();
+    for (const cp of [10, 20, 30]) await engine.finish(cp);
+    expect(last()?.passRunning).toBe(false);
+    runner.setPassMax(400);
+    await flush();
+    expect(last()?.passRunning).toBe(true);
+    expect(engine.calls.map((c) => [c.position, c.movetimeMs])).toEqual([[game.positions[0], 400]]);
+    runner.setPassMax(200);
+    expect(engine.stops).toBe(1);
+    await engine.finish(99); // 止めた読み（捨てる）
+    expect(last()?.evals[0]?.score).toEqual({ cp: 10, mate: null });
+    expect(last()?.passRunning).toBe(false);
+    expect(engine.calls).toHaveLength(0);
+  });
+
+  it("continues from saved results read at shorter times", async () => {
+    const saved = { score: { cp: 1, mate: null }, pv: [], depth: 1 };
+    const { engine, runner } = setup({
+      passMovetimes: [200, 400],
+      passMaxMs: 400,
+      initial: [saved, saved, saved],
+      initialEvalMs: [400, 200, 200],
+    });
+    runner.startPass();
+    await flush();
+    expect(engine.calls.map((c) => [c.position, c.movetimeMs])).toEqual([[game.positions[1], 400]]);
   });
 
   it("keeps the best move from bestmove when the search printed no pv", () => {

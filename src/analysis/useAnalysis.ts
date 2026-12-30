@@ -18,7 +18,7 @@ import {
 import type { LoadProgress, UsiEngine } from "./engine";
 import {
   AnalysisRunner,
-  PASS_MOVETIME_MS,
+  PASS_MAX_MS,
   targetKey,
   type CurrentEval,
   type CurrentTarget,
@@ -43,6 +43,8 @@ export type AnalysisView = {
   evals: (PositionEval | null)[] | null;
   /** 長く読んだ結果（今の局面の解析・悪手の確かめ）。何もなければ null */
   deep: (PositionEval | null)[] | null;
+  /** evals をそれぞれ 1 局面何ミリ秒で読んだか。何もなければ null */
+  evalMs: number[] | null;
   passRunning: boolean;
   /** 悪手を確かめている途中なら、その進み具合 */
   verifying: RunnerSnapshot["verifying"];
@@ -57,11 +59,9 @@ export type AnalysisView = {
    * 別の局面に移ると、また読む
    */
   resting: boolean;
-  /** 全体の解析で 1 局面に使う時間（見せている結果のもの。まだ何もなければ、これから読む時間） */
-  passMs: number;
+  /** 全体の解析で、今読み直している時間と、その時間で読み終えた局面の数。読んでいなければ null */
+  passStage: { ms: number; done: number } | null;
   start: () => void;
-  /** 全体の解析を、1 局面 ms ずつで初めから読み直す（エンジンがまだなら読み込む） */
-  reanalyze: (ms: number) => void;
   stopPass: () => void;
   /** 解析をすべて止めて、エンジンを捨てる（それまでの結果は残す。次に start で読み込み直す） */
   stop: () => void;
@@ -73,7 +73,7 @@ export function useAnalysis({
   record,
   replay,
   target,
-  passMovetimeMs = PASS_MOVETIME_MS,
+  passMaxMs = PASS_MAX_MS,
 }: {
   gameId: string;
   movesHash: string;
@@ -81,8 +81,8 @@ export function useAnalysis({
   replay: Replay | null;
   /** 今の局面の解析で読む局面（本譜の手数か、分岐・編集した局面）。null なら読まない */
   target: CurrentTarget | null;
-  /** これから全体の解析をするときに、1 局面に使う時間（前の結果があれば、その時間で続ける） */
-  passMovetimeMs?: number;
+  /** 全体の解析を、1 局面どこまでの時間で読み直すか */
+  passMaxMs?: number;
 }): AnalysisView {
   const [engine, setEngine] = useState<EngineState>({ status: "idle" });
   const [snapshot, setSnapshot] = useState<RunnerSnapshot | null>(null);
@@ -151,14 +151,12 @@ export function useAnalysis({
     return () => clearTimeout(timer);
   }, [currentKey, engine.status]);
 
-  // 全体の解析で 1 局面に使う時間。前の結果があればその時間で続け、なければ選んだ時間で読む
-  const passMs = snapshot?.passMs ?? cached?.movetimeMs ?? passMovetimeMs;
-  const passMsRef = useRef(passMs);
+  // 読み直す時間の上限を変えたら、すぐ合わせる（のばしたら続けて読み直す）
+  const passMaxRef = useRef(passMaxMs);
   useEffect(() => {
-    passMsRef.current = passMs;
-  });
-  /** 読み込んだら、全体の解析をこの時間で初めから読み直す（読み込む前に「解析し直す」を押したとき） */
-  const restartMsRef = useRef<number | null>(null);
+    passMaxRef.current = passMaxMs;
+    runnerRef.current?.setPassMax(passMaxMs);
+  }, [passMaxMs]);
 
   const start = (restarting = false) => {
     if (!game) return;
@@ -188,24 +186,24 @@ export function useAnalysis({
         const { manifest } = usi;
         const label = engineLabel(manifest);
         const base = { gameId, engineId: manifest.engine.id, evalId: manifest.eval.id };
-        const startMs = passMsRef.current;
-        const saved = await loadCached({ ...base, movetimeMs: startMs }).catch(() => undefined);
+        const saved = await loadCached(base).catch(() => undefined);
         if (abort.signal.aborted) return;
         const usable = isUsable(saved, { movesHash, positions: game.positions.length });
         const runner = new AnalysisRunner(usi, game, {
-          passMovetimeMs: startMs,
+          passMaxMs: passMaxRef.current,
           initial: usable ? saved.evals : undefined,
+          initialEvalMs: usable ? saved.evalMs : undefined,
           initialDeep: usable ? saved.deep : undefined,
           initialDeepMs: usable ? saved.deepMs : undefined,
           onChange: setSnapshot,
-          onProgress: ({ passMs: ms, evals, deep, deepMs, complete }) => {
+          onProgress: ({ evals, evalMs, deep, deepMs, complete }) => {
             const r: CachedAnalysis = {
               ...base,
-              movetimeMs: ms,
               format: CACHE_FORMAT,
               movesHash,
               engineLabel: label,
               evals,
+              evalMs,
               deep,
               deepMs,
               complete,
@@ -220,9 +218,6 @@ export function useAnalysis({
         });
         usi.onFailure((e) => fail(e));
         runnerRef.current = runner;
-        const restartMs = restartMsRef.current;
-        restartMsRef.current = null;
-        if (restartMs !== null) runner.restartPass(restartMs);
         setSnapshot(runner.snapshot());
         // 画面には、スレッド版で動いているときのスレッドの数も出す（保存する名前には入れない）
         setEngine({ status: "ready", label: engineLabel(manifest, usi.threads) });
@@ -264,15 +259,6 @@ export function useAnalysis({
 
   const stopPass = () => runnerRef.current?.stopPass();
 
-  const reanalyze = (ms: number) => {
-    if (runnerRef.current) {
-      runnerRef.current.restartPass(ms);
-      return;
-    }
-    restartMsRef.current = ms;
-    start();
-  };
-
   const stop = () => {
     shutdown();
     setSnapshot((s) => s && { ...s, passRunning: false, verifying: null, current: null });
@@ -286,19 +272,25 @@ export function useAnalysis({
     engine,
     evals: source?.evals ?? null,
     deep: source?.deep ?? null,
+    evalMs: source?.evalMs ?? null,
     passRunning: snapshot?.passRunning ?? false,
     resting:
       engine.status === "ready" &&
       snapshot !== null &&
       !snapshot.passRunning &&
       (snapshot.current === null || snapshot.current.final),
-    passMs,
+    passStage:
+      snapshot?.passMs != null
+        ? {
+            ms: snapshot.passMs,
+            done: snapshot.evalMs.filter((m) => m >= (snapshot.passMs ?? 0)).length,
+          }
+        : null,
     verifying: snapshot?.verifying ?? null,
     current: snapshot?.current ?? null,
     sides: game?.sides ?? [],
     moves: game?.moves ?? [],
     start: () => start(),
-    reanalyze,
     stopPass,
     stop,
   };

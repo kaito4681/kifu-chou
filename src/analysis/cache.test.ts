@@ -4,6 +4,7 @@ import {
   cacheKey,
   isUsable,
   KEY_PATH,
+  migrateV2,
   pickLatest,
   type CachedAnalysis,
 } from "./cache";
@@ -14,10 +15,10 @@ function record(overrides: Partial<CachedAnalysis> = {}): CachedAnalysis {
     gameId: "g1",
     engineId: "yaneuraou-abc-123",
     evalId: "tsuyouraou-11micro-20261001",
-    movetimeMs: 200,
     movesHash: "h1",
     engineLabel: "やねうら王",
     evals: [null, null, null],
+    evalMs: [0, 0, 0],
     deep: [null, null, null],
     complete: false,
     updatedAt: 1,
@@ -26,24 +27,22 @@ function record(overrides: Partial<CachedAnalysis> = {}): CachedAnalysis {
 }
 
 describe("cacheKey", () => {
-  it("combines the game, engine, eval and time per position", () => {
-    expect(cacheKey({ gameId: "g1", engineId: "e1", evalId: "v1", movetimeMs: 200 })).toEqual([
+  it("combines the game, engine and eval", () => {
+    expect(cacheKey({ gameId: "g1", engineId: "e1", evalId: "v1" })).toEqual([
       CACHE_FORMAT,
       "g1",
       "e1",
       "v1",
-      200,
     ]);
   });
 
   it("differs when any part differs", () => {
-    const base = { gameId: "g1", engineId: "e1", evalId: "v1", movetimeMs: 200 };
+    const base = { gameId: "g1", engineId: "e1", evalId: "v1" };
     const keys = [
       base,
       { ...base, gameId: "g2" },
       { ...base, engineId: "e2" },
       { ...base, evalId: "v2" },
-      { ...base, movetimeMs: 1000 },
     ].map((k) => JSON.stringify(cacheKey(k)));
     expect(new Set(keys).size).toBe(keys.length);
   });
@@ -51,11 +50,9 @@ describe("cacheKey", () => {
 
 describe("cache format", () => {
   it("puts the format first in the key so results saved before verified marks are not reused", () => {
-    expect(CACHE_FORMAT).toBeGreaterThanOrEqual(2);
+    expect(CACHE_FORMAT).toBeGreaterThanOrEqual(3);
     expect(KEY_PATH[0]).toBe("format");
-    expect(cacheKey({ gameId: "g1", engineId: "e1", evalId: "v1", movetimeMs: 200 })[0]).toBe(
-      CACHE_FORMAT,
-    );
+    expect(cacheKey({ gameId: "g1", engineId: "e1", evalId: "v1" })[0]).toBe(CACHE_FORMAT);
   });
 
   it("rejects records of an older format or without deep results", () => {
@@ -64,6 +61,7 @@ describe("cache format", () => {
     const { deep: _, ...withoutDeep } = record();
     expect(isUsable(withoutDeep as CachedAnalysis, game)).toBe(false);
     expect(isUsable(record({ deep: [null] }), game)).toBe(false);
+    expect(isUsable(record({ evalMs: [0] }), game)).toBe(false);
     expect(pickLatest([record({ format: 1 })], game)).toBeUndefined();
   });
 });
@@ -88,15 +86,27 @@ describe("pickLatest", () => {
     );
   });
 
-  it("follows the time per position of the newest analysis", () => {
-    const game = { movesHash: "h1", positions: 3 };
-    const oldComplete = record({ engineId: "old", complete: true, updatedAt: 5 });
-    const redone = record({ engineId: "redone", movetimeMs: 3000, updatedAt: 9 });
-    expect(pickLatest([oldComplete, redone], game)?.engineId).toBe("redone");
-  });
-
   it("skips results for other moves", () => {
     const game = { movesHash: "h1", positions: 3 };
     expect(pickLatest([record({ movesHash: "h2" })], game)).toBe(undefined);
+  });
+});
+
+describe("migrateV2", () => {
+  it("keeps format 2 results, treating every analyzed position as read at its time", () => {
+    const eval1 = { score: { cp: 10, mate: null }, pv: [], depth: 5 };
+    const { evalMs: _, ...v3 } = record({ evals: [eval1, null, eval1], complete: true });
+    const migrated = migrateV2({ ...v3, format: 2, movetimeMs: 1000 });
+    expect(migrated).toMatchObject({
+      format: CACHE_FORMAT,
+      evalMs: [1000, 0, 1000],
+      complete: false,
+    });
+    expect(migrated).not.toHaveProperty("movetimeMs");
+    expect(isUsable(migrated ?? undefined, { movesHash: "h1", positions: 3 })).toBe(true);
+  });
+
+  it("drops records of other formats", () => {
+    expect(migrateV2({ ...record(), format: 1, movetimeMs: 1000 })).toBeNull();
   });
 });

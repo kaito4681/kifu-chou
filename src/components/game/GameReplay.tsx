@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { graphData } from "../../analysis/graph";
 import type { MoveMark } from "../../analysis/score";
-import { PASS_MOVETIME_MS, PASS_MOVETIMES } from "../../analysis/runner";
+import { PASS_MAX_MS, PASS_MOVETIMES } from "../../analysis/runner";
 import { useAnalysis } from "../../analysis/useAnalysis";
 import { downloadBaseName } from "../../games/labels";
 import type { GameDetail } from "../../games/types";
@@ -123,8 +123,8 @@ export function GameReplay({
   const inVariation = view.inVariation && variation !== null;
   const mode = editor ? "edit" : view.pv ? "pv" : inVariation ? "variation" : "game";
 
-  // 全体の解析の深さ（1 局面の時間）。このブラウザに覚えておく
-  const [passDepthMs, setPassDepthMs] = useState<number>(PASS_MOVETIME_MS);
+  // 全体の解析の深さ（1 局面どこまでの時間で読み直すか）。このブラウザに覚えておく
+  const [passDepthMs, setPassDepthMs] = useState<number>(PASS_MAX_MS);
   useEffect(() => {
     try {
       const saved = Number(localStorage.getItem(PASS_DEPTH_KEY));
@@ -148,7 +148,7 @@ export function GameReplay({
     record,
     replay,
     target: board.analysis?.target ?? null,
-    passMovetimeMs: passDepthMs,
+    passMaxMs: passDepthMs,
   });
   const { evals, deep, sides, moves } = analysis;
   const graph = useMemo(

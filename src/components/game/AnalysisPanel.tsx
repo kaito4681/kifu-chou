@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { GraphData } from "../../analysis/graph";
 import { graphSummary } from "../../analysis/graph";
-import { CURRENT_LIMIT_MS, PASS_MOVETIMES, targetKey } from "../../analysis/runner";
+import { CURRENT_LIMIT_MS, PASS_MOVETIMES, passStages, targetKey } from "../../analysis/runner";
 import { describeScore, formatScoreCompact, MARK_LABEL, MARK_SYMBOL } from "../../analysis/score";
 import type { AnalysisView } from "../../analysis/useAnalysis";
 import { pvTextsOnLine } from "../../shogi/pv";
@@ -637,9 +637,8 @@ function AnalyzeToggle({
   disabled: boolean;
   className: string;
 }) {
-  const { engine, evals, passRunning, verifying, resting } = view;
+  const { engine, passRunning, passStage, verifying, resting } = view;
   const on = engine.status === "loading" || engine.status === "ready";
-  const done = evals ? evals.filter((e) => e !== null).length : 0;
   // 読み込み中は、ボタンそのものを左から塗って進み具合を見せる（読み終えたら起動を待つあいだ点滅させる）
   const progress = engine.status === "loading" ? engine.progress : null;
   const loadedRatio =
@@ -654,8 +653,8 @@ function AnalyzeToggle({
         ? "解析する"
         : resting
           ? "停止中"
-          : passRunning && !verifying
-            ? `解析中 ${done}/${total + 1}`
+          : passRunning && passStage && !verifying
+            ? `解析中 ${passStage.done}/${total + 1}`
             : "解析中";
   return (
     <button
@@ -702,8 +701,8 @@ function estimate(ms: number): string {
 }
 
 /**
- * 全体の解析の深さ（1 局面に使う時間）を選ぶ。解析した結果があれば、選んだ深さで解析し直せる。
- * 今の局面は、これとは別に、同じ局面を最大 CURRENT_LIMIT_MS まで読み続ける
+ * 全体の解析の深さ（1 局面どこまでの時間で読み直すか）を選ぶ。全体の解析は 1 秒で全部の局面を読んだあと、
+ * 選んだ時間まで、時間をのばして読み直していく。今の局面は、これとは別に、同じ局面を最大 CURRENT_LIMIT_MS まで読み続ける
  */
 export function PassDepthPicker({
   view,
@@ -719,11 +718,18 @@ export function PassDepthPicker({
   onChange: (ms: number) => void;
   className?: string;
 }) {
-  const hasResult = view.evals?.some((e) => e !== null) ?? false;
-  const shownMs = view.passMs;
+  const positions = total + 1;
+  const { evalMs, passStage } = view;
+  // グラフは、どの局面も少なくともこの時間で読んだ結果（まだ読んでいない局面があれば 0）
+  const graphMs = evalMs && evalMs.length > 0 ? Math.min(...evalMs) : 0;
+  const stages = passStages(value).map(seconds).join("→");
   return (
     <div className={`grid gap-1.5 ${className}`}>
-      <div className="flex gap-1" role="radiogroup" aria-label="全体の解析で 1 局面を読む時間">
+      <div
+        className="flex gap-1"
+        role="radiogroup"
+        aria-label="全体の解析で、1 局面どこまでの時間で読み直すか"
+      >
         {PASS_MOVETIMES.map((ms) => (
           <button
             key={ms}
@@ -735,33 +741,21 @@ export function PassDepthPicker({
           >
             {seconds(ms)}
             <span className="text-[0.68rem] font-bold opacity-75">
-              {estimate(ms * (total + 1))}
+              {estimate(passStages(ms).reduce((a, b) => a + b, 0) * positions)}〜
             </span>
           </button>
         ))}
       </div>
-      {hasResult ? (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <p className="min-w-0 flex-1 text-[0.75rem] text-ink-soft">
-            グラフは 1 局面 {seconds(shownMs)}ずつ読んだ結果です
-            {view.passRunning && value === shownMs ? "（解析しています）" : ""}。
-          </p>
-          <button
-            type="button"
-            className={`${button("secondary", "sm")} min-h-10`}
-            disabled={view.engine.status === "loading"}
-            onClick={() => view.reanalyze(value)}
-          >
-            {seconds(value)}で解析し直す
-          </button>
-        </div>
-      ) : (
-        <p className="text-[0.75rem] text-ink-soft">
-          「解析する」を押すと、1 局面 {seconds(value)}ずつ読みます。
-        </p>
-      )}
+      <p className="text-[0.75rem] text-ink-soft" aria-live="polite">
+        {graphMs > 0 ? `グラフは 1 局面 ${seconds(graphMs)}以上読んだ結果です。` : ""}
+        {passStage
+          ? `今は ${seconds(passStage.ms)}で${passStage.ms === PASS_MOVETIMES[0] ? "読んで" : "読み直して"}います（${passStage.done}/${positions}）。`
+          : graphMs >= value
+            ? ""
+            : `「解析する」を押すと、1 局面 ${stages}と時間をのばして読み直し、グラフをだんだん正確にします。`}
+      </p>
       <p className="text-[0.75rem] text-ink-soft">
-        長いほど評価値のグラフと悪手の印が正確になりますが、時間がかかり、電池も使います。見ている局面は、これとは別に、同じ局面を最大
+        長いほど評価値のグラフと悪手の印が正確になりますが、時間がかかり、電池も使います（時間の目安は、選んだ時間まで読み直し終えるまで。見ている局面を読むぶん、もう少しかかります）。全体の解析は、ページを閉じずに離れても続けます。見ている局面は、これとは別に、同じ局面を最大
         {CURRENT_LIMIT_S}秒まで読み続けます（ページを閉じずに離れても、{CURRENT_LIMIT_S}
         秒で止まります）。
       </p>

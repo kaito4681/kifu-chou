@@ -1,8 +1,8 @@
 /**
  * 解析の順番を決める。エンジンは 1 つなので、探索は 1 つずつ行う。
  *
- * - 全体の解析（「解析する」）: 開始局面から順に、1 局面 passMs ずつ読む（既定は PASS_MOVETIME_MS。
- *   PASS_MOVETIMES から選べ、restartPass で別の時間で読み直せる）
+ * - 全体の解析（「解析する」）: 開始局面から順に、1 局面 1 秒ずつ読む。読み終えたら 3 秒・5 秒…と時間をのばして
+ *   初めから読み直し、だんだん正確にする（PASS_MOVETIMES のうち、passMaxMs まで。setPassMax で変えられる）
  * - 今の局面の解析: 見ている局面を、区切りながら読み続ける。同じ局面は合わせて CURRENT_LIMIT_MS まで読んだら止める
  *   （分岐・編集した局面も読む。その結果は対局の結果と混ぜず、このページを開いている間だけ覚えておく）
  *
@@ -19,10 +19,16 @@ import { toSentePov, type Score } from "./score";
 import { USI_MOVE_PATTERN, type SearchResult, type UsiInfo } from "./usi";
 import { verificationPlan } from "./verify";
 
-/** 全体の解析で 1 局面に使う時間の既定（ミリ秒） */
-export const PASS_MOVETIME_MS = 1000;
-/** 全体の解析で選べる、1 局面に使う時間（ミリ秒） */
+/** 全体の解析で 1 局面に使う時間。短いものから順に、全部の局面を読み直していく（ミリ秒） */
 export const PASS_MOVETIMES = [1000, 3000, 5000, 10000] as const;
+/** 全体の解析を、1 局面どこまでの時間で読み直すかの既定（ミリ秒） */
+export const PASS_MAX_MS = 10000;
+
+/** 全体の解析で、1 局面 maxMs まで読み直すときに読む時間の並び */
+export function passStages(maxMs: number, all: readonly number[] = PASS_MOVETIMES): number[] {
+  const stages = all.filter((ms) => ms <= maxMs);
+  return stages.length > 0 ? stages : all.slice(0, 1);
+}
 /** 悪手の確かめで 1 局面を読む時間（ミリ秒） */
 export const CURRENT_MOVETIME_MS = 1000;
 /** 今の局面の解析で、同じ局面を読む時間の合計の上限（ミリ秒）。ページが見えないあいだも数える */
@@ -88,8 +94,12 @@ export type RunnerSnapshot = {
   evals: (PositionEval | null)[];
   /** 長く読んだ結果（今の局面の解析・確かめ）。deep[n] は n 手指したあとの局面。まだなら null */
   deep: (PositionEval | null)[];
-  /** 全体の解析で 1 局面に使う時間（ミリ秒） */
-  passMs: number;
+  /** evals をそれぞれ 1 局面何ミリ秒で読んだか（まだなら 0） */
+  evalMs: number[];
+  /** 全体の解析を、1 局面どこまでの時間で読み直すか */
+  passMaxMs: number;
+  /** 全体の解析で、今読んでいる時間（読み終えていれば null） */
+  passMs: number | null;
   /** 全体の解析（確かめを含む）の途中か */
   passRunning: boolean;
   /** 悪手を確かめている途中なら、確かめに要る局面の数と読み終えた数 */
@@ -108,29 +118,33 @@ export type RunnerGame = {
 };
 
 export type RunnerProgress = {
-  /** 全体の解析で 1 局面に使った時間（保存のキーに使う） */
-  passMs: number;
   evals: (PositionEval | null)[];
+  evalMs: number[];
   deep: (PositionEval | null)[];
   deepMs: number[];
   complete: boolean;
 };
 
 export type RunnerOptions = {
-  passMovetimeMs?: number;
+  /** 全体の解析を、1 局面どこまでの時間で読み直すか（既定は PASS_MAX_MS） */
+  passMaxMs?: number;
+  /** 全体の解析で読む時間の並び（既定は PASS_MOVETIMES。テスト用） */
+  passMovetimes?: readonly number[];
   /** 今の局面の解析で、同じ局面を読む時間の合計の上限 */
   currentLimitMs?: number;
   /** 悪手の確かめで読む時間 */
   verifyMovetimeMs?: number;
   /** 前に保存した全体の解析の結果（あれば続きから読む） */
   initial?: readonly (PositionEval | null)[];
+  /** 前に保存した全体の解析の結果を、それぞれ何ミリ秒で読んだか（なければ一番短い時間で読んだものとする） */
+  initialEvalMs?: readonly (number | null)[];
   /** 前に保存した、長く読んだ結果 */
   initialDeep?: readonly (PositionEval | null)[];
   /** 長く読んだ結果を、それぞれ何ミリ秒読んだか（なければ CURRENT_MOVETIME_MS 読んだものとする） */
   initialDeepMs?: readonly (number | null)[];
   onChange: (snapshot: RunnerSnapshot) => void;
   /**
-   * 1 局面読み終えるたびに呼ぶ（保存用）。complete は、全体の解析と悪手の確かめをどちらも終えたか
+   * 1 局面読み終えるたびに呼ぶ（保存用）。complete は、全体の解析（passMaxMs まで）と悪手の確かめをどちらも終えたか
    */
   onProgress?: (progress: RunnerProgress) => void;
   onError?: (error: unknown) => void;
@@ -153,7 +167,8 @@ export function toPositionEval(
 }
 
 type Job =
-  | { kind: "pass" | "current" | "verify"; ply: number }
+  | { kind: "pass"; ply: number; ms: number }
+  | { kind: "current" | "verify"; ply: number }
   | { kind: "position"; target: Extract<CurrentTarget, { kind: "position" }> };
 
 /** 読んだ結果と、それを合わせて何ミリ秒読んだか */
@@ -164,15 +179,15 @@ export class AnalysisRunner {
   private readonly game: RunnerGame;
   private readonly opts: RunnerOptions;
   private readonly evals: (PositionEval | null)[];
+  /** evals をそれぞれ何ミリ秒で読んだか（まだなら 0） */
+  private readonly evalMs: number[];
   /** 長く読んだ結果（今の局面の解析と確かめ）。読み途中のものも入れる（deepMs が上限より短い） */
   private readonly deep: (PositionEval | null)[];
   /** deep を合わせて何ミリ秒読んだか（まだなら 0） */
   private readonly deepMs: number[];
   private passRunning = false;
-  /** 全体の解析で 1 局面に使う時間。restartPass で変える */
-  private passMs: number;
-  /** restartPass のたびに増やす（前の時間で読んでいた全体の解析の結果を捨てるため） */
-  private passGen = 0;
+  /** 全体の解析を、1 局面どこまでの時間で読み直すか。setPassMax で変える */
+  private passMaxMs: number;
   private target: CurrentTarget | null = null;
   /** 分岐・編集した局面を長く読んだ結果（key ごと。保存しない） */
   private readonly positions = new Map<string, Stored>();
@@ -191,11 +206,13 @@ export class AnalysisRunner {
     this.opts = opts;
     const n = game.positions.length;
     this.evals = Array.from({ length: n }, (_, i) => opts.initial?.[i] ?? null);
+    const shortest = (opts.passMovetimes ?? PASS_MOVETIMES)[0];
+    this.evalMs = this.evals.map((e, i) => (e ? (opts.initialEvalMs?.[i] ?? shortest) : 0));
     this.deep = Array.from({ length: n }, (_, i) => opts.initialDeep?.[i] ?? null);
     this.deepMs = this.deep.map((d, i) =>
       d ? (opts.initialDeepMs?.[i] ?? CURRENT_MOVETIME_MS) : 0,
     );
-    this.passMs = opts.passMovetimeMs ?? PASS_MOVETIME_MS;
+    this.passMaxMs = opts.passMaxMs ?? PASS_MAX_MS;
     void this.loop();
   }
 
@@ -220,7 +237,9 @@ export class AnalysisRunner {
     return {
       evals: [...this.evals],
       deep: [...this.deep],
-      passMs: this.passMs,
+      evalMs: [...this.evalMs],
+      passMaxMs: this.passMaxMs,
+      passMs: this.passRunning ? (this.nextPass()?.ms ?? null) : null,
       passRunning: this.passRunning,
       verifying,
       current: this.current,
@@ -245,28 +264,30 @@ export class AnalysisRunner {
   }
 
   /**
-   * 全体の解析を、1 局面 ms ずつで初めから読み直す。
-   * 新しい結果が出るまでグラフが欠けないよう、前の結果は長く読んだ結果（deep）がない局面の代わりとして残す
+   * 全体の解析を、1 局面どこまでの時間で読み直すかを変える。のばしたら、続けてその時間まで読み直す
+   * （短くしても、それまでに長く読んだ結果は残す）
    */
-  restartPass(ms: number): void {
-    if (this.disposed) return;
-    this.passGen++;
-    this.evals.forEach((e, i) => {
-      if (e && !this.deep[i]) {
-        this.deep[i] = e;
-        this.deepMs[i] = this.passMs;
-      }
-    });
-    this.evals.fill(null);
-    this.passMs = ms;
-    // 前の時間で読んでいる全体の解析は、止められるなら止める（結果は passGen で捨てる）
-    if (this.running?.kind === "pass" && this.engine.stopsEarly) {
-      this.stopped = this.running;
+  setPassMax(ms: number): void {
+    if (this.disposed || ms === this.passMaxMs) return;
+    this.passMaxMs = ms;
+    // 上限より長い時間で読んでいる全体の解析は、止められるなら止める（途中の結果は捨てる）
+    const running = this.running;
+    if (running?.kind === "pass" && running.ms > ms && this.engine.stopsEarly) {
+      this.stopped = running;
       this.engine.stop();
     }
-    this.passRunning = true;
+    if (this.nextPass()) this.passRunning = true;
     this.emit();
     this.kick();
+  }
+
+  /** 全体の解析で次に読む局面と時間（短い時間で全部の局面を読んでから、次の時間で読み直す） */
+  private nextPass(): { ply: number; ms: number } | null {
+    for (const ms of passStages(this.passMaxMs, this.opts.passMovetimes)) {
+      const ply = this.evalMs.findIndex((m) => m < ms);
+      if (ply >= 0) return { ply, ms };
+    }
+    return null;
   }
 
   /** 全体の解析を止める（読んでいる局面は最後まで読む） */
@@ -345,10 +366,11 @@ export class AnalysisRunner {
         : null;
     let pass: Job | null = null;
     if (this.passRunning) {
-      const next = this.evals.indexOf(null);
-      const verify = next >= 0 ? undefined : this.plan().pending[0];
-      if (next >= 0) pass = { kind: "pass", ply: next };
-      else if (verify !== undefined) pass = { kind: "verify", ply: verify };
+      // 全部の局面を一度読んだら、悪手を確かめてから、時間をのばして読み直す
+      const verify = this.evals.includes(null) ? undefined : this.plan().pending[0];
+      const next = verify === undefined ? this.nextPass() : null;
+      if (verify !== undefined) pass = { kind: "verify", ply: verify };
+      else if (next) pass = { kind: "pass", ...next };
       else {
         this.passRunning = false;
         this.emit();
@@ -383,10 +405,11 @@ export class AnalysisRunner {
   }
 
   private progress() {
-    const complete = !this.evals.includes(null) && this.plan().pending.length === 0;
+    const complete =
+      !this.evals.includes(null) && this.plan().pending.length === 0 && this.nextPass() === null;
     this.opts.onProgress?.({
-      passMs: this.passMs,
       evals: [...this.evals],
+      evalMs: [...this.evalMs],
       deep: [...this.deep],
       deepMs: [...this.deepMs],
       complete,
@@ -405,18 +428,17 @@ export class AnalysisRunner {
       await this.runPosition(job);
       return;
     }
-    const { kind, ply } = job;
+    const { ply } = job;
     const side = this.game.sides[ply];
     const position = this.game.positions[ply];
-    if (kind === "pass") {
-      const gen = this.passGen;
-      const ms = this.passMs;
+    if (job.kind === "pass") {
+      const { ms } = job;
       const result = await this.engine.search(position, ms);
-      if (this.disposed) return;
-      // 読み直しを始めたあとに返ってきた、前の時間の結果は使わない
-      if (this.takeStopped(job) || gen !== this.passGen) return;
+      if (this.disposed || this.takeStopped(job)) return;
       const value = toPositionEval(result, side);
+      // 長く読んだ結果に置き換える（グラフは、読み直した局面から正確になっていく）
       this.evals[ply] = value;
+      this.evalMs[ply] = ms;
       // 確かめと同じだけ長く読んだなら、長く読んだ結果にも使う（確かめで読み直さない）
       if (ms >= this.verifyMs && (this.deepMs[ply] ?? 0) < ms) this.keepDeep(ply, value, ms);
       if (this.isTarget(`ply:${ply}`) && this.deep[ply] === value) {
@@ -427,7 +449,7 @@ export class AnalysisRunner {
       return;
     }
     const key = `ply:${ply}`;
-    if (kind === "verify") {
+    if (job.kind === "verify") {
       const ms = this.verifyMs;
       const value = toPositionEval(await this.engine.search(position, ms), side);
       if (this.disposed) return;
