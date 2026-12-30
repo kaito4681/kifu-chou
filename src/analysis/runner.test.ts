@@ -703,6 +703,32 @@ describe("AnalysisRunner", () => {
     expect(snapshots.at(-1)?.passRunning).toBe(false);
   });
 
+  it("does not finish the pass while the position read as the current one still needs a pass read", async () => {
+    const a = new FakeEngine();
+    const b = new FakeEngine();
+    const snapshots: RunnerSnapshot[] = [];
+    const runner = new AnalysisRunner([a, b], game, {
+      passMovetimeMs: 5000,
+      currentLimitMs: 20_000,
+      onChange: (s) => snapshots.push(s),
+    });
+    runner.setCurrent(2);
+    runner.startPass();
+    await flush();
+    // a は今の局面（ply 2）を 1 秒だけ読み、b が ply 0・1 を読む
+    expect(a.calls.map((c) => [c.position, c.movetimeMs])).toEqual([[game.positions[2], 1000]]);
+    await b.finish(10);
+    await b.finish(20);
+    // ply 2 はまだ全体の解析で読んでいないので、終わらない
+    expect(snapshots.at(-1)?.passRunning).toBe(true);
+    await a.finish(30);
+    // 1 秒の結果は 5 秒に届かないので、全体の解析で ply 2 を読む
+    expect([...a.calls, ...b.calls].map((c) => [c.position, c.movetimeMs])).toContainEqual([
+      game.positions[2],
+      5000,
+    ]);
+  });
+
   it("reads the current position only on the first engine", async () => {
     const a = new FakeEngine();
     const b = new FakeEngine();

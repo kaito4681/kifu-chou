@@ -433,12 +433,15 @@ export class AnalysisRunner {
       if (verify !== undefined) pass = { kind: "verify", ply: verify };
       else if (next) pass = { kind: "pass", ...next };
       else if (
+        !this.passLeft() &&
+        this.plan().pending.length === 0 &&
         !this.slots.some(
           (s) => s !== slot && (s.running?.kind === "pass" || s.running?.kind === "verify"),
         )
       ) {
-        // ほかのエンジンも全体の解析・確かめを読んでいなければ、全体の解析は終わり
-        // （1 つ目のエンジンが今の局面を読んでいても待たない）
+        // 読む局面も確かめる局面も残っておらず、ほかのエンジンも読んでいなければ、全体の解析は終わり
+        // （1 つ目のエンジンが今の局面を読んでいても待たない。ただし、その局面が全体の解析でまだ読まれて
+        // いなかったり、確かめが要ったりするときは、読み終えたあとで 1 つ目のエンジンが読むので終えない）
         this.passRunning = false;
         this.emit();
       }

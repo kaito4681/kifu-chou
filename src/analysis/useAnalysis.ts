@@ -213,7 +213,8 @@ export function useAnalysis({
             const hash = hashMb(browserInfo().deviceMemory, count);
             await Promise.all(engines.map((e) => e.setHash(hash)));
           }
-          if (allStarted && count !== null)
+          // 測らなかったとき（局面がない棋譜）は覚えない
+          if (allStarted && count !== null && samples.length > 0)
             saveEngineCount({ cpus: navigator.hardwareConcurrency, planned, count });
         } else if (!saved && allStarted) {
           saveEngineCount({ cpus: navigator.hardwareConcurrency, planned, count: loaded.length });
