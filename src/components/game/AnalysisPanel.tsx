@@ -2,7 +2,13 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { GraphData } from "../../analysis/graph";
 import { graphSummary } from "../../analysis/graph";
 import { CURRENT_LIMIT_MS, PASS_MOVETIMES, passStages, targetKey } from "../../analysis/runner";
-import { describeScore, formatScoreCompact, MARK_LABEL, MARK_SYMBOL } from "../../analysis/score";
+import {
+  describeScore,
+  formatScoreCompact,
+  MARK_LABEL,
+  MARK_SYMBOL,
+  type Score,
+} from "../../analysis/score";
 import type { AnalysisView } from "../../analysis/useAnalysis";
 import { pvTextsOnLine } from "../../shogi/pv";
 import { ChevronLeftIcon, ChevronRightIcon } from "../icons";
@@ -54,8 +60,109 @@ export function currentEval(
   const ply = position?.ply ?? null;
   const live = key !== null && current?.key === key ? current.eval : null;
   const shown = live ?? (ply !== null ? (graph?.evals[ply] ?? evals?.[ply] ?? null) : null);
+  // mark は、この局面に来るまでに指した手（ply 手目）の印。盤の下・再生の操作の欄の、手の名前の横に出す
   const mark = ply !== null ? (graph?.marks[ply] ?? null) : null;
-  return { key, ply, shown, mark };
+  // 本譜でこの局面から次に指した手（ply + 1 手目）。最善手と並べて出し、印もこちらに付ける
+  const nextUsi = ply !== null ? (view.moves[ply + 1] ?? null) : null;
+  const played =
+    ply !== null && nextUsi && position
+      ? {
+          ply: ply + 1,
+          usi: nextUsi,
+          text: pvTextsOnLine(position.line, position.origin, [nextUsi])[0] ?? null,
+          mark: graph?.marks[ply + 1] ?? null,
+          // その手を指したあとの局面の評価値（全体の解析・長く読んだ結果）
+          score: (graph?.evals[ply + 1] ?? evals?.[ply + 1] ?? null)?.score ?? null,
+        }
+      : null;
+  return { key, ply, shown, mark, played };
+}
+
+/** 最善手・本譜の手の欄の、手と評価値の字の大きさ */
+function moveCellText(large: boolean) {
+  return large ? "text-[0.95rem]" : "text-[0.85rem]";
+}
+
+/**
+ * 最善手と、それを指したときの評価値（＝この局面の評価値）。言葉を上、手と評価値を下に出す（本譜の手の欄と同じ形）
+ */
+function BestCell({
+  text,
+  usi,
+  score,
+  onPlay,
+  large = false,
+}: {
+  text: string | undefined;
+  usi: string | undefined;
+  score: Score | null | undefined;
+  onPlay: ((usi: string) => void) | null;
+  /** PC の欄（少し大きく出す） */
+  large?: boolean;
+}) {
+  const compact = formatScoreCompact(score);
+  return (
+    <div className="grid min-w-0 leading-[1.1]">
+      <span className="text-[0.68rem] text-ink-soft">最善</span>
+      <span className={`flex min-w-0 items-baseline gap-1.5 ${moveCellText(large)}`}>
+        <BestMove text={text} usi={usi} onPlay={onPlay} className="-ml-1" />
+        <strong
+          className="shrink-0 font-heading font-black tabular-nums"
+          title={describeScore(score) ?? undefined}
+        >
+          {compact ?? "—"}
+          {compact && <span className="sr-only">（評価値 {describeScore(score)}）</span>}
+        </strong>
+      </span>
+    </div>
+  );
+}
+
+/**
+ * 本譜でこの局面から次に指した手と、その手を指したあとの評価値・悪手や疑問手の印（最善手の横に、同じ形で出す）。
+ * 印はこの局面から指した手のものなので、ここに付ける
+ */
+function PlayedMove({
+  played,
+  best,
+  large = false,
+}: {
+  played: NonNullable<ReturnType<typeof currentEval>["played"]>;
+  /** 最善手（USI）。本譜の手と同じなら「最善」と添える */
+  best: string | undefined;
+  /** PC の欄（少し大きく出す） */
+  large?: boolean;
+}) {
+  const score = formatScoreCompact(played.score);
+  return (
+    <p className="grid min-w-0 leading-[1.1]">
+      <span className="flex min-w-0 items-center gap-1 text-[0.68rem] text-ink-soft">
+        <span className="shrink-0">本譜</span>
+        {played.mark ? (
+          <MarkBadge
+            mark={played.mark}
+            prefix={`${played.ply}手目は`}
+            short={!large}
+            className="shrink-0 py-px text-[0.62rem] leading-none"
+          />
+        ) : (
+          best === played.usi && <span className="shrink-0 font-bold">＝最善</span>
+        )}
+      </span>
+      <span className={`flex min-w-0 items-baseline gap-1.5 ${moveCellText(large)}`}>
+        <strong className="truncate font-heading font-black">{played.text ?? "—"}</strong>
+        {score && (
+          <strong
+            className="shrink-0 font-heading font-black tabular-nums"
+            title={describeScore(played.score) ?? undefined}
+          >
+            {score}
+            <span className="sr-only">（指したあと {describeScore(played.score)}）</span>
+          </strong>
+        )}
+      </span>
+    </p>
+  );
 }
 
 /**
@@ -105,9 +212,7 @@ export function AnalysisPanel({
   className?: string;
 }) {
   const { engine, evals, current, verifying } = view;
-  const { key, ply, shown, mark } = currentEval(view, graph, position);
-  // 1 行に収めるため短く書く（詰みは `☗12手詰`。くわしい書き方は title と読み上げで伝える）
-  const score = formatScoreCompact(shown?.score);
+  const { key, ply, shown, played } = currentEval(view, graph, position);
   const pvMoves = (shown?.pv ?? []).slice(0, PV_LIMIT);
   const pvTexts = position && shown ? pvTextsOnLine(position.line, position.origin, pvMoves) : [];
   const pvTruncated = (shown?.pv.length ?? 0) > PV_LIMIT;
@@ -176,36 +281,16 @@ export function AnalysisPanel({
           {unavailable ? (
             <p className={`text-[0.85rem] text-ink-soft ${firstCell}`}>{unavailable}</p>
           ) : (
-            // 印の有無で折り返すと下の欄が動くので、1 行に収める（最善手が長ければ省略する）
-            <div
-              className={`flex min-w-0 flex-nowrap items-baseline gap-x-3 sm:gap-x-4 ${firstCell}`}
-            >
-              <p className="flex shrink-0 items-baseline gap-1.5">
-                <span className="text-[0.8rem] text-ink-soft">評価値</span>
-                <strong
-                  className="font-heading text-[1.1rem] font-black tabular-nums"
-                  title={describeScore(shown?.score) ?? undefined}
-                >
-                  {score ?? "—"}
-                </strong>
-                {score && <span className="sr-only">（{describeScore(shown?.score)}）</span>}
-              </p>
-              <p className="flex min-w-0 items-baseline gap-1.5">
-                <span className="shrink-0 text-[0.8rem] text-ink-soft">最善手</span>
-                <BestMove
-                  text={pvTexts[0]}
-                  usi={pvMoves[0]}
-                  onPlay={pv ? null : (onPlayBest ?? null)}
-                />
-              </p>
-              {/* スマホでは再生の操作の欄に出しているので、ここでは省いてボタンの場所を空ける */}
-              {mark && (
-                <MarkBadge
-                  mark={mark}
-                  prefix={`${ply}手目は`}
-                  className="shrink-0 text-[0.8rem] max-md:hidden"
-                />
-              )}
+            // 最善手と、本譜で次に指した手を、同じ形（言葉を上、手と評価値を下）で並べる
+            <div className={`flex min-w-0 items-center gap-x-6 ${firstCell}`}>
+              <BestCell
+                text={pvTexts[0]}
+                usi={pvMoves[0]}
+                score={shown?.score}
+                onPlay={pv ? null : (onPlayBest ?? null)}
+                large
+              />
+              {played && <PlayedMove played={played} best={pvMoves[0]} large />}
             </div>
           )}
 
@@ -456,8 +541,7 @@ export function CompactAnalysis({
   hint?: string | null;
 }) {
   const { engine, evals, current } = view;
-  const { key, ply, shown, mark } = currentEval(view, graph, position);
-  const score = formatScoreCompact(shown?.score);
+  const { key, shown, played } = currentEval(view, graph, position);
   // のばしたときは、読み筋を全部渡して入るだけ出す（入らない手は行ごと隠す）
   const pvMoves = fill ? (shown?.pv ?? []) : (shown?.pv ?? []).slice(0, PV_LIMIT);
   const pvTexts = position && shown ? pvTextsOnLine(position.line, position.origin, pvMoves) : [];
@@ -476,30 +560,16 @@ export function CompactAnalysis({
     >
       <div className="flex min-w-0 items-center gap-2 text-[0.8rem]">
         {started && !unavailable && engine.status !== "error" ? (
-          <p className="flex min-w-0 flex-1 items-baseline gap-1.5">
-            <span className="shrink-0 text-ink-soft">評価値</span>
-            <strong
-              className="shrink-0 font-heading text-[1rem] font-black tabular-nums"
-              title={describeScore(shown?.score) ?? undefined}
-            >
-              {score ?? "—"}
-            </strong>
-            {score && <span className="sr-only">（{describeScore(shown?.score)}）</span>}
-            <span className="ml-1 shrink-0 text-ink-soft">最善</span>
-            <BestMove
+          // 最善手と、本譜で次に指した手を、同じ形（言葉を上、手と評価値を下）で並べる
+          <div className="flex min-w-0 flex-1 items-center gap-4">
+            <BestCell
               text={pvTexts[0]}
               usi={pvMoves[0]}
+              score={shown?.score}
               onPlay={pv ? null : (onPlayBest ?? null)}
             />
-            {mark && (
-              <MarkBadge
-                mark={mark}
-                prefix={`${ply}手目は`}
-                short
-                className="shrink-0 self-center text-[0.68rem]"
-              />
-            )}
-          </p>
+            {played && <PlayedMove played={played} best={pvMoves[0]} />}
+          </div>
         ) : (
           <p
             role={engine.status === "error" ? "alert" : undefined}
