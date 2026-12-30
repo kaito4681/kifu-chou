@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { chooseBuilds, engineOptions, hashMb, MAX_THREADS, threadCount } from "./engine-config";
+import {
+  chooseBuilds,
+  engineCap,
+  engineOptions,
+  hashMb,
+  singleEngines,
+  threadedPlan,
+} from "./engine-config";
 import type { EngineManifest } from "./manifest";
 
 const single = { script: "yaneuraou.js", wasm: "yaneuraou.wasm" };
@@ -23,26 +30,48 @@ function manifest(builds: EngineManifest["builds"]): EngineManifest {
   };
 }
 
-describe("threadCount", () => {
-  it("leaves one CPU for the page", () => {
-    expect(threadCount(4, 4)).toBe(3);
-    expect(threadCount(5, 4)).toBe(4);
+describe("threadedPlan", () => {
+  it("leaves one CPU for the page and runs as many engines as possible", () => {
+    // 1 つ目は 2 スレッド、残りは 1 スレッドずつ
+    expect(threadedPlan({ hardwareConcurrency: 4 }, 4)).toEqual([2, 1]);
+    expect(threadedPlan({ hardwareConcurrency: 6 }, 4)).toEqual([2, 1, 1, 1]);
   });
 
-  it("uses at least two threads on a dual-core device", () => {
-    expect(threadCount(2, 4)).toBe(2);
-    expect(threadCount(3, 4)).toBe(2);
+  it("uses two threads on a dual-core device", () => {
+    expect(threadedPlan({ hardwareConcurrency: 2 }, 4)).toEqual([2]);
+    expect(threadedPlan({ hardwareConcurrency: 3 }, 4)).toEqual([2]);
   });
 
-  it("caps at the build limit and at MAX_THREADS", () => {
-    expect(threadCount(16, 3)).toBe(3);
-    expect(threadCount(64, 64)).toBe(MAX_THREADS);
+  it("caps the number of engines by the device memory", () => {
+    expect(threadedPlan({ hardwareConcurrency: 16, deviceMemory: 2 }, 4)).toEqual([2, 1]);
+    expect(threadedPlan({ hardwareConcurrency: 16, deviceMemory: 8 }, 4)).toHaveLength(6);
+    expect(threadedPlan({ hardwareConcurrency: 16, deviceMemory: 16 }, 4)).toHaveLength(8);
+    // メモリーの量がわからない（Safari・Firefox）なら 4 つまで
+    expect(threadedPlan({ hardwareConcurrency: 16 }, 4)).toHaveLength(4);
   });
 
-  it("returns one thread when the CPU count is unknown or one", () => {
-    expect(threadCount(undefined, 4)).toBe(1);
-    expect(threadCount(0, 4)).toBe(1);
-    expect(threadCount(1, 4)).toBe(1);
+  it("returns null when the CPU count is unknown or one", () => {
+    expect(threadedPlan({}, 4)).toBeNull();
+    expect(threadedPlan({ hardwareConcurrency: 1 }, 4)).toBeNull();
+  });
+});
+
+describe("singleEngines", () => {
+  it("runs one single-threaded engine per spare CPU, up to the memory cap", () => {
+    expect(singleEngines({ hardwareConcurrency: 4 })).toBe(3);
+    expect(singleEngines({ hardwareConcurrency: 16 })).toBe(4);
+    expect(singleEngines({ hardwareConcurrency: 16, deviceMemory: 1 })).toBe(1);
+    expect(singleEngines({})).toBe(1);
+  });
+});
+
+describe("engineCap", () => {
+  it("allows more engines on devices with more memory", () => {
+    expect(engineCap(undefined)).toBe(4);
+    expect(engineCap(1)).toBe(1);
+    expect(engineCap(4)).toBe(4);
+    expect(engineCap(8)).toBe(6);
+    expect(engineCap(32)).toBe(8);
   });
 });
 
@@ -50,11 +79,11 @@ describe("chooseBuilds", () => {
   it("tries the threaded build first, then falls back to the single-threaded one", () => {
     const choices = chooseBuilds(manifest({ single, threaded }), {
       crossOriginIsolated: true,
-      hardwareConcurrency: 8,
+      hardwareConcurrency: 4,
     });
     expect(choices).toEqual([
-      { build: threaded, threads: 4 },
-      { build: single, threads: 1 },
+      { build: threaded, threads: [2, 1] },
+      { build: single, threads: [1, 1, 1] },
     ]);
   });
 
@@ -62,24 +91,24 @@ describe("chooseBuilds", () => {
     expect(
       chooseBuilds(manifest({ single, threaded }), {
         crossOriginIsolated: false,
-        hardwareConcurrency: 8,
+        hardwareConcurrency: 3,
       }),
-    ).toEqual([{ build: single, threads: 1 }]);
+    ).toEqual([{ build: single, threads: [1, 1] }]);
   });
 
   it("uses only the single-threaded build when there is no threaded build", () => {
     expect(
-      chooseBuilds(manifest({ single }), { crossOriginIsolated: true, hardwareConcurrency: 8 }),
-    ).toEqual([{ build: single, threads: 1 }]);
+      chooseBuilds(manifest({ single }), { crossOriginIsolated: true, hardwareConcurrency: 2 }),
+    ).toEqual([{ build: single, threads: [1] }]);
   });
 
-  it("uses only the single-threaded build on a single-core device", () => {
+  it("uses one single-threaded engine on a single-core device", () => {
     expect(
       chooseBuilds(manifest({ single, threaded }), {
         crossOriginIsolated: true,
         hardwareConcurrency: 1,
       }),
-    ).toEqual([{ build: single, threads: 1 }]);
+    ).toEqual([{ build: single, threads: [1] }]);
   });
 });
 
@@ -95,6 +124,13 @@ describe("hashMb", () => {
     expect(hashMb(4)).toBe(64);
     expect(hashMb(8)).toBe(128);
     expect(hashMb(32)).toBe(128);
+  });
+});
+
+describe("hashMb with several engines", () => {
+  it("splits the total among the engines, keeping at least 16 MB each", () => {
+    expect(hashMb(8, 4)).toBe(32);
+    expect(hashMb(undefined, 8)).toBe(16);
   });
 });
 

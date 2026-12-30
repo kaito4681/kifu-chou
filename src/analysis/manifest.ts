@@ -80,9 +80,11 @@ export function fileUrl(file: EngineFile, base = ENGINE_BASE): string {
 
 /**
  * 表示用のエンジンの名前（`やねうら王 40e2676312 + つようら王11micro`）。
- * スレッド版で動かしているときは、スレッドの数も付ける（`…（4 スレッド）`）
+ * スレッド版で動かしているときはスレッドの数を、エンジンを並べているときはその数も付ける（`…（4 スレッド）`・`…（6 並列・7 スレッド）`）
  */
-export function engineLabel(manifest: EngineManifest, threads = 1): string {
+export function engineLabel(manifest: EngineManifest, threads = 1, engines = 1): string {
   const label = `${manifest.engine.name} ${manifest.engine.commit.slice(0, 10)} + ${manifest.eval.name}`;
+  // threads は、並べたエンジンのスレッドを合わせた数
+  if (engines > 1) return `${label}（${engines} 並列・${threads} スレッド）`;
   return threads > 1 ? `${label}（${threads} スレッド）` : label;
 }

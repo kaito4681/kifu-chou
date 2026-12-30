@@ -4,13 +4,7 @@
  * エンジンは専用の Web Worker（/engine/usi-worker.js）で動かし、USI の文字の行だけでやりとりする。
  * ファイルは「解析する」を押したときに初めて読み込む。サーバー（Cloudflare Worker）では動かさない。
  */
-import {
-  browserInfo,
-  chooseBuilds,
-  engineOptions,
-  hashMb,
-  type BuildChoice,
-} from "./engine-config";
+import { browserInfo, chooseBuilds, engineOptions, hashMb } from "./engine-config";
 import {
   engineLabel,
   ENGINE_BASE,
@@ -100,24 +94,34 @@ export async function fetchManifest(signal?: AbortSignal): Promise<EngineManifes
 }
 
 /**
- * エンジンと評価関数を読み込み、USI で使える状態にする。
+ * エンジンと評価関数を読み込み、USI で使える状態にする。CPU の数に合わせて、エンジンを 1 つ以上並べて起動する
+ * （それぞれ別の局面を読む。ファイルは 1 回だけ読み込み、エンジンごとに写しを渡す）。
  * ページが crossOriginIsolated ならスレッド版を先に試し、起動できなければ 1 スレッド版で動かす。
+ * 並べたうちの一部が起動できなかったときは、起動できたものだけを使う。ただし 1 つ目（今の局面を読むエンジン）が
+ * 起動できなかったら、その版はあきらめて次の版（1 スレッド版）を試す。
  * WebAssembly が使えないブラウザや、読み込みに失敗したときは Error を投げる。
  */
-export async function loadEngine({
+export async function loadEngines({
   onProgress,
   signal,
+  maxEngines,
 }: {
   onProgress?: (p: LoadProgress) => void;
   signal?: AbortSignal;
-} = {}): Promise<UsiEngine> {
+  /** 並べるエンジンの数の上限（前に測って決めた数。なければ CPU とメモリーの量から決めた数） */
+  maxEngines?: number;
+} = {}): Promise<{ engines: UsiEngine[]; planned: number }> {
   if (typeof WebAssembly !== "object" || typeof Worker === "undefined") {
     throw new Error("このブラウザは WebAssembly か Web Worker に対応していません");
   }
   const manifest = await fetchManifest(signal);
   const browser = browserInfo();
-  const all = chooseBuilds(manifest, browser);
-  const choices = threadedFailed ? all.filter((c) => c.threads === 1) : all;
+  const all = chooseBuilds(manifest, browser).map((c) => ({
+    ...c,
+    threads: maxEngines ? c.threads.slice(0, Math.max(1, maxEngines)) : c.threads,
+  }));
+  const threadedBuild = manifest.builds.threaded;
+  const choices = threadedFailed ? all.filter((c) => c.build !== threadedBuild) : all;
   const workerFile = findFile(manifest, "usi-worker.js");
   const evals = evalFiles(manifest);
   const first = findFile(manifest, choices[0].build.wasm);
@@ -131,7 +135,6 @@ export async function loadEngine({
   const evalBuffers = await Promise.all(
     evals.map((file: EngineFile) => fetchBytes(fileUrl(file), onChunk, signal)),
   );
-  const hash = hashMb(browser.deviceMemory);
 
   let lastError: unknown = null;
   for (const [i, choice] of choices.entries()) {
@@ -142,26 +145,40 @@ export async function loadEngine({
       onProgress?.({ loaded, total });
     }
     const wasm = await fetchBytes(fileUrl(wasmFile), onChunk, signal);
-    const isLast = i === choices.length - 1;
-    // 次の版を試すかもしれないうちは、評価関数を Worker に渡さず写しを送る
-    const files = Object.fromEntries(
-      evals.map((f, j) => [f.name, isLast ? evalBuffers[j] : evalBuffers[j].slice(0)]),
+    const hash = hashMb(browser.deviceMemory, choice.threads.length);
+    // Worker には写しを渡す（渡したものは使えなくなるので、元はほかのエンジンと次の版のために残す）
+    const started = await Promise.allSettled(
+      choice.threads.map(async (threads) => {
+        const files = Object.fromEntries(evals.map((f, j) => [f.name, evalBuffers[j].slice(0)]));
+        const engine = new UsiEngine(new Worker(fileUrl(workerFile)), manifest, {
+          threads,
+          threadedBuild: choice.build === threadedBuild,
+        });
+        try {
+          await engine.start(wasm.slice(0), files, {
+            script: fileUrl(findFile(manifest, choice.build.script)),
+            options: engineOptions({ hashMb: hash, threads }),
+          });
+          return engine;
+        } catch (e) {
+          engine.dispose();
+          throw e;
+        }
+      }),
     );
-    const engine = new UsiEngine(new Worker(fileUrl(workerFile)), manifest, choice);
-    try {
-      await engine.start(wasm, files, {
-        script: fileUrl(findFile(manifest, choice.build.script)),
-        options: engineOptions({ hashMb: hash, threads: choice.threads }),
-      });
-      return engine;
-    } catch (e) {
-      engine.dispose();
-      lastError = e;
-      if (signal?.aborted) break;
-      if (choice.threads > 1) threadedFailed = true;
+    const engines = started.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+    if (signal?.aborted) {
+      for (const e of engines) e.dispose();
+      break;
     }
+    // 1 つ目が起動できていれば、起動できたものだけで読む
+    if (started[0]?.status === "fulfilled") return { engines, planned: choice.threads.length };
+    for (const e of engines) e.dispose();
+    const failed = started.find((r) => r.status === "rejected");
+    lastError = failed?.status === "rejected" ? failed.reason : lastError;
+    if (choice.build === threadedBuild) threadedFailed = true;
   }
-  throw lastError;
+  throw lastError ?? new Error("エンジンを起動できませんでした");
 }
 
 type LineHandler = (line: string) => void;
@@ -169,8 +186,10 @@ type LineHandler = (line: string) => void;
 /** Worker の中のエンジンと、USI の行でやりとりする。 */
 export class UsiEngine implements SearchEngine {
   readonly manifest: EngineManifest;
-  /** エンジンの Threads（1 なら 1 スレッド版） */
+  /** エンジンの Threads */
   readonly threads: number;
+  /** スレッド版か（探索を別のスレッドで行うので、Threads が 1 でも stop が効く） */
+  private readonly threadedBuild: boolean;
   private readonly worker: Worker;
   private handler: LineHandler | null = null;
   private failure: Error | null = null;
@@ -178,10 +197,15 @@ export class UsiEngine implements SearchEngine {
   /** 探索を 1 つずつ順に行うための鎖 */
   private queue: Promise<unknown> = Promise.resolve();
 
-  constructor(worker: Worker, manifest: EngineManifest, choice: Pick<BuildChoice, "threads">) {
+  constructor(
+    worker: Worker,
+    manifest: EngineManifest,
+    choice: { threads: number; threadedBuild?: boolean },
+  ) {
     this.worker = worker;
     this.manifest = manifest;
     this.threads = choice.threads;
+    this.threadedBuild = choice.threadedBuild ?? choice.threads > 1;
     worker.addEventListener("message", (e: MessageEvent<unknown>) => {
       const data = e.data;
       if (typeof data === "string") this.handler?.(data);
@@ -303,16 +327,33 @@ export class UsiEngine implements SearchEngine {
     this.send("stop");
   }
 
-  /**
-   * 1 スレッド版は探索中にメッセージを受け取れないので、stop が効くのはスレッド版（2 スレッド以上）のとき。
-   * スレッド版は探索を別のスレッドで行い、Worker は stop を受け取れる
-   */
-  get stopsEarly(): boolean {
-    return this.threads > 1;
+  /** 置換表の大きさを変える（探索の順番に並べて、探索していないときに行う。中身は消える） */
+  setHash(hashMb: number): Promise<void> {
+    const run = async () => {
+      const readyok = this.waitFor((l) => l === "readyok", { timeoutMs: START_TIMEOUT_MS });
+      this.send(`setoption name USI_Hash value ${hashMb}`);
+      this.send("isready");
+      await readyok;
+    };
+    const next = this.queue.then(run, run);
+    this.queue = next.catch(() => undefined);
+    return next;
   }
 
+  /**
+   * 1 スレッド版は探索中にメッセージを受け取れないので、stop が効くのはスレッド版のとき。
+   * スレッド版は Threads が 1 でも探索を別のスレッド（pthread）で行うので、Worker は stop を受け取れる
+   */
+  get stopsEarly(): boolean {
+    return this.threadedBuild;
+  }
+
+  /** Worker を止める。待っている探索は、すぐエラーで返す（止まったときの知らせ onFailure は呼ばない） */
   dispose(): void {
+    this.failure ??= new Error("エンジンを止めました");
+    const handler = this.handler;
     this.handler = null;
+    handler?.("\u0000fail");
     this.worker.terminate();
   }
 }

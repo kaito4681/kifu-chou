@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { GraphData } from "../../analysis/graph";
 import { graphSummary } from "../../analysis/graph";
-import { CURRENT_LIMIT_MS, PASS_MOVETIMES, passStages, targetKey } from "../../analysis/runner";
+import { expectedEngines } from "../../analysis/engine-config";
+import { CURRENT_LIMIT_MS, PASS_MOVETIMES, targetKey } from "../../analysis/runner";
 import {
   describeScore,
   formatScoreCompact,
@@ -811,8 +812,8 @@ function estimate(ms: number): string {
 }
 
 /**
- * 全体の解析の深さ（1 局面どこまでの時間で読み直すか）を選ぶ。全体の解析は 1 秒で全部の局面を読んだあと、
- * 選んだ時間まで、時間をのばして読み直していく。今の局面は、これとは別に、同じ局面を最大 CURRENT_LIMIT_MS まで読み続ける
+ * 全体の解析の深さ（1 局面に使う時間）を選ぶ。のばしたら、その時間に満たない局面を読み直す。
+ * ボタンに、かかる時間の目安（並べて読むエンジンの数で割ったもの）を添える
  */
 export function PassDepthPicker({
   view,
@@ -829,17 +830,13 @@ export function PassDepthPicker({
   className?: string;
 }) {
   const positions = total + 1;
-  const { evalMs, passStage } = view;
-  // グラフは、どの局面も少なくともこの時間で読んだ結果（まだ読んでいない局面があれば 0）
-  const graphMs = evalMs && evalMs.length > 0 ? Math.min(...evalMs) : 0;
-  const stages = passStages(value).map(seconds).join("→");
+  // エンジンを読み込む前は、このブラウザで並べられる数の見込みを使う（サーバーで描くときと合わせるため、描いたあとに読む）
+  const [guess, setGuess] = useState(1);
+  useEffect(() => setGuess(expectedEngines()), []);
+  const engines = view.engines ?? guess;
   return (
     <div className={`grid gap-1.5 ${className}`}>
-      <div
-        className="flex gap-1"
-        role="radiogroup"
-        aria-label="全体の解析で、1 局面どこまでの時間で読み直すか"
-      >
+      <div className="flex gap-1" role="radiogroup" aria-label="全体の解析で 1 局面を読む時間">
         {PASS_MOVETIMES.map((ms) => (
           <button
             key={ms}
@@ -851,24 +848,11 @@ export function PassDepthPicker({
           >
             {seconds(ms)}
             <span className="text-[0.68rem] font-bold opacity-75">
-              {estimate(passStages(ms).reduce((a, b) => a + b, 0) * positions)}〜
+              {estimate((ms * positions) / engines)}〜
             </span>
           </button>
         ))}
       </div>
-      <p className="text-[0.75rem] text-ink-soft" aria-live="polite">
-        {graphMs > 0 ? `グラフは 1 局面 ${seconds(graphMs)}以上読んだ結果です。` : ""}
-        {passStage
-          ? `今は ${seconds(passStage.ms)}で${passStage.ms === PASS_MOVETIMES[0] ? "読んで" : "読み直して"}います（${passStage.done}/${positions}）。`
-          : graphMs >= value
-            ? ""
-            : `「解析する」を押すと、1 局面 ${stages}と時間をのばして読み直し、グラフをだんだん正確にします。`}
-      </p>
-      <p className="text-[0.75rem] text-ink-soft">
-        長いほど評価値のグラフと悪手の印が正確になりますが、時間がかかり、電池も使います（時間の目安は、選んだ時間まで読み直し終えるまで。見ている局面を読むぶん、もう少しかかります）。全体の解析は、ページを閉じずに離れても続けます。見ている局面は、これとは別に、同じ局面を最大
-        {CURRENT_LIMIT_S}秒まで読み続けます（ページを閉じずに離れても、{CURRENT_LIMIT_S}
-        秒で止まります）。
-      </p>
     </div>
   );
 }

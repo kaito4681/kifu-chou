@@ -48,6 +48,7 @@ build() {
     YANEURAOU_EDITION="$edition" \
     EVAL_EMBEDDING=OFF \
     EM_STACK_SIZE=16777216 \
+    EXTRA_CPPFLAGS="-DUSE_LAZY_EVALUATE=16 -DUSE_FINNY_TABLES -DUSE_FINNY_RESET" \
     OBJDIR="$work/obj-$variant" \
     "$@" > "$work/make-$variant.log" 2>&1 || {
     tail -n 80 "$work/make-$variant.log" >&2

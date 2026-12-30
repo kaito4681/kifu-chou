@@ -101,4 +101,10 @@ describe("engineLabel", () => {
     );
     expect(engineLabel(manifest, 1)).toBe("やねうら王 40e267631e + つようら王11micro");
   });
+
+  it("adds the number of engines when running several side by side", () => {
+    expect(engineLabel(manifest, 7, 6)).toBe(
+      "やねうら王 40e267631e + つようら王11micro（6 並列・7 スレッド）",
+    );
+  });
 });
