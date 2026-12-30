@@ -680,6 +680,29 @@ describe("AnalysisRunner", () => {
     expect(b.calls.map((c) => c.position)).toEqual([game.positions[1]]);
   });
 
+  it("finishes the pass without waiting for the current-position read on the first engine", async () => {
+    const a = new FakeEngine();
+    const b = new FakeEngine();
+    const snapshots: RunnerSnapshot[] = [];
+    const runner = new AnalysisRunner([a, b], game, {
+      passMovetimeMs: 200,
+      currentLimitMs: 5000,
+      initial: [{ score: { cp: 1, mate: null }, pv: ["7g7f"], depth: 1 }, null, null],
+      initialEvalMs: [200, 0, 0],
+      onChange: (s) => snapshots.push(s),
+    });
+    runner.setCurrent(0);
+    runner.startPass();
+    await flush();
+    // a は今の局面（ply 0）を読み、b が全体の解析（ply 1・2）を読む
+    expect(a.calls.map((c) => c.position)).toEqual([game.positions[0]]);
+    await b.finish(10);
+    await b.finish(20);
+    // a が今の局面を読んでいても、全体の解析は終わっている
+    expect(a.calls).toHaveLength(1);
+    expect(snapshots.at(-1)?.passRunning).toBe(false);
+  });
+
   it("reads the current position only on the first engine", async () => {
     const a = new FakeEngine();
     const b = new FakeEngine();

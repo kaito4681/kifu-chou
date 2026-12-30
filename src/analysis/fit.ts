@@ -39,7 +39,10 @@ export async function fitEngineCount(
     return (result.nodes ?? 0) / seconds;
   };
 
-  // 1 つだけのときの速さ。最初の 1 回は準備（置換表など）で遅いことがあるので、2 回測って速い方を使う
+  // 最初の探索は準備（置換表など）で遅いことがあるので、全部のエンジンで 1 回ずつ短く読んでおく
+  await Promise.all(engines.map((e, i) => e.search(position(i), Math.min(100, sampleMs))));
+
+  // 1 つだけのときの速さ。ばらつきを抑えるため、2 回測って速い方を使う
   const helper = engines[1] as SearchEngine;
   let solo = 0;
   for (let i = 0; i < 2; i++) {

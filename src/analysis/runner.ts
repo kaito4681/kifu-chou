@@ -432,8 +432,13 @@ export class AnalysisRunner {
       const next = verify === undefined ? this.nextPass(busy) : null;
       if (verify !== undefined) pass = { kind: "verify", ply: verify };
       else if (next) pass = { kind: "pass", ...next };
-      else if (busy.size === 0) {
-        // ほかのエンジンも全体の解析を読んでいなければ、全体の解析は終わり
+      else if (
+        !this.slots.some(
+          (s) => s !== slot && (s.running?.kind === "pass" || s.running?.kind === "verify"),
+        )
+      ) {
+        // ほかのエンジンも全体の解析・確かめを読んでいなければ、全体の解析は終わり
+        // （1 つ目のエンジンが今の局面を読んでいても待たない）
         this.passRunning = false;
         this.emit();
       }

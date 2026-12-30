@@ -199,12 +199,13 @@ export function useAnalysis({
           const candidates = game.positions.slice(0, -1);
           const step = Math.max(1, Math.floor(candidates.length / 8));
           const samples = candidates.filter((_, i) => i % step === 0);
-          const count = await fitEngineCount(loaded, samples);
+          // 測っているあいだにエンジンが止まったら、測らずに起動できた数で進める（止まったエンジンはランナーが外す）
+          const count = await fitEngineCount(loaded, samples).catch(() => null);
           if (abort.signal.aborted) {
             shutdown();
             return;
           }
-          if (count < loaded.length) {
+          if (count !== null && count < loaded.length) {
             for (const e of loaded.slice(count)) e.dispose();
             engines = loaded.slice(0, count);
             enginesRef.current = engines;
@@ -212,7 +213,8 @@ export function useAnalysis({
             const hash = hashMb(browserInfo().deviceMemory, count);
             await Promise.all(engines.map((e) => e.setHash(hash)));
           }
-          if (allStarted) saveEngineCount({ cpus: navigator.hardwareConcurrency, planned, count });
+          if (allStarted && count !== null)
+            saveEngineCount({ cpus: navigator.hardwareConcurrency, planned, count });
         } else if (!saved && allStarted) {
           saveEngineCount({ cpus: navigator.hardwareConcurrency, planned, count: loaded.length });
         }
