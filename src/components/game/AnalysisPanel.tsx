@@ -18,10 +18,6 @@ import { EvalGraph } from "./EvalGraph";
 import { MarkBadge, MarkDot } from "./MarkBadge";
 import type { AnalysisPosition } from "./useGameBoard";
 
-function megabytes(bytes: number): string {
-  return (bytes / 1024 / 1024).toFixed(1);
-}
-
 /** 読み筋を盤で見ているときの状態 */
 export type PvPlayback = {
   /** 開いたときの読み筋（日本語） */
@@ -252,24 +248,6 @@ export function AnalysisPanel({
           このブラウザの中で将棋エンジンを動かして、評価値のグラフと最善手を出します。初めは約 6MB
           を読み込みます。
         </p>
-      )}
-      {engine.status === "loading" && (
-        <div className={`grid gap-1 ${wide}`} aria-live="polite">
-          <progress
-            className="h-2 w-full accent-primary"
-            max={engine.progress?.total ?? 1}
-            value={engine.progress?.loaded ?? 0}
-            aria-label="エンジンの読み込み"
-          />
-          <p className="text-[0.8rem] text-ink-soft">
-            {engine.progress && engine.progress.loaded >= engine.progress.total
-              ? "エンジンを起動しています（初回は数十秒かかることがあります）"
-              : "エンジンを読み込んでいます"}
-            {engine.progress &&
-              engine.progress.loaded < engine.progress.total &&
-              `（${megabytes(engine.progress.loaded)} / ${megabytes(engine.progress.total)} MB）`}
-          </p>
-        </div>
       )}
       {engine.status === "error" && (
         <p role="alert" className={`text-[0.85rem] font-extrabold text-primary-ink ${wide}`}>
@@ -579,10 +557,9 @@ export function CompactAnalysis({
             {engine.status === "error"
               ? `解析できませんでした: ${engine.message}`
               : (unavailable ??
+                // 読み込み中の進み具合は、解析のボタンの中だけに出す
                 (engine.status === "loading"
-                  ? engine.progress && engine.progress.loaded < engine.progress.total
-                    ? `エンジンを読み込んでいます（${megabytes(engine.progress.loaded)} / ${megabytes(engine.progress.total)} MB）`
-                    : "エンジンを起動しています（初回は数十秒かかることがあります）"
+                  ? ""
                   : (hint ?? "ブラウザの中で解析します（初回は約 6MB）")))}
           </p>
         )}
