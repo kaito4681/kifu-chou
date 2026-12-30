@@ -15,7 +15,13 @@ import {
   saveCached,
   type CachedAnalysis,
 } from "./cache";
-import { browserInfo, hashMb, readEngineCount, saveEngineCount } from "./engine-config";
+import {
+  browserInfo,
+  hashMb,
+  keepEngineCount,
+  readEngineCount,
+  saveEngineCount,
+} from "./engine-config";
 import type { LoadProgress, UsiEngine } from "./engine";
 import {
   AnalysisRunner,
@@ -218,8 +224,11 @@ export function useAnalysis({
           // 測らなかったとき（局面がない棋譜）は覚えない
           if (allStarted && count !== null && samples.length > 0)
             saveEngineCount({ cpus: navigator.hardwareConcurrency, planned, count });
+          else keepEngineCount(planned);
         } else if (!saved && allStarted) {
           saveEngineCount({ cpus: navigator.hardwareConcurrency, planned, count: loaded.length });
+        } else if (!saved) {
+          keepEngineCount(planned);
         }
         const usi = engines[0] as UsiEngine;
         const { manifest } = usi;

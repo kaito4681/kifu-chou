@@ -172,6 +172,24 @@ export function readEngineCount(): SavedEngineCount | null {
   return null;
 }
 
+/**
+ * 上限が上がって測り直そうとしたのに、その回の数を覚えられなかったとき（一部のエンジンが起動できなかった・
+ * 測るのに失敗した）に呼ぶ。前に覚えていた数はそのまま使い、測り直したことだけを書き戻して、
+ * 開くたびに測り直さないようにする（planned を今の予定の数にすると、上限で止まっていたことにならない）
+ */
+export function keepEngineCount(planned: number): void {
+  try {
+    const v = JSON.parse(
+      localStorage.getItem(ENGINE_COUNT_KEY) ?? "null",
+    ) as SavedEngineCount | null;
+    if (v && v.cpus === navigator.hardwareConcurrency && v.count >= 1 && planned > v.planned) {
+      saveEngineCount({ ...v, planned });
+    }
+  } catch {
+    // 読めなければ何もしない
+  }
+}
+
 export function saveEngineCount(v: SavedEngineCount): void {
   try {
     localStorage.setItem(ENGINE_COUNT_KEY, JSON.stringify(v));

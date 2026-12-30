@@ -9,6 +9,7 @@ import {
   threadedPlan,
   readEngineCount,
   saveEngineCount,
+  keepEngineCount,
 } from "./engine-config";
 import type { EngineManifest } from "./manifest";
 
@@ -184,6 +185,14 @@ describe("readEngineCount", () => {
     // 前の上限 6 で、減らさずに 6 つ並べていた。今の上限は 8
     saveEngineCount({ cpus: 16, planned: 6, count: 6 });
     expect(readEngineCount()).toBeNull();
+  });
+
+  it("stops measuring again after a re-measure whose result could not be saved", () => {
+    saveEngineCount({ cpus: 16, planned: 6, count: 6 });
+    expect(readEngineCount()).toBeNull();
+    // 測り直した回に、一部のエンジンが起動できず数を覚えられなかった
+    keepEngineCount(8);
+    expect(readEngineCount()?.count).toBe(6);
   });
 
   it("keeps a count that was reduced by measuring, even if the cap grew", () => {
