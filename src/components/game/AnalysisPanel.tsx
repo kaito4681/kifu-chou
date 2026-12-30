@@ -556,7 +556,6 @@ export function CompactAnalysis({
           <div ref={pvLines.ref} className="flex min-h-8 flex-1 flex-col">
             <ol
               className="flex h-8 shrink-0 flex-wrap content-start items-center gap-x-1 overflow-hidden text-[0.78rem] leading-8"
-              style={pvLines.height ? { height: pvLines.height } : undefined}
               aria-label={thinking ? "読み筋（読んでいます）" : "読み筋"}
             >
               <li className="shrink-0 text-ink-soft">
@@ -593,25 +592,28 @@ export function CompactAnalysis({
 const PV_LINE_REM = 2;
 
 /**
- * 箱の高さを測り、読み筋の 1 行の高さの倍数に切り下げた高さを返す（行の途中で切れて、手が半分だけ見えないように）
+ * 箱の高さを測り、中の読み筋（最初の子）の高さを、1 行の高さの倍数に切り下げた高さにする（行の途中で切れて、手が半分だけ見えないように）。
+ * 測る前に読み筋の高さを 1 行に戻す。親が高さを決めない並び（スマホを横に向けたときなど）では、箱の高さは中身で決まるので、
+ * 前に決めた高さのまま縦長に残らないようにする
  */
 function useWholeLines<T extends HTMLElement>() {
   // 箱は解析を始めてから出てくるので、ref ではなく state で受け取り、出てきたら測る
   const [el, ref] = useState<T | null>(null);
-  const [height, setHeight] = useState<number | null>(null);
   useLayoutEffect(() => {
-    if (!el || typeof ResizeObserver === "undefined") return;
+    const list = el?.firstElementChild;
+    if (!el || !(list instanceof HTMLElement) || typeof ResizeObserver === "undefined") return;
     const measure = () => {
       const line = PV_LINE_REM * parseFloat(getComputedStyle(document.documentElement).fontSize);
+      list.style.height = "";
       const lines = Math.max(1, Math.floor((el.clientHeight + 0.5) / line));
-      setHeight(lines * line);
+      list.style.height = `${lines * line}px`;
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
   }, [el]);
-  return { ref, height };
+  return { ref };
 }
 
 /**
