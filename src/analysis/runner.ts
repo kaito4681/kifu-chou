@@ -147,7 +147,10 @@ export type RunnerOptions = {
    * 1 局面読み終えるたびに呼ぶ（保存用）。complete は、全体の解析と悪手の確かめをどちらも終えたか
    */
   onProgress?: (progress: RunnerProgress) => void;
+  /** 1 つ目のエンジンが止まった（解析を続けられない） */
   onError?: (error: unknown) => void;
+  /** 2 つ目からのエンジンが止まったので外した（残りのエンジンで読み続ける） */
+  onEngineLost?: (engine: SearchEngine, error: unknown) => void;
 };
 
 /** エンジンの結果（手番の側から見た値）を、先手から見た値の PositionEval にする */
@@ -185,7 +188,8 @@ type Slot = {
 };
 
 export class AnalysisRunner {
-  private readonly slots: Slot[];
+  /** 並べたエンジン。2 つ目からのエンジンが止まったら、そのエンジンだけ外す */
+  private slots: Slot[];
   private readonly game: RunnerGame;
   private readonly opts: RunnerOptions;
   private readonly evals: (PositionEval | null)[];
@@ -319,8 +323,8 @@ export class AnalysisRunner {
     const busy = new Set<number>();
     for (const slot of this.slots) {
       const job = slot.running;
-      if (slot !== except && job && (job.kind === "pass" || job.kind === "verify"))
-        busy.add(job.ply);
+      // 1 つ目のエンジンが今の局面として読んでいる局面も、ほかのエンジンには読ませない
+      if (slot !== except && job && job.kind !== "position") busy.add(job.ply);
     }
     return busy;
   }
@@ -468,6 +472,15 @@ export class AnalysisRunner {
         slot.lastWasCurrent = job.kind === "current" || job.kind === "position";
       } catch (e) {
         if (this.disposed) return;
+        if (slot !== this.primary) {
+          // 2 つ目からのエンジンが止まったら、そのエンジンだけ外し、読んでいた局面はほかのエンジンが読む
+          slot.running = null;
+          this.slots = this.slots.filter((s) => s !== slot);
+          this.opts.onEngineLost?.(slot.engine, e);
+          this.emit();
+          this.kick();
+          return;
+        }
         this.passRunning = false;
         this.emit();
         this.disposed = true;

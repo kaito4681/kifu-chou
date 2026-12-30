@@ -638,6 +638,48 @@ describe("AnalysisRunner", () => {
     expect(snapshots.at(-1)?.evals.map((e) => e?.score?.cp)).toEqual([10, -20, 30]);
   });
 
+  it("drops a helper engine that stops and keeps reading on the others", async () => {
+    const a = new FakeEngine();
+    const b = new FakeEngine();
+    const lost = vi.fn();
+    const onError = vi.fn();
+    const snapshots: RunnerSnapshot[] = [];
+    const runner = new AnalysisRunner([a, b], game, {
+      passMovetimeMs: 200,
+      currentLimitMs: 1000,
+      onChange: (s) => snapshots.push(s),
+      onEngineLost: lost,
+      onError,
+    });
+    runner.startPass();
+    await flush();
+    expect(b.calls.map((c) => c.position)).toEqual([game.positions[1]]);
+    b.calls.shift()?.reject(new Error("worker died"));
+    await flush();
+    expect(lost).toHaveBeenCalledWith(b, expect.any(Error));
+    expect(onError).not.toHaveBeenCalled();
+    expect(snapshots.at(-1)?.engines).toBe(1);
+    // 止まったエンジンが読んでいた局面は、残ったエンジンが読む
+    await a.finish(10);
+    expect(a.calls.map((c) => c.position)).toEqual([game.positions[1]]);
+  });
+
+  it("does not let another engine read the position the first engine reads as the current one", async () => {
+    const a = new FakeEngine();
+    const b = new FakeEngine();
+    const runner = new AnalysisRunner([a, b], game, {
+      passMovetimeMs: 200,
+      currentLimitMs: 1000,
+      onChange: () => {},
+    });
+    runner.setCurrent(0);
+    await flush();
+    runner.startPass();
+    await flush();
+    expect(a.calls.map((c) => c.position)).toEqual([game.positions[0]]);
+    expect(b.calls.map((c) => c.position)).toEqual([game.positions[1]]);
+  });
+
   it("reads the current position only on the first engine", async () => {
     const a = new FakeEngine();
     const b = new FakeEngine();

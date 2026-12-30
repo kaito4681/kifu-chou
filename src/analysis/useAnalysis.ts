@@ -15,7 +15,7 @@ import {
   saveCached,
   type CachedAnalysis,
 } from "./cache";
-import { readEngineCount, saveEngineCount } from "./engine-config";
+import { browserInfo, hashMb, readEngineCount, saveEngineCount } from "./engine-config";
 import type { LoadProgress, UsiEngine } from "./engine";
 import {
   AnalysisRunner,
@@ -177,38 +177,45 @@ export function useAnalysis({
         if (import.meta.env.SSR) return;
         const { loadEngines, engineLabel } = await import("./engine");
         const saved = readEngineCount();
-        const loaded = await loadEngines({
+        const { engines: loaded, planned } = await loadEngines({
           onProgress: (progress) => setEngine({ status: "loading", progress }),
           signal: abort.signal,
           maxEngines: saved?.count,
         });
+        // 起動したエンジンは、失敗したときや対局を離れたときに止められるよう、すぐ覚えておく
+        enginesRef.current = loaded;
         // 読み込みのあいだに対局を離れたら、エンジンを捨てて何もしない
         if (abort.signal.aborted) {
-          for (const e of loaded) e.dispose();
+          shutdown();
           return;
         }
         // 初めてなら、実際の速さを測って並べる数を決め、多すぎる分は止める（決めた数は覚えておく）
         let engines = loaded;
+        // 予定より少なくしか起動できなかった回（メモリーが一時的に足りないなど）の数は覚えない
+        const allStarted = loaded.length === planned;
         if (!saved && loaded.length > 2) {
           const { fitEngineCount } = await import("./fit");
-          const step = Math.max(1, Math.floor(game.positions.length / 8));
-          const samples = game.positions.filter((_, i) => i % step === 0);
+          // 最後の局面（詰みで指し手がないことがある）は、速さを測るのに使わない
+          const candidates = game.positions.slice(0, -1);
+          const step = Math.max(1, Math.floor(candidates.length / 8));
+          const samples = candidates.filter((_, i) => i % step === 0);
           const count = await fitEngineCount(loaded, samples);
           if (abort.signal.aborted) {
-            for (const e of loaded) e.dispose();
+            shutdown();
             return;
           }
-          for (const e of loaded.slice(count)) e.dispose();
-          engines = loaded.slice(0, count);
-          saveEngineCount({ cpus: navigator.hardwareConcurrency, planned: loaded.length, count });
-        } else if (!saved) {
-          saveEngineCount({
-            cpus: navigator.hardwareConcurrency,
-            planned: loaded.length,
-            count: loaded.length,
-          });
+          if (count < loaded.length) {
+            for (const e of loaded.slice(count)) e.dispose();
+            engines = loaded.slice(0, count);
+            enginesRef.current = engines;
+            // 減らしたぶん、残ったエンジンの置換表を大きくする
+            const hash = hashMb(browserInfo().deviceMemory, count);
+            await Promise.all(engines.map((e) => e.setHash(hash)));
+          }
+          if (allStarted) saveEngineCount({ cpus: navigator.hardwareConcurrency, planned, count });
+        } else if (!saved && allStarted) {
+          saveEngineCount({ cpus: navigator.hardwareConcurrency, planned, count: loaded.length });
         }
-        enginesRef.current = engines;
         const usi = engines[0] as UsiEngine;
         const { manifest } = usi;
         const label = engineLabel(manifest);
@@ -242,8 +249,15 @@ export function useAnalysis({
             });
           },
           onError: (e) => fail(e),
+          // 2 つ目からのエンジンが止まったら、そのエンジンだけ捨てて、残りで読み続ける
+          onEngineLost: (lost) => {
+            const e = lost as UsiEngine;
+            e.dispose();
+            enginesRef.current = enginesRef.current.filter((x) => x !== e);
+          },
         });
-        for (const e of engines) e.onFailure((err) => fail(err));
+        // 1 つ目のエンジンが止まったら、解析を止めて起動し直す（2 つ目からはランナーが外す）
+        usi.onFailure((err) => fail(err));
         runnerRef.current = runner;
         setSnapshot(runner.snapshot());
         // 画面には、スレッドの数と並べたエンジンの数も出す（保存する名前には入れない）

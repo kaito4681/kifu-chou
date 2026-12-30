@@ -97,7 +97,8 @@ export async function fetchManifest(signal?: AbortSignal): Promise<EngineManifes
  * エンジンと評価関数を読み込み、USI で使える状態にする。CPU の数に合わせて、エンジンを 1 つ以上並べて起動する
  * （それぞれ別の局面を読む。ファイルは 1 回だけ読み込み、エンジンごとに写しを渡す）。
  * ページが crossOriginIsolated ならスレッド版を先に試し、起動できなければ 1 スレッド版で動かす。
- * 並べたうちの一部が起動できなかったときは、起動できたものだけを使う。
+ * 並べたうちの一部が起動できなかったときは、起動できたものだけを使う。ただし 1 つ目（今の局面を読むエンジン）が
+ * 起動できなかったら、その版はあきらめて次の版（1 スレッド版）を試す。
  * WebAssembly が使えないブラウザや、読み込みに失敗したときは Error を投げる。
  */
 export async function loadEngines({
@@ -109,7 +110,7 @@ export async function loadEngines({
   signal?: AbortSignal;
   /** 並べるエンジンの数の上限（前に測って決めた数。なければ CPU とメモリーの量から決めた数） */
   maxEngines?: number;
-} = {}): Promise<UsiEngine[]> {
+} = {}): Promise<{ engines: UsiEngine[]; planned: number }> {
   if (typeof WebAssembly !== "object" || typeof Worker === "undefined") {
     throw new Error("このブラウザは WebAssembly か Web Worker に対応していません");
   }
@@ -170,7 +171,9 @@ export async function loadEngines({
       for (const e of engines) e.dispose();
       break;
     }
-    if (engines.length > 0) return engines;
+    // 1 つ目が起動できていれば、起動できたものだけで読む
+    if (started[0]?.status === "fulfilled") return { engines, planned: choice.threads.length };
+    for (const e of engines) e.dispose();
     const failed = started.find((r) => r.status === "rejected");
     lastError = failed?.status === "rejected" ? failed.reason : lastError;
     if (choice.build === threadedBuild) threadedFailed = true;
@@ -322,6 +325,19 @@ export class UsiEngine implements SearchEngine {
 
   stop(): void {
     this.send("stop");
+  }
+
+  /** 置換表の大きさを変える（探索の順番に並べて、探索していないときに行う。中身は消える） */
+  setHash(hashMb: number): Promise<void> {
+    const run = async () => {
+      const readyok = this.waitFor((l) => l === "readyok", { timeoutMs: START_TIMEOUT_MS });
+      this.send(`setoption name USI_Hash value ${hashMb}`);
+      this.send("isready");
+      await readyok;
+    };
+    const next = this.queue.then(run, run);
+    this.queue = next.catch(() => undefined);
+    return next;
   }
 
   /**

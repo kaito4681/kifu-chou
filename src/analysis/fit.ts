@@ -31,22 +31,28 @@ export async function fitEngineCount(
 ): Promise<number> {
   if (engines.length <= 2 || positions.length === 0) return engines.length;
   const position = (i: number) => positions[i % positions.length] as string;
-  const nps = (nodes: number | null) => (nodes ?? 0) / (sampleMs / 1000);
+  // 速さは実際にかかった時間で割る（詰みを読み切るなどで早く終わった局面で、低く見積もらないように）
+  const measure = async (engine: SearchEngine, pos: string) => {
+    const start = performance.now();
+    const result = await engine.search(pos, sampleMs);
+    const seconds = Math.max(0.05, (performance.now() - start) / 1000);
+    return (result.nodes ?? 0) / seconds;
+  };
 
   // 1 つだけのときの速さ。最初の 1 回は準備（置換表など）で遅いことがあるので、2 回測って速い方を使う
   const helper = engines[1] as SearchEngine;
   let solo = 0;
   for (let i = 0; i < 2; i++) {
-    solo = Math.max(solo, nps((await helper.search(position(i), sampleMs)).nodes));
+    solo = Math.max(solo, await measure(helper, position(i)));
   }
   if (solo <= 0) return engines.length;
 
   /** n 個を同時に動かしたとき、2 つ目から n 個目の速さの平均が十分か */
   const fits = async (n: number) => {
-    const results = await Promise.all(
-      engines.slice(0, n).map((e, i) => e.search(position(i + 2), sampleMs)),
+    const speeds = await Promise.all(
+      engines.slice(0, n).map((e, i) => measure(e, position(i + 2))),
     );
-    const helpers = results.slice(1).map((r) => nps(r.nodes));
+    const helpers = speeds.slice(1);
     const average = helpers.reduce((a, b) => a + b, 0) / helpers.length;
     return average >= solo * minRatio;
   };

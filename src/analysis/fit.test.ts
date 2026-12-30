@@ -53,6 +53,25 @@ describe("fitEngineCount", () => {
     expect(await fitEngineCount(engines, positions, { sampleMs: 100 })).toBe(2);
   });
 
+  it("measures the speed by the time the search really took", async () => {
+    // 1 つだけのときは 400 ミリ秒で 400 局面。並べたときは 100 ミリ秒で終わって 100 局面（同じ速さ）
+    let concurrent = 0;
+    const engines: SearchEngine[] = Array.from({ length: 4 }, () => ({
+      stopsEarly: true,
+      stop() {},
+      async search(): Promise<SearchResult> {
+        concurrent++;
+        await Promise.resolve();
+        const alone = concurrent === 1;
+        const ms = alone ? 400 : 100;
+        await new Promise((r) => setTimeout(r, ms));
+        concurrent--;
+        return { score: null, pv: [], depth: 1, nodes: ms, bestmove: "resign" };
+      },
+    }));
+    expect(await fitEngineCount(engines, positions, { sampleMs: 400 })).toBe(4);
+  });
+
   it("does not measure when there are two engines or fewer", async () => {
     const { engines, calls } = fakeCpu(2, 1);
     expect(await fitEngineCount(engines, positions, { sampleMs: 100 })).toBe(2);
