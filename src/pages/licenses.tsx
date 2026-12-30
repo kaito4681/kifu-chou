@@ -5,11 +5,17 @@ import { BackLink } from "../components/BackLink";
 const REPO = "https://github.com/kaito4681/kifu-chou";
 const YANEURAOU = "https://github.com/yaneurao/YaneuraOu";
 
+/**
+ * 文の折り返し。日本語は文節で折り返す（auto-phrase は Chrome だけ）。ファイル名やビルドの名前のような
+ * 長い英数字の並びは、どのブラウザでも枠からはみ出さないよう、途中でも折り返す
+ */
+const wrap = "[word-break:auto-phrase] [overflow-wrap:anywhere]";
+
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="mt-6 card px-4 py-5 md:px-6">
+    <div className="mt-6 min-w-0 card px-4 py-5 md:px-6">
       <h2 className="text-[1.1rem] font-black">{title}</h2>
-      <div className="mt-2 grid gap-2 text-[0.92rem] [word-break:auto-phrase]">{children}</div>
+      <div className={`mt-2 grid min-w-0 gap-2 text-[0.92rem] ${wrap}`}>{children}</div>
     </div>
   );
 }
@@ -53,7 +59,7 @@ export default function LicensesPage() {
     <section className="container-page max-w-205 pt-4 pb-8 md:pt-6">
       <BackLink />
       <h1 className="mt-2 page-title">ライセンス</h1>
-      <p className="mt-3 text-[0.92rem] [word-break:auto-phrase]">
+      <p className={`mt-3 text-[0.92rem] ${wrap}`}>
         対局の解析では、次のソフトウェアをブラウザの中で動かしています。エンジンは別の Web Worker
         で動き、ページとは USI の文字だけでやりとりします。解析はサーバーでは行いません。
       </p>
@@ -61,8 +67,21 @@ export default function LicensesPage() {
       <Section title="やねうら王（将棋エンジン）">
         <p>
           GNU General Public License version 3（GPL-3.0）。WebAssembly
-          にビルドしたもの（/engine/yaneuraou.wasm、yaneuraou.js、yaneuraou-threads.wasm、yaneuraou-threads.js、usi-worker.js）を配っています。
+          にビルドした次のファイルを配っています（/engine/ の下）。
         </p>
+        <ul className="flex flex-wrap gap-1.5">
+          {[
+            "yaneuraou.wasm",
+            "yaneuraou.js",
+            "yaneuraou-threads.wasm",
+            "yaneuraou-threads.js",
+            "usi-worker.js",
+          ].map((name) => (
+            <li key={name}>
+              <code className="rounded-md bg-tint px-1.5 py-0.5 text-[0.85rem]">{name}</code>
+            </li>
+          ))}
+        </ul>
         <ul className="grid list-disc gap-1 pl-5">
           <li>
             ライセンス全文: <A href="/licenses/GPL-3.0.txt">GPL-3.0</A>
@@ -84,8 +103,8 @@ export default function LicensesPage() {
           </li>
           {manifest && (
             <li>
-              ビルドの設定: {manifest.engine.edition}・Emscripten {manifest.engine.emsdk}・1
-              スレッド版
+              ビルドの設定: <code className="break-all">{manifest.engine.edition}</code>・Emscripten{" "}
+              {manifest.engine.emsdk}・1 スレッド版
               {manifest.builds?.threaded &&
                 `と、スレッド版（${manifest.builds.threaded.maxThreads} スレッドまで）`}
             </li>
