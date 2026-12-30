@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { graphData } from "../../analysis/graph";
 import type { MoveMark } from "../../analysis/score";
+import { PASS_MAX_MS, PASS_MOVETIMES } from "../../analysis/runner";
 import { useAnalysis } from "../../analysis/useAnalysis";
 import { downloadBaseName } from "../../games/labels";
 import type { GameDetail } from "../../games/types";
@@ -25,7 +26,7 @@ import { isOneMoveAhead, type ShownSequence } from "../shogi/types";
 import { graphSummary } from "../../analysis/graph";
 import { MARK_LABEL, MARK_SYMBOL } from "../../analysis/score";
 import { EvalGraph } from "./EvalGraph";
-import { AnalysisPanel, CompactAnalysis, currentEval, DEPTHS, DepthPicker } from "./AnalysisPanel";
+import { AnalysisPanel, CompactAnalysis, currentEval, PassDepthPicker } from "./AnalysisPanel";
 import { BoardEditor } from "./BoardEditor";
 import { MarkBadge, MarkDot } from "./MarkBadge";
 import { useGameBoard } from "./useGameBoard";
@@ -61,8 +62,8 @@ const miniBase =
 const mini = `${miniBase} border-line-strong bg-surface text-ink enabled:hover:border-primary enabled:hover:text-primary-ink`;
 const miniMain = `${miniBase} border-primary bg-primary text-on-primary enabled:hover:bg-primary-hover`;
 
-/** 読みの深さを覚えておく localStorage のキー */
-const DEPTH_KEY = "kifu-chou:analysis-depth";
+/** 全体の解析の深さ（1 局面の時間）を覚えておく localStorage のキー */
+const PASS_DEPTH_KEY = "kifu-chou:pass-depth";
 
 const MODE_CHIP = {
   variation: "bg-variation text-surface",
@@ -123,20 +124,20 @@ export function GameReplay({
   const inVariation = view.inVariation && variation !== null;
   const mode = editor ? "edit" : view.pv ? "pv" : inVariation ? "variation" : "game";
 
-  // 読みの深さ（今の局面を読む時間）。このブラウザに覚えておく
-  const [depthMs, setDepthMs] = useState<number>(DEPTHS[0].ms);
+  // 全体の解析の深さ（1 局面どこまでの時間で読み直すか）。このブラウザに覚えておく
+  const [passDepthMs, setPassDepthMs] = useState<number>(PASS_MAX_MS);
   useEffect(() => {
     try {
-      const saved = Number(localStorage.getItem(DEPTH_KEY));
-      if (DEPTHS.some((d) => d.ms === saved)) setDepthMs(saved);
+      const saved = Number(localStorage.getItem(PASS_DEPTH_KEY));
+      if ((PASS_MOVETIMES as readonly number[]).includes(saved)) setPassDepthMs(saved);
     } catch {
-      // 読めなければふつうの深さのまま
+      // 読めなければ既定の深さのまま
     }
   }, []);
-  const changeDepth = (ms: number) => {
-    setDepthMs(ms);
+  const changePassDepth = (ms: number) => {
+    setPassDepthMs(ms);
     try {
-      localStorage.setItem(DEPTH_KEY, String(ms));
+      localStorage.setItem(PASS_DEPTH_KEY, String(ms));
     } catch {
       // 覚えられなくても、このページのあいだは使う
     }
@@ -148,7 +149,7 @@ export function GameReplay({
     record,
     replay,
     target: board.analysis?.target ?? null,
-    currentMovetimeMs: depthMs,
+    passMaxMs: passDepthMs,
   });
   const { evals, deep, sides, moves } = analysis;
   const graph = useMemo(
@@ -641,7 +642,8 @@ export function GameReplay({
    * 分岐の操作は盤の下の名前の行の左に、読み筋の操作は解析の欄の中に出す（この欄の高さを変えないため）
    */
   const phoneDock = (
-    <div className="mt-auto flex min-h-0 flex-col gap-1.5 md:hidden">
+    // 盤の下にすき間ができる画面では、解析の欄をのばして読み筋を何行も出す（のばしきれない分は、上にすき間を残して下に寄せる）
+    <div className="mt-auto flex min-h-0 flex-col justify-end gap-1.5 md:hidden phone:flex-1">
       {/* 読み上げ用の今の局面（見た目は盤の下の名前の行の左に出している） */}
       <p className="sr-only" aria-live="polite">
         {status.chip ? `${status.chip} ` : ""}
@@ -711,7 +713,7 @@ export function GameReplay({
         onPlayBest={nav.playUsi}
         onAdoptPv={nav.adoptPv}
         hint={endHint}
-        className="shrink-0"
+        fill
       />
     </div>
   );
@@ -805,9 +807,14 @@ export function GameReplay({
           aria-labelledby="depth-title-phone"
         >
           <h2 id="depth-title-phone" className="text-[0.95rem] font-black">
-            読みの深さ
+            全体の解析の深さ
           </h2>
-          <DepthPicker value={depthMs} onChange={changeDepth} />
+          <PassDepthPicker
+            view={analysis}
+            total={total}
+            value={passDepthMs}
+            onChange={changePassDepth}
+          />
         </section>
         {downloads("mt-2 rounded-xl bg-tint/60 px-3 pt-2.5 pb-3", "downloads-title-phone")}
         {info && (
@@ -950,7 +957,7 @@ export function GameReplay({
             onClosePv={nav.closePv}
             closeLabel={returnLabel}
             onPlayBest={nav.playUsi}
-            depth={{ value: depthMs, onChange: changeDepth }}
+            passDepth={{ value: passDepthMs, onChange: changePassDepth }}
           />
         </div>
 

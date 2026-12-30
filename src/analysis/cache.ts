@@ -1,24 +1,24 @@
 /**
  * 解析結果をブラウザ（IndexedDB）に覚えておく。サーバーには送らない。
- * 保存の形式・対局 ID・エンジンの版・評価関数・1 局面の時間 が同じなら、同じ結果として使う。
+ * 保存の形式・対局 ID・エンジンの版・評価関数 が同じなら、同じ結果として使う。
  */
 import type { PositionEval } from "./runner";
 
 const DB_NAME = "kifu-analysis";
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 const STORE = "analyses";
 
 /**
  * 保存の形式。悪手の決め方や保存する中身を変えたら上げる（古い形式の結果は使わず、読み直す）。
- * 1: 全体の解析だけ。2: 長く読んだ結果（deep）を足し、悪手を勝率で決めて確かめるようにした
+ * 1: 全体の解析だけ。2: 長く読んだ結果（deep）を足し、悪手を勝率で決めて確かめるようにした。
+ * 3: 全体の解析を時間をのばして読み直すようにし、1 局面の時間をキーから外して局面ごとに持つ（evalMs）
  */
-export const CACHE_FORMAT = 2;
+export const CACHE_FORMAT = 3;
 
 export type CacheKeyParts = {
   gameId: string;
   engineId: string;
   evalId: string;
-  movetimeMs: number;
 };
 
 export type CachedAnalysis = CacheKeyParts & {
@@ -30,25 +30,37 @@ export type CachedAnalysis = CacheKeyParts & {
   engineLabel: string;
   /** evals[n] は n 手指したあとの局面。まだ読んでいなければ null */
   evals: (PositionEval | null)[];
+  /** evals をそれぞれ 1 局面何ミリ秒で読んだか（まだなら 0） */
+  evalMs: number[];
   /** 長く読んだ結果（今の局面の解析・悪手の確かめ）。deep[n] は n 手指したあとの局面 */
   deep: (PositionEval | null)[];
-  /** 全部の局面を読み、悪手も確かめ終えたか */
+  /** deep をそれぞれ何ミリ秒読んだか（ない古い結果は、どれも CURRENT_MOVETIME_MS 読んだものとして扱う） */
+  deepMs?: number[];
+  /** 選んだ時間まで全部の局面を読み直し、悪手も確かめ終えたか */
   complete: boolean;
   /** 保存した日時（unix ミリ秒） */
   updatedAt: number;
 };
 
 /** IndexedDB のキー（keyPath の順に並べた配列） */
-export const KEY_PATH = ["format", "gameId", "engineId", "evalId", "movetimeMs"] as const;
+export const KEY_PATH = ["format", "gameId", "engineId", "evalId"] as const;
 
-export function cacheKey({ gameId, engineId, evalId, movetimeMs }: CacheKeyParts) {
-  return [CACHE_FORMAT, gameId, engineId, evalId, movetimeMs] as [
-    number,
-    string,
-    string,
-    string,
-    number,
-  ];
+export function cacheKey({ gameId, engineId, evalId }: CacheKeyParts) {
+  return [CACHE_FORMAT, gameId, engineId, evalId] as [number, string, string, string];
+}
+
+/** 形式 2 の結果（1 局面の時間をキーに持つ）を形式 3 に直す。どの局面も、その時間で読んだものとする */
+export function migrateV2(old: Record<string, unknown>): CachedAnalysis | null {
+  const { movetimeMs, ...rest } = old;
+  if (old.format !== 2 || typeof movetimeMs !== "number" || !Array.isArray(old.evals)) return null;
+  const evals = old.evals as (PositionEval | null)[];
+  return {
+    ...(rest as Omit<CachedAnalysis, "format" | "evalMs">),
+    format: CACHE_FORMAT,
+    evalMs: evals.map((e) => (e ? movetimeMs : 0)),
+    // 読み直す時間をのばしたので、続きを読めるよう「読み終えた」とはしない
+    complete: false,
+  };
 }
 
 /** 覚えておいた結果が、この棋譜に使えるか（手数と指し手が同じか） */
@@ -62,18 +74,22 @@ export function isUsable(
     record.movesHash === movesHash &&
     Array.isArray(record.evals) &&
     record.evals.length === positions &&
+    Array.isArray(record.evalMs) &&
+    record.evalMs.length === positions &&
     Array.isArray(record.deep) &&
     record.deep.length === positions
   );
 }
 
-/** 同じ対局の結果のうち、使えるものを新しい順に並べて最初のものを返す */
+/**
+ * 同じ対局の結果のうち、見せるものを選ぶ（エンジンの版が違うなどで複数あれば、読み終えたもの、新しいものの順）
+ */
 export function pickLatest(
   records: readonly CachedAnalysis[],
-  game: { movesHash: string; positions: number; movetimeMs: number },
+  game: { movesHash: string; positions: number },
 ): CachedAnalysis | undefined {
   return records
-    .filter((r) => r.movetimeMs === game.movetimeMs && isUsable(r, game))
+    .filter((r) => isUsable(r, game))
     .sort((a, b) => Number(b.complete) - Number(a.complete) || b.updatedAt - a.updatedAt)[0];
 }
 
@@ -85,11 +101,34 @@ let dbPromise: Promise<IDBDatabase> | null = null;
 function openDb(): Promise<IDBDatabase> {
   dbPromise ??= new Promise<IDBDatabase>((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
-    req.onupgradeneeded = () => {
-      // キーの形が変わったので、古い形式の結果は捨てて作り直す
-      if (req.result.objectStoreNames.contains(STORE)) req.result.deleteObjectStore(STORE);
-      const store = req.result.createObjectStore(STORE, { keyPath: [...KEY_PATH] });
-      store.createIndex("gameId", "gameId");
+    req.onupgradeneeded = (event) => {
+      const db = req.result;
+      const create = () => {
+        const store = db.createObjectStore(STORE, { keyPath: [...KEY_PATH] });
+        store.createIndex("gameId", "gameId");
+        return store;
+      };
+      if (!db.objectStoreNames.contains(STORE)) {
+        create();
+        return;
+      }
+      const old = req.transaction!.objectStore(STORE);
+      if (event.oldVersion !== 2) {
+        // キーの形が違う古い結果は捨てて作り直す
+        db.deleteObjectStore(STORE);
+        create();
+        return;
+      }
+      // 版 2 の結果は、形式 3 に直して残す
+      const all = old.getAll();
+      all.onsuccess = () => {
+        db.deleteObjectStore(STORE);
+        const store = create();
+        for (const r of all.result as Record<string, unknown>[]) {
+          const migrated = migrateV2(r);
+          if (migrated) store.put(migrated);
+        }
+      };
     };
     req.onsuccess = () => {
       const db = req.result;
@@ -135,7 +174,6 @@ export async function loadLatestForGame(game: {
   gameId: string;
   movesHash: string;
   positions: number;
-  movetimeMs: number;
 }): Promise<CachedAnalysis | undefined> {
   if (!available()) return undefined;
   const db = await openDb();

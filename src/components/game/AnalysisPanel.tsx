@@ -1,7 +1,7 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { GraphData } from "../../analysis/graph";
 import { graphSummary } from "../../analysis/graph";
-import { targetKey } from "../../analysis/runner";
+import { CURRENT_LIMIT_MS, PASS_MOVETIMES, passStages, targetKey } from "../../analysis/runner";
 import {
   describeScore,
   formatScoreCompact,
@@ -28,6 +28,9 @@ export type PvPlayback = {
   /** 何手目まで指した局面を見ているか（0 は読んだ局面） */
   index: number;
 };
+
+/** 今の局面を読む時間の上限（秒） */
+const CURRENT_LIMIT_S = CURRENT_LIMIT_MS / 1000;
 
 /** スマホで、解析の欄の 2 列（評価値の行・解析のボタン）をまたぐ行 */
 const wide = "max-md:col-span-2";
@@ -181,7 +184,7 @@ export function AnalysisPanel({
   onClosePv,
   closeLabel,
   onPlayBest,
-  depth,
+  passDepth,
   className = "",
 }: {
   view: AnalysisView;
@@ -202,8 +205,8 @@ export function AnalysisPanel({
   onClosePv: () => void;
   /** 最善手を押したとき、その手を盤で指す（分岐にする）。続けて押すと、読んだ最善手で進め続けられる */
   onPlayBest?: (usi: string) => void;
-  /** 読みの深さ（今の局面を読む時間）と、それを変えるとき。なければ選ぶ欄を出さない */
-  depth?: { value: number; onChange: (ms: number) => void };
+  /** 全体の解析の深さ（1 局面の時間）を選ぶ欄。なければ出さない */
+  passDepth?: { value: number; onChange: (ms: number) => void };
   /** 読み筋を閉じるボタンの言葉（本譜に戻る・分岐に戻る） */
   closeLabel: string;
   className?: string;
@@ -390,10 +393,15 @@ export function AnalysisPanel({
           )}
         </>
       )}
-      {depth && (
+      {passDepth && (
         <div className={`grid gap-1 ${wide}`}>
-          <span className="text-[0.8rem] text-ink-soft">読みの深さ</span>
-          <DepthPicker value={depth.value} onChange={depth.onChange} />
+          <span className="text-[0.8rem] text-ink-soft">全体の解析の深さ</span>
+          <PassDepthPicker
+            view={view}
+            total={total}
+            value={passDepth.value}
+            onChange={passDepth.onChange}
+          />
         </div>
       )}
     </section>
@@ -516,8 +524,17 @@ export function CompactAnalysis({
   onPlayBest,
   hint = null,
   onAdoptPv,
+  fill = false,
   className = "",
-}: Omit<Parameters<typeof AnalysisPanel>[0], "graphPly" | "branchPly" | "onSelect" | "depth"> & {
+}: Omit<
+  Parameters<typeof AnalysisPanel>[0],
+  "graphPly" | "branchPly" | "onSelect" | "passDepth"
+> & {
+  /**
+   * 親の残りの高さまでのばす（スマホで盤の下にすき間ができるとき、読み筋を何行も出す）。
+   * 高さは親の大きさだけで決まり、読み筋の長さでは変わらない
+   */
+  fill?: boolean;
   /** 読み筋の最後で ▶ を押したとき、その読み筋を分岐にする（そこから先を最善手で続けて読む） */
   onAdoptPv?: () => void;
   /** 分岐・本譜の最後で、▶ の働きを伝える一言 */
@@ -525,9 +542,11 @@ export function CompactAnalysis({
 }) {
   const { engine, evals, current } = view;
   const { key, shown, played } = currentEval(view, graph, position);
-  const pvMoves = (shown?.pv ?? []).slice(0, PV_LIMIT);
+  // のばしたときは、読み筋を全部渡して入るだけ出す（入らない手は行ごと隠す）
+  const pvMoves = fill ? (shown?.pv ?? []) : (shown?.pv ?? []).slice(0, PV_LIMIT);
   const pvTexts = position && shown ? pvTextsOnLine(position.line, position.origin, pvMoves) : [];
   const fullPv = playablePv(position, shown?.pv);
+  const pvLines = useWholeLines<HTMLDivElement>();
   const thinking =
     engine.status === "ready" && key !== null && current?.key === key && !current.final;
   const unavailable = position && !position.target ? position.unavailable : null;
@@ -536,7 +555,7 @@ export function CompactAnalysis({
   return (
     <section
       // 高さを決めておき、解析の前・読み込み中・読み筋を見ているときで、欄の高さ（と上の盤の位置）が変わらないようにする
-      className={`flex h-[5.125rem] min-h-0 flex-col gap-1 overflow-hidden card px-2.5 py-1.5 ${className}`}
+      className={`flex ${fill ? "min-h-[5.125rem] flex-1" : "h-[5.125rem] min-h-0"} flex-col gap-1 overflow-hidden card px-2.5 py-1.5 ${className}`}
       aria-label="解析"
     >
       <div className="flex min-w-0 items-center gap-2 text-[0.8rem]">
@@ -613,39 +632,69 @@ export function CompactAnalysis({
       ) : (
         started &&
         !unavailable && (
-          // 読み筋は 1 行に収める（はみ出した手は隠す）。押すとその手まで盤で見る。
-          // 読み筋を盤で見ているときの行（上）と同じ高さにして、切り替えても欄の高さが変わらないようにする
-          <ol
-            className="flex h-8 shrink-0 flex-wrap content-start items-center gap-x-1 overflow-hidden text-[0.78rem] leading-8"
-            aria-label={thinking ? "読み筋（読んでいます）" : "読み筋"}
-          >
-            <li className="shrink-0 text-ink-soft">
-              読み筋{thinking ? "…" : ""}
-              {shown?.depth ? (
-                <span className="ml-1 text-[0.7rem] tabular-nums">深さ{shown.depth}</span>
-              ) : null}
-            </li>
-            {pvTexts.length === 0 ? (
-              <li className="min-w-0 truncate text-ink-soft">{hint ?? "—"}</li>
-            ) : (
-              pvTexts.map((text, i) => (
-                <li key={`${i}-${text}`}>
-                  <button
-                    type="button"
-                    className="cursor-pointer rounded px-0.5 font-heading font-extrabold tabular-nums hover:bg-pv-soft"
-                    aria-label={`読み筋の${i + 1}手目 ${text} まで盤で見る`}
-                    onClick={() => onOpenPv(fullPv, i + 1)}
-                  >
-                    {text}
-                  </button>
-                </li>
-              ))
-            )}
-          </ol>
+          // 読み筋は、入るだけの行に収める（はみ出した手は行ごと隠す）。押すとその手まで盤で見る。
+          // のばさないときは 1 行で、読み筋を盤で見ているときの行（上）と同じ高さにし、切り替えても欄の高さが変わらないようにする
+          <div ref={pvLines.ref} className="flex min-h-8 flex-1 flex-col">
+            <ol
+              className="flex h-8 shrink-0 flex-wrap content-start items-center gap-x-1 overflow-hidden text-[0.78rem] leading-8"
+              aria-label={thinking ? "読み筋（読んでいます）" : "読み筋"}
+            >
+              <li className="shrink-0 text-ink-soft">
+                読み筋{thinking ? "…" : ""}
+                {shown?.depth ? (
+                  <span className="ml-1 text-[0.7rem] tabular-nums">深さ{shown.depth}</span>
+                ) : null}
+              </li>
+              {pvTexts.length === 0 ? (
+                <li className="min-w-0 truncate text-ink-soft">{hint ?? "—"}</li>
+              ) : (
+                pvTexts.map((text, i) => (
+                  <li key={`${i}-${text}`}>
+                    <button
+                      type="button"
+                      className="cursor-pointer rounded px-0.5 font-heading font-extrabold tabular-nums hover:bg-pv-soft"
+                      aria-label={`読み筋の${i + 1}手目 ${text} まで盤で見る`}
+                      onClick={() => onOpenPv(fullPv, i + 1)}
+                    >
+                      {text}
+                    </button>
+                  </li>
+                ))
+              )}
+            </ol>
+          </div>
         )
       )}
     </section>
   );
+}
+
+/** 読み筋の 1 行の高さ（leading-8） */
+const PV_LINE_REM = 2;
+
+/**
+ * 箱の高さを測り、中の読み筋（最初の子）の高さを、1 行の高さの倍数に切り下げた高さにする（行の途中で切れて、手が半分だけ見えないように）。
+ * 測る前に読み筋の高さを 1 行に戻す。親が高さを決めない並び（スマホを横に向けたときなど）では、箱の高さは中身で決まるので、
+ * 前に決めた高さのまま縦長に残らないようにする
+ */
+function useWholeLines<T extends HTMLElement>() {
+  // 箱は解析を始めてから出てくるので、ref ではなく state で受け取り、出てきたら測る
+  const [el, ref] = useState<T | null>(null);
+  useLayoutEffect(() => {
+    const list = el?.firstElementChild;
+    if (!el || !(list instanceof HTMLElement) || typeof ResizeObserver === "undefined") return;
+    const measure = () => {
+      const line = PV_LINE_REM * parseFloat(getComputedStyle(document.documentElement).fontSize);
+      list.style.height = "";
+      const lines = Math.max(1, Math.floor((el.clientHeight + 0.5) / line));
+      list.style.height = `${lines * line}px`;
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [el]);
+  return { ref };
 }
 
 /**
@@ -696,9 +745,8 @@ function AnalyzeToggle({
   disabled: boolean;
   className: string;
 }) {
-  const { engine, evals, passRunning, verifying } = view;
+  const { engine, passRunning, passStage, verifying, resting } = view;
   const on = engine.status === "loading" || engine.status === "ready";
-  const done = evals ? evals.filter((e) => e !== null).length : 0;
   // 読み込み中は、ボタンそのものを左から塗って進み具合を見せる（読み終えたら起動を待つあいだ点滅させる）
   const progress = engine.status === "loading" ? engine.progress : null;
   const loadedRatio =
@@ -711,14 +759,24 @@ function AnalyzeToggle({
         : `準備中 ${Math.round(loadedRatio * 100)}%`
       : !on
         ? "解析する"
-        : passRunning && !verifying
-          ? `解析中 ${done}/${total + 1}`
-          : "解析中";
+        : resting
+          ? "停止中"
+          : passRunning && passStage && !verifying
+            ? `解析中 ${passStage.done}/${total + 1}`
+            : "解析中";
   return (
     <button
       type="button"
       aria-pressed={on}
-      title={on ? "押すと解析を止めます" : "このブラウザの中で解析します"}
+      title={
+        resting
+          ? view.current
+            ? `この局面は${CURRENT_LIMIT_S}秒読んだので止めています。別の局面に移ると、また読みます（押すと解析をやめます）`
+            : "全体の解析を読み終え、今は読む局面がないので止めています（押すと解析をやめます）"
+          : on
+            ? "押すと解析を止めます"
+            : "このブラウザの中で解析します"
+      }
       className={`${className} gap-1.5 aria-pressed:border-pv aria-pressed:bg-pv-soft aria-pressed:text-pv aria-pressed:hover:bg-pv-soft ${booting ? "motion-safe:animate-pulse" : ""}`}
       style={
         engine.status === "loading"
@@ -733,7 +791,7 @@ function AnalyzeToggle({
       {on && (
         <span
           aria-hidden="true"
-          className="size-2 shrink-0 rounded-full bg-pv motion-safe:animate-pulse"
+          className={`size-2 shrink-0 rounded-full ${resting ? "bg-ink-soft" : "bg-pv motion-safe:animate-pulse"}`}
         />
       )}
       <span className="tabular-nums">{label}</span>
@@ -741,44 +799,75 @@ function AnalyzeToggle({
   );
 }
 
-/** 読みの深さ（今の局面を読む時間） */
-export const DEPTHS = [
-  { ms: 1000, label: "ふつう", note: "1秒" },
-  { ms: 5000, label: "深く", note: "5秒" },
-  { ms: 15000, label: "とても深く", note: "15秒" },
-  { ms: Number.POSITIVE_INFINITY, label: "読み続ける", note: "止めない" },
-] as const;
+/** 秒にして読みやすく書く（0.2秒・10秒） */
+function seconds(ms: number): string {
+  return `${Number((ms / 1000).toFixed(1))}秒`;
+}
 
-/** 読みの深さを選ぶ。深いほど読み筋は正確になるが、1 局面ごとに時間がかかり電池も使う */
-export function DepthPicker({
+/** 全体の解析にかかるおおよその時間（約50秒・約3分） */
+function estimate(ms: number): string {
+  const s = Math.round(ms / 1000);
+  return s < 90 ? `約${s}秒` : `約${Math.round(s / 60)}分`;
+}
+
+/**
+ * 全体の解析の深さ（1 局面どこまでの時間で読み直すか）を選ぶ。全体の解析は 1 秒で全部の局面を読んだあと、
+ * 選んだ時間まで、時間をのばして読み直していく。今の局面は、これとは別に、同じ局面を最大 CURRENT_LIMIT_MS まで読み続ける
+ */
+export function PassDepthPicker({
+  view,
+  total,
   value,
   onChange,
   className = "",
 }: {
+  view: AnalysisView;
+  /** 手数（局面の数は total + 1） */
+  total: number;
   value: number;
   onChange: (ms: number) => void;
   className?: string;
 }) {
+  const positions = total + 1;
+  const { evalMs, passStage } = view;
+  // グラフは、どの局面も少なくともこの時間で読んだ結果（まだ読んでいない局面があれば 0）
+  const graphMs = evalMs && evalMs.length > 0 ? Math.min(...evalMs) : 0;
+  const stages = passStages(value).map(seconds).join("→");
   return (
-    <div className={`grid gap-1 ${className}`}>
-      <div className="flex gap-1" role="radiogroup" aria-label="読みの深さ（今の局面を読む時間）">
-        {DEPTHS.map((d) => (
+    <div className={`grid gap-1.5 ${className}`}>
+      <div
+        className="flex gap-1"
+        role="radiogroup"
+        aria-label="全体の解析で、1 局面どこまでの時間で読み直すか"
+      >
+        {PASS_MOVETIMES.map((ms) => (
           <button
-            key={d.ms}
+            key={ms}
             type="button"
             role="radio"
-            aria-checked={value === d.ms}
-            onClick={() => onChange(d.ms)}
+            aria-checked={value === ms}
+            onClick={() => onChange(ms)}
             className="grid min-h-10 flex-1 cursor-pointer place-items-center rounded-lg border-[1.5px] border-line-strong bg-surface px-1 py-0.5 font-heading text-[0.82rem] leading-tight font-black text-ink transition hover:border-pv aria-checked:border-pv aria-checked:bg-pv-soft aria-checked:text-pv"
           >
-            {d.label}
-            <span className="text-[0.68rem] font-bold opacity-75">{d.note}</span>
+            {seconds(ms)}
+            <span className="text-[0.68rem] font-bold opacity-75">
+              {estimate(passStages(ms).reduce((a, b) => a + b, 0) * positions)}〜
+            </span>
           </button>
         ))}
       </div>
+      <p className="text-[0.75rem] text-ink-soft" aria-live="polite">
+        {graphMs > 0 ? `グラフは 1 局面 ${seconds(graphMs)}以上読んだ結果です。` : ""}
+        {passStage
+          ? `今は ${seconds(passStage.ms)}で${passStage.ms === PASS_MOVETIMES[0] ? "読んで" : "読み直して"}います（${passStage.done}/${positions}）。`
+          : graphMs >= value
+            ? ""
+            : `「解析する」を押すと、1 局面 ${stages}と時間をのばして読み直し、グラフをだんだん正確にします。`}
+      </p>
       <p className="text-[0.75rem] text-ink-soft">
-        今の局面を読む時間です。深いほど最善手と読み筋が正確になりますが、1
-        局面ごとに時間がかかり、電池も使います。「読み続ける」は、別の局面に移るまで読み続けて深くしていきます（そのあいだ全体の解析は止まり、電池を一番使います）。全体の解析（グラフ）の読み方は変わりません。
+        長いほど評価値のグラフと悪手の印が正確になりますが、時間がかかり、電池も使います（時間の目安は、選んだ時間まで読み直し終えるまで。見ている局面を読むぶん、もう少しかかります）。全体の解析は、ページを閉じずに離れても続けます。見ている局面は、これとは別に、同じ局面を最大
+        {CURRENT_LIMIT_S}秒まで読み続けます（ページを閉じずに離れても、{CURRENT_LIMIT_S}
+        秒で止まります）。
       </p>
     </div>
   );

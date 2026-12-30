@@ -147,6 +147,7 @@ export function Header({ user, onLogin }: HeaderProps) {
         ref={menuButtonRef}
         type="button"
         data-floating={floating || undefined}
+        data-site-menu-button
         className={`${roundIconButton} fixed top-[calc(env(safe-area-inset-top,0px)+0.5rem)] right-[max(var(--gutter),env(safe-area-inset-right,0px))] z-40 transition-shadow data-floating:shadow-pop md:hidden`}
         aria-label="メニュー"
         aria-expanded={menuOpen}

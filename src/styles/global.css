@@ -136,4 +136,8 @@
   body:has([data-one-screen]) [data-site-root] {
     min-height: 0;
   }
+  /* ページが動かず、ボタンの下に流れてくるものもないので、右上のメニューのボタンに影を付けない（影が持ち駒の欄にかかって、ぼけて見える） */
+  body:has([data-one-screen]) [data-site-menu-button] {
+    box-shadow: none;
+  }
 }
