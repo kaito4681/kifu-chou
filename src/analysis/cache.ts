@@ -32,6 +32,8 @@ export type CachedAnalysis = CacheKeyParts & {
   evals: (PositionEval | null)[];
   /** 長く読んだ結果（今の局面の解析・悪手の確かめ）。deep[n] は n 手指したあとの局面 */
   deep: (PositionEval | null)[];
+  /** deep をそれぞれ何ミリ秒読んだか（ない古い結果は、どれも CURRENT_MOVETIME_MS 読んだものとして扱う） */
+  deepMs?: number[];
   /** 全部の局面を読み、悪手も確かめ終えたか */
   complete: boolean;
   /** 保存した日時（unix ミリ秒） */
@@ -67,13 +69,22 @@ export function isUsable(
   );
 }
 
-/** 同じ対局の結果のうち、使えるものを新しい順に並べて最初のものを返す */
+/**
+ * 同じ対局の結果のうち、見せるものを選ぶ。1 局面の時間は、一番新しく解析した時間に合わせる（深さを変えて解析し直したら、そちらを見せる）。
+ * その時間の結果が複数あれば（エンジンの版が違うなど）、読み終えたもの、新しいものの順に選ぶ
+ */
 export function pickLatest(
   records: readonly CachedAnalysis[],
-  game: { movesHash: string; positions: number; movetimeMs: number },
+  game: { movesHash: string; positions: number },
 ): CachedAnalysis | undefined {
-  return records
-    .filter((r) => r.movetimeMs === game.movetimeMs && isUsable(r, game))
+  const usable = records.filter((r) => isUsable(r, game));
+  const newest = usable.reduce<CachedAnalysis | undefined>(
+    (a, r) => (a && a.updatedAt >= r.updatedAt ? a : r),
+    undefined,
+  );
+  if (!newest) return undefined;
+  return usable
+    .filter((r) => r.movetimeMs === newest.movetimeMs)
     .sort((a, b) => Number(b.complete) - Number(a.complete) || b.updatedAt - a.updatedAt)[0];
 }
 
@@ -135,7 +146,6 @@ export async function loadLatestForGame(game: {
   gameId: string;
   movesHash: string;
   positions: number;
-  movetimeMs: number;
 }): Promise<CachedAnalysis | undefined> {
   if (!available()) return undefined;
   const db = await openDb();

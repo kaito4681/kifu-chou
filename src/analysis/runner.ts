@@ -1,14 +1,16 @@
 /**
  * 解析の順番を決める。エンジンは 1 つなので、探索は 1 つずつ行う。
  *
- * - 全体の解析（「解析する」）: 開始局面から順に、1 局面 PASS_MOVETIME_MS ずつ読む
- * - 今の局面の解析: 盤面の手数が変わったら、その局面を CURRENT_MOVETIME_MS 読む
+ * - 全体の解析（「解析する」）: 開始局面から順に、1 局面 passMs ずつ読む（既定は PASS_MOVETIME_MS。
+ *   PASS_MOVETIMES から選べ、restartPass で別の時間で読み直せる）
+ * - 今の局面の解析: 見ている局面を、区切りながら読み続ける。同じ局面は合わせて CURRENT_LIMIT_MS まで読んだら止める
  *   （分岐・編集した局面も読む。その結果は対局の結果と混ぜず、このページを開いている間だけ覚えておく）
  *
- * - 悪手の確かめ: 全体の解析を読み終えたら、印の候補の手の前後の局面を CURRENT_MOVETIME_MS 読み直す（verify.ts）
+ * - 悪手の確かめ: 全体の解析を読み終えたら、印の候補の手の前後の局面を CURRENT_MOVETIME_MS 読み直す（verify.ts）。
+ *   全体の解析をその時間以上で読んだときは、全体の解析の結果をそのまま長く読んだ結果（deep）にするので、確かめは要らない
  *
- * 今の局面の解析を先に行い、空いたら全体の解析・確かめを続ける（全体の途中でも、見ている局面の答えを早く出す）。
- * 今の局面の解析と確かめは同じ時間で読むので、結果（deep）を共有する。
+ * 今の局面の解析は、全体の解析・確かめと 1 回ずつ交互に読む（見ている局面の答えを早く出しつつ、グラフも進める）。
+ * 今の局面の解析と確かめは、結果（deep）を共有する。
  * 点数はここで先手から見た値に直す。
  */
 import type { Side } from "../shogi/types";
@@ -17,20 +19,27 @@ import { toSentePov, type Score } from "./score";
 import { USI_MOVE_PATTERN, type SearchResult, type UsiInfo } from "./usi";
 import { verificationPlan } from "./verify";
 
-/** 全体の解析で 1 局面に使う時間（ミリ秒） */
-export const PASS_MOVETIME_MS = 200;
-/** 今の局面の解析に使う時間（ミリ秒） */
+/** 全体の解析で 1 局面に使う時間の既定（ミリ秒） */
+export const PASS_MOVETIME_MS = 1000;
+/** 全体の解析で選べる、1 局面に使う時間（ミリ秒） */
+export const PASS_MOVETIMES = [1000, 3000, 5000, 10000] as const;
+/** 悪手の確かめで 1 局面を読む時間（ミリ秒） */
 export const CURRENT_MOVETIME_MS = 1000;
+/** 今の局面の解析で、同じ局面を読む時間の合計の上限（ミリ秒）。ページが見えないあいだも数える */
+export const CURRENT_LIMIT_MS = 30_000;
 /**
  * 今の局面は、この長さずつ区切って読む。1 スレッドのエンジンは読んでいる途中に stop を受け取れないので、
- * 長く読むときも別の局面に移ったら、この長さのうちに切り替えられるようにする。
+ * 別の局面に移ったら、この長さのうちに切り替えられるようにする（区切りのあいだに全体の解析も挟む）。
  * 区切っても、読んだ結果はエンジンの置換表に残るので、続けて読むほど深くなる
  */
 export const CHUNK_MS = 1000;
-/** 区切りは 1 回ごとに倍にのばす（毎回浅いところから読み直すので、短いままだと深くならない）。最長はこの長さ */
+/** 区切りは読んだ時間に合わせてのばす（毎回浅いところから読み直すので、短いままだと深くならない）。最長はこの長さ */
 export const MAX_CHUNK_MS = 4000;
-/** 読みの深さを「読み続ける」にしたときの時間（別の局面に移るまで、区切って読み続ける） */
-export const CONTINUOUS_MS = Number.POSITIVE_INFINITY;
+
+/** 今の局面を elapsed ミリ秒読んだあとの、次の区切りの長さ（1 秒 → 2 秒 → 4 秒 → 4 秒 …） */
+export function nextChunkMs(elapsed: number): number {
+  return Math.min(MAX_CHUNK_MS, Math.max(CHUNK_MS, elapsed + CHUNK_MS));
+}
 
 /** ある局面の解析結果。点数は先手から見た値 */
 export type PositionEval = {
@@ -77,8 +86,10 @@ export type CurrentEval = {
 export type RunnerSnapshot = {
   /** 全体の解析の結果。evals[n] は n 手指したあとの局面。まだなら null */
   evals: (PositionEval | null)[];
-  /** 長く（CURRENT_MOVETIME_MS）読んだ結果。deep[n] は n 手指したあとの局面。まだなら null */
+  /** 長く読んだ結果（今の局面の解析・確かめ）。deep[n] は n 手指したあとの局面。まだなら null */
   deep: (PositionEval | null)[];
+  /** 全体の解析で 1 局面に使う時間（ミリ秒） */
+  passMs: number;
   /** 全体の解析（確かめを含む）の途中か */
   passRunning: boolean;
   /** 悪手を確かめている途中なら、確かめに要る局面の数と読み終えた数 */
@@ -96,25 +107,32 @@ export type RunnerGame = {
   moves: readonly (string | null)[];
 };
 
+export type RunnerProgress = {
+  /** 全体の解析で 1 局面に使った時間（保存のキーに使う） */
+  passMs: number;
+  evals: (PositionEval | null)[];
+  deep: (PositionEval | null)[];
+  deepMs: number[];
+  complete: boolean;
+};
+
 export type RunnerOptions = {
   passMovetimeMs?: number;
-  /** 今の局面を読む時間（読みの深さ）の初めの値。あとから setCurrentMovetime で変えられる */
-  currentMovetimeMs?: number;
-  /** 悪手の確かめで読む時間。読みの深さによらず決まった時間で読む */
+  /** 今の局面の解析で、同じ局面を読む時間の合計の上限 */
+  currentLimitMs?: number;
+  /** 悪手の確かめで読む時間 */
   verifyMovetimeMs?: number;
   /** 前に保存した全体の解析の結果（あれば続きから読む） */
   initial?: readonly (PositionEval | null)[];
   /** 前に保存した、長く読んだ結果 */
   initialDeep?: readonly (PositionEval | null)[];
+  /** 長く読んだ結果を、それぞれ何ミリ秒読んだか（なければ CURRENT_MOVETIME_MS 読んだものとする） */
+  initialDeepMs?: readonly (number | null)[];
   onChange: (snapshot: RunnerSnapshot) => void;
   /**
    * 1 局面読み終えるたびに呼ぶ（保存用）。complete は、全体の解析と悪手の確かめをどちらも終えたか
    */
-  onProgress?: (progress: {
-    evals: (PositionEval | null)[];
-    deep: (PositionEval | null)[];
-    complete: boolean;
-  }) => void;
+  onProgress?: (progress: RunnerProgress) => void;
   onError?: (error: unknown) => void;
 };
 
@@ -138,29 +156,33 @@ type Job =
   | { kind: "pass" | "current" | "verify"; ply: number }
   | { kind: "position"; target: Extract<CurrentTarget, { kind: "position" }> };
 
+/** 読んだ結果と、それを合わせて何ミリ秒読んだか */
+type Stored = { value: PositionEval | null; ms: number };
+
 export class AnalysisRunner {
   private readonly engine: SearchEngine;
   private readonly game: RunnerGame;
   private readonly opts: RunnerOptions;
   private readonly evals: (PositionEval | null)[];
-  /** 長く読んだ結果（今の局面の解析と確かめ）。同じ局面に戻ったときは読み直さない */
+  /** 長く読んだ結果（今の局面の解析と確かめ）。読み途中のものも入れる（deepMs が上限より短い） */
   private readonly deep: (PositionEval | null)[];
+  /** deep を合わせて何ミリ秒読んだか（まだなら 0） */
+  private readonly deepMs: number[];
   private passRunning = false;
+  /** 全体の解析で 1 局面に使う時間。restartPass で変える */
+  private passMs: number;
+  /** restartPass のたびに増やす（前の時間で読んでいた全体の解析の結果を捨てるため） */
+  private passGen = 0;
   private target: CurrentTarget | null = null;
   /** 分岐・編集した局面を長く読んだ結果（key ごと。保存しない） */
-  private readonly positions = new Map<string, PositionEval>();
-  /** 今の局面を読む時間（読みの深さ）。setCurrentMovetime で変える */
-  private currentMs: number;
-  /** 長く読んだ結果を、何ミリ秒読んだものか（今の読みの深さより短ければ、その局面に来たら読み直す） */
-  private readonly deepMs: number[];
-  private readonly positionMs = new Map<string, number>();
+  private readonly positions = new Map<string, Stored>();
   private current: CurrentEval | null = null;
   private running: Job | null = null;
+  /** 最後に読んだのが今の局面か（今の局面と全体の解析を交互に読むため） */
+  private lastWasCurrent = false;
   private wake: (() => void) | null = null;
   private disposed = false;
-  /** 一時停止中か（ページが見えないあいだ）。読んでいる区切りが終わったら、次の読みを始めない */
-  private paused = false;
-  /** stop を送った読み。途中で切り上げた浅い結果なので、長く読んだ結果（deep）として残さない */
+  /** stop を送った読み。途中で切り上げた浅い結果なので覚えない */
   private stopped: Job | null = null;
 
   constructor(engine: SearchEngine, game: RunnerGame, opts: RunnerOptions) {
@@ -170,10 +192,19 @@ export class AnalysisRunner {
     const n = game.positions.length;
     this.evals = Array.from({ length: n }, (_, i) => opts.initial?.[i] ?? null);
     this.deep = Array.from({ length: n }, (_, i) => opts.initialDeep?.[i] ?? null);
-    this.currentMs = opts.currentMovetimeMs ?? CURRENT_MOVETIME_MS;
-    // 保存してあった結果は、ふつうの深さ（CURRENT_MOVETIME_MS）で読んだものとして扱う
-    this.deepMs = this.deep.map(() => CURRENT_MOVETIME_MS);
+    this.deepMs = this.deep.map((d, i) =>
+      d ? (opts.initialDeepMs?.[i] ?? CURRENT_MOVETIME_MS) : 0,
+    );
+    this.passMs = opts.passMovetimeMs ?? PASS_MOVETIME_MS;
     void this.loop();
+  }
+
+  private get limitMs() {
+    return this.opts.currentLimitMs ?? CURRENT_LIMIT_MS;
+  }
+
+  private get verifyMs() {
+    return this.opts.verifyMovetimeMs ?? CURRENT_MOVETIME_MS;
   }
 
   snapshot(): RunnerSnapshot {
@@ -189,6 +220,7 @@ export class AnalysisRunner {
     return {
       evals: [...this.evals],
       deep: [...this.deep],
+      passMs: this.passMs,
       passRunning: this.passRunning,
       verifying,
       current: this.current,
@@ -213,24 +245,27 @@ export class AnalysisRunner {
   }
 
   /**
-   * 一時停止する（ページが見えなくなったとき）。読んでいる区切りが終わったら止まり、resume まで次を読まない。
-   * 今の局面を区切って読んでいる途中なら、その途中の結果は覚えない（再開したら読み直す）
+   * 全体の解析を、1 局面 ms ずつで初めから読み直す。
+   * 新しい結果が出るまでグラフが欠けないよう、前の結果は長く読んだ結果（deep）がない局面の代わりとして残す
    */
-  pause(): void {
-    if (this.disposed || this.paused) return;
-    this.paused = true;
-    const running = this.running;
-    // stop が効くエンジン（スレッド版）なら、今の読みをすぐ切り上げる
-    if ((running?.kind === "current" || running?.kind === "position") && this.engine.stopsEarly) {
-      this.stopped = running;
+  restartPass(ms: number): void {
+    if (this.disposed) return;
+    this.passGen++;
+    this.evals.forEach((e, i) => {
+      if (e && !this.deep[i]) {
+        this.deep[i] = e;
+        this.deepMs[i] = this.passMs;
+      }
+    });
+    this.evals.fill(null);
+    this.passMs = ms;
+    // 前の時間で読んでいる全体の解析は、止められるなら止める（結果は passGen で捨てる）
+    if (this.running?.kind === "pass" && this.engine.stopsEarly) {
+      this.stopped = this.running;
       this.engine.stop();
     }
-  }
-
-  /** 一時停止をやめて、続きから読む */
-  resume(): void {
-    if (this.disposed || !this.paused) return;
-    this.paused = false;
+    this.passRunning = true;
+    this.emit();
     this.kick();
   }
 
@@ -252,14 +287,15 @@ export class AnalysisRunner {
     if (next === null) {
       this.current = null;
     } else {
-      const done = this.lookup(next);
-      const key = targetKey(next);
-      const ply = next.kind === "ply" ? next.ply : null;
-      this.current = done
-        ? { key, ply, eval: done, final: true }
-        : { key, ply, eval: null, final: false };
+      const { value, ms } = this.stored(next);
+      this.current = {
+        key: targetKey(next),
+        ply: next.kind === "ply" ? next.ply : null,
+        eval: value,
+        final: ms >= this.limitMs,
+      };
     }
-    // 別の局面を読んでいたら早めに切り上げる（1 スレッド版では時間まで読む）
+    // 別の局面を読んでいたら早めに切り上げる（1 スレッド版では区切りの時間まで読む）
     const running = this.running;
     const runningKey =
       running?.kind === "current"
@@ -268,7 +304,7 @@ export class AnalysisRunner {
           ? targetKey(running.target)
           : null;
     if (runningKey !== null && (next === null || runningKey !== targetKey(next))) {
-      // stop が効かないエンジンでは時間まで読んだ結果が返るので、捨てずに使う
+      // stop が効かないエンジンでは区切りの時間まで読んだ結果が返るので、捨てずに使う
       if (this.engine.stopsEarly) this.stopped = running;
       this.engine.stop();
     }
@@ -276,32 +312,12 @@ export class AnalysisRunner {
     this.kick();
   }
 
-  /**
-   * 今の局面を読む時間（読みの深さ）を変える。今の局面をまだその深さで読んでいなければ、すぐ読み直す
-   */
-  setCurrentMovetime(ms: number): void {
-    if (this.disposed || ms === this.currentMs) return;
-    this.currentMs = ms;
-    // 今の局面を区切って読んでいる途中なら、次の区切りから新しい深さに合わせて読み続ける（searchCurrent）
-    const shown = this.current;
-    if (this.target) this.setCurrent(this.target);
-    // 同じ局面を読み直すだけなので、新しい深さの結果が出るまで、今出している読みを残す
-    if (shown?.eval && this.current && this.current.key === shown.key && !this.current.eval) {
-      this.current = { ...shown, final: false };
-      this.emit();
-    }
-  }
-
-  /** 今の読みの深さ以上に長く読み終えた結果（なければ null） */
-  private lookup(target: CurrentTarget): PositionEval | null {
+  /** これまでに読んだ結果と、合わせて読んだ時間 */
+  private stored(target: CurrentTarget): Stored {
     if (target.kind === "ply") {
-      return (this.deepMs[target.ply] ?? 0) >= this.currentMs
-        ? (this.deep[target.ply] ?? null)
-        : null;
+      return { value: this.deep[target.ply] ?? null, ms: this.deepMs[target.ply] ?? 0 };
     }
-    return (this.positionMs.get(target.key) ?? 0) >= this.currentMs
-      ? (this.positions.get(target.key) ?? null)
-      : null;
+    return this.positions.get(target.key) ?? { value: null, ms: 0 };
   }
 
   dispose(): void {
@@ -320,22 +336,27 @@ export class AnalysisRunner {
   }
 
   private nextJob(): Job | null {
-    if (this.paused) return null;
     const target = this.target;
-    if (target && !this.lookup(target)) {
-      return target.kind === "ply"
-        ? { kind: "current", ply: target.ply }
-        : { kind: "position", target };
-    }
+    const current: Job | null =
+      target && this.stored(target).ms < this.limitMs
+        ? target.kind === "ply"
+          ? { kind: "current", ply: target.ply }
+          : { kind: "position", target }
+        : null;
+    let pass: Job | null = null;
     if (this.passRunning) {
       const next = this.evals.indexOf(null);
-      if (next >= 0) return { kind: "pass", ply: next };
-      const verify = this.plan().pending[0];
-      if (verify !== undefined) return { kind: "verify", ply: verify };
-      this.passRunning = false;
-      this.emit();
+      const verify = next >= 0 ? undefined : this.plan().pending[0];
+      if (next >= 0) pass = { kind: "pass", ply: next };
+      else if (verify !== undefined) pass = { kind: "verify", ply: verify };
+      else {
+        this.passRunning = false;
+        this.emit();
+      }
     }
-    return null;
+    // 今の局面と全体の解析を交互に読む（別の局面に移ったら、今読んでいる 1 回のあとですぐ読む）
+    if (current && (!pass || !this.lastWasCurrent)) return current;
+    return pass ?? current;
   }
 
   private async loop() {
@@ -348,6 +369,7 @@ export class AnalysisRunner {
       this.running = job;
       try {
         await this.run(job);
+        this.lastWasCurrent = job.kind === "current" || job.kind === "position";
       } catch (e) {
         this.passRunning = false;
         this.emit();
@@ -363,10 +385,19 @@ export class AnalysisRunner {
   private progress() {
     const complete = !this.evals.includes(null) && this.plan().pending.length === 0;
     this.opts.onProgress?.({
+      passMs: this.passMs,
       evals: [...this.evals],
       deep: [...this.deep],
+      deepMs: [...this.deepMs],
       complete,
     });
+  }
+
+  /** 長く読んだ結果を、それより長く読んだものなら入れる */
+  private keepDeep(ply: number, value: PositionEval, ms: number) {
+    if (this.deep[ply] !== null && (this.deepMs[ply] ?? 0) > ms) return;
+    this.deep[ply] = value;
+    this.deepMs[ply] = ms;
   }
 
   private async run(job: Job) {
@@ -378,36 +409,50 @@ export class AnalysisRunner {
     const side = this.game.sides[ply];
     const position = this.game.positions[ply];
     if (kind === "pass") {
-      const result = await this.engine.search(
-        position,
-        this.opts.passMovetimeMs ?? PASS_MOVETIME_MS,
-      );
+      const gen = this.passGen;
+      const ms = this.passMs;
+      const result = await this.engine.search(position, ms);
       if (this.disposed) return;
-      this.evals[ply] = toPositionEval(result, side);
+      // 読み直しを始めたあとに返ってきた、前の時間の結果は使わない
+      if (this.takeStopped(job) || gen !== this.passGen) return;
+      const value = toPositionEval(result, side);
+      this.evals[ply] = value;
+      // 確かめと同じだけ長く読んだなら、長く読んだ結果にも使う（確かめで読み直さない）
+      if (ms >= this.verifyMs && (this.deepMs[ply] ?? 0) < ms) this.keepDeep(ply, value, ms);
+      if (this.isTarget(`ply:${ply}`) && this.deep[ply] === value) {
+        this.current = { key: `ply:${ply}`, ply, eval: value, final: ms >= this.limitMs };
+      }
       this.progress();
       this.emit();
       return;
     }
-    // 今の局面の解析と確かめ（結果を共有する）
     const key = `ply:${ply}`;
-    let value: PositionEval;
-    let ms: number;
     if (kind === "verify") {
-      // 確かめは、読みの深さによらず決まった時間で読む
-      ms = this.opts.verifyMovetimeMs ?? CURRENT_MOVETIME_MS;
-      value = toPositionEval(await this.engine.search(position, ms), side);
+      const ms = this.verifyMs;
+      const value = toPositionEval(await this.engine.search(position, ms), side);
       if (this.disposed) return;
-    } else {
-      const done = await this.searchCurrent(job, position, side, key, ply);
-      if (!done) return;
-      ({ value, ms } = done);
+      // 確かめで短く読んだ結果で、深く読んだ結果を上書きしない
+      this.keepDeep(ply, value, ms);
+      if (this.isTarget(key) && this.deep[ply] === value) {
+        this.current = { key, ply, eval: value, final: ms >= this.limitMs };
+      }
+      this.progress();
+      this.emit();
+      return;
     }
-    // 確かめで短く読んだ結果で、深く読んだ結果を上書きしない
-    if ((this.deepMs[ply] ?? 0) <= ms || this.deep[ply] === null) {
-      this.deep[ply] = value;
-      this.deepMs[ply] = ms;
+    const done = await this.readChunk(
+      job,
+      position,
+      side,
+      key,
+      ply,
+      this.stored({ kind: "ply", ply }),
+    );
+    if (!done) return;
+    this.keepDeep(ply, done.value, done.ms);
+    if (this.isTarget(key)) {
+      this.current = { key, ply, eval: done.value, final: done.ms >= this.limitMs };
     }
-    if (this.isTarget(key)) this.current = { key, ply, eval: value, final: true };
     this.progress();
     this.emit();
   }
@@ -424,80 +469,64 @@ export class AnalysisRunner {
   }
 
   /**
-   * 今の局面を CHUNK_MS ずつ区切って、読みの深さ（currentMs）まで読む。読んでいるあいだは途中の読みを出す。
-   * 読みの深さまで読み終えたら結果を返す（その前に別の局面に移ったら null。途中の浅い結果は覚えない）。
-   * 「読み続ける」（CONTINUOUS_MS）なら、別の局面に移るまで読み続ける（null を返す）
+   * 今の局面を 1 区切り読む。読んでいるあいだは途中の読みを出す。
+   * 読み終えたら、これまでで一番深く読めた結果と、合わせて読んだ時間を返す（stop で切り上げたら null。浅い結果は覚えない）。
+   * 指す手がない局面（詰み・宣言勝ちなど）は、読み直しても変わらないので、上限まで読んだことにする
    */
-  private async searchCurrent(
+  private async readChunk(
     job: Job,
     position: string,
     side: Side,
     key: string,
     ply: number | null,
+    before: Stored,
   ): Promise<{ value: PositionEval; ms: number } | null> {
-    let elapsed = 0;
-    let chunk = CHUNK_MS;
-    // これまでで一番深く読めた結果。区切りごとに浅いところから読み直すので、浅い途中の読みでは置き換えない
-    let best: PositionEval | null = null;
+    const ms = Math.min(nextChunkMs(before.ms), this.limitMs - before.ms);
+    // 区切りごとに浅いところから読み直すので、前の区切りより浅い途中の読みでは置き換えない
+    let best = before.value;
     const deeper = (value: PositionEval) => (value.depth ?? 0) >= (best?.depth ?? 0);
-    for (;;) {
-      const ms = Math.min(chunk, this.currentMs - elapsed);
-      chunk = Math.min(chunk * 2, MAX_CHUNK_MS);
-      const result = await this.engine.search(position, ms, (info) => {
-        if (this.disposed || !this.isTarget(key)) return;
-        const value = toPositionEval(info, side);
-        if (!deeper(value)) return;
-        this.current = { key, ply, eval: value, final: false };
-        this.emit();
-      });
-      if (this.disposed) return null;
-      const value = toPositionEval(result, side);
-      if (this.takeStopped(job)) {
-        // 途中で切り上げた浅い結果なので覚えない（またその局面に来たら読み直す）
-        if (this.isTarget(key)) this.current = { key, ply, eval: best ?? value, final: false };
-        this.emit();
-        return null;
-      }
-      if (deeper(value)) best = value;
-      elapsed += ms;
-      // 一時停止したら、読みの深さまで読めていない途中の結果は覚えずにやめる（再開したら読み直す）
-      if (this.paused && elapsed < this.currentMs) {
-        // 止めているあいだも、そこまでで一番深く読めた結果は出しておく
-        if (this.isTarget(key)) {
-          this.current = { key, ply, eval: best ?? value, final: false };
-          this.emit();
-        }
-        return null;
-      }
-      // 指す手がない局面（詰み・宣言勝ちなど）は、読み直しても変わらないので、ここで読み終える
-      // （「読み続ける」のときに、すぐ返ってくる探索を休みなく繰り返さないように）
-      if (value.pv.length === 0)
-        return { value: best ?? value, ms: Math.max(elapsed, this.currentMs) };
-      // 読みの深さまで読めたら、別の局面に移っていても結果は覚える（時間まで読んだ結果なので）
-      if (elapsed >= this.currentMs) return { value: best ?? value, ms: elapsed };
-      if (!this.isTarget(key)) return null;
-      this.current = { key, ply, eval: best ?? value, final: false };
+    const result = await this.engine.search(position, ms, (info) => {
+      if (this.disposed || !this.isTarget(key)) return;
+      const value = toPositionEval(info, side);
+      if (!deeper(value)) return;
+      this.current = { key, ply, eval: value, final: false };
       this.emit();
+    });
+    if (this.disposed) return null;
+    const value = toPositionEval(result, side);
+    if (this.takeStopped(job)) {
+      if (this.isTarget(key)) this.current = { key, ply, eval: best ?? value, final: false };
+      this.emit();
+      return null;
     }
+    if (deeper(value)) best = value;
+    const total = value.pv.length === 0 ? this.limitMs : before.ms + ms;
+    return { value: best ?? value, ms: total };
   }
 
-  /** 分岐・編集した局面を読む（結果はこのページを開いている間だけ覚えておく） */
+  /** 分岐・編集した局面を 1 区切り読む（結果はこのページを開いている間だけ覚えておく） */
   private async runPosition(job: Extract<Job, { kind: "position" }>) {
     const { target } = job;
     const key = targetKey(target);
-    const done = await this.searchCurrent(job, target.position, target.side, key, null);
+    const done = await this.readChunk(
+      job,
+      target.position,
+      target.side,
+      key,
+      null,
+      this.stored(target),
+    );
     if (!done) return;
-    const { value, ms } = done;
-    this.positions.set(target.key, value);
-    this.positionMs.set(target.key, ms);
+    // 新しく読んだものを後ろに回す（古いものから捨てる）
+    this.positions.delete(target.key);
+    this.positions.set(target.key, done);
     if (this.positions.size > POSITION_CACHE_LIMIT) {
       const oldest = this.positions.keys().next().value;
-      if (oldest !== undefined) {
-        this.positions.delete(oldest);
-        this.positionMs.delete(oldest);
-      }
+      if (oldest !== undefined) this.positions.delete(oldest);
     }
-    if (this.isTarget(key)) this.current = { key, ply: null, eval: value, final: true };
+    if (this.isTarget(key)) {
+      this.current = { key, ply: null, eval: done.value, final: done.ms >= this.limitMs };
+    }
     this.emit();
   }
 }

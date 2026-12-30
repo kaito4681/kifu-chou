@@ -18,7 +18,6 @@ import {
 import type { LoadProgress, UsiEngine } from "./engine";
 import {
   AnalysisRunner,
-  CURRENT_MOVETIME_MS,
   PASS_MOVETIME_MS,
   targetKey,
   type CurrentEval,
@@ -53,9 +52,16 @@ export type AnalysisView = {
   sides: Side[];
   /** moves[n] は n 手目の指し手（USI。moves[0] は null） */
   moves: (string | null)[];
-  /** ページが見えないあいだ、解析を一時停止しているか（見えるようになったら続きから読む） */
-  paused: boolean;
+  /**
+   * 解析中だが、今は読むものがないか（今の局面を上限まで読み終え、全体の解析もしていない）。
+   * 別の局面に移ると、また読む
+   */
+  resting: boolean;
+  /** 全体の解析で 1 局面に使う時間（見せている結果のもの。まだ何もなければ、これから読む時間） */
+  passMs: number;
   start: () => void;
+  /** 全体の解析を、1 局面 ms ずつで初めから読み直す（エンジンがまだなら読み込む） */
+  reanalyze: (ms: number) => void;
   stopPass: () => void;
   /** 解析をすべて止めて、エンジンを捨てる（それまでの結果は残す。次に start で読み込み直す） */
   stop: () => void;
@@ -67,7 +73,7 @@ export function useAnalysis({
   record,
   replay,
   target,
-  currentMovetimeMs = CURRENT_MOVETIME_MS,
+  passMovetimeMs = PASS_MOVETIME_MS,
 }: {
   gameId: string;
   movesHash: string;
@@ -75,8 +81,8 @@ export function useAnalysis({
   replay: Replay | null;
   /** 今の局面の解析で読む局面（本譜の手数か、分岐・編集した局面）。null なら読まない */
   target: CurrentTarget | null;
-  /** 今の局面を読む時間（読みの深さ） */
-  currentMovetimeMs?: number;
+  /** これから全体の解析をするときに、1 局面に使う時間（前の結果があれば、その時間で続ける） */
+  passMovetimeMs?: number;
 }): AnalysisView {
   const [engine, setEngine] = useState<EngineState>({ status: "idle" });
   const [snapshot, setSnapshot] = useState<RunnerSnapshot | null>(null);
@@ -88,13 +94,6 @@ export function useAnalysis({
     targetRef.current = target;
   }, [target]);
   const currentKey = target ? targetKey(target) : null;
-
-  // 読みの深さを変えたら、動いているエンジンにも伝える（今の局面をその深さで読み直す）
-  const movetimeRef = useRef(currentMovetimeMs);
-  useEffect(() => {
-    movetimeRef.current = currentMovetimeMs;
-    runnerRef.current?.setCurrentMovetime(currentMovetimeMs);
-  }, [currentMovetimeMs]);
 
   const game = useMemo(() => {
     if (!record || !replay) return null;
@@ -113,7 +112,6 @@ export function useAnalysis({
       gameId,
       movesHash,
       positions: game.positions.length,
-      movetimeMs: PASS_MOVETIME_MS,
     })
       .then((r) => {
         if (!cancelled && r) setCached(r);
@@ -145,20 +143,6 @@ export function useAnalysis({
   // 対局を離れたら、エンジンを止める
   useEffect(() => shutdown, []);
 
-  // ページが見えないあいだ（タブの切り替え・最小化・ほかのアプリ・画面オフ）は、解析を一時停止する。
-  // 見えるようになったら続きから読む。フォーカスが外れただけ（画面には見えている）では止めない
-  const [hidden, setHidden] = useState(false);
-  useEffect(() => {
-    const update = () => {
-      setHidden(document.hidden);
-      if (document.hidden) runnerRef.current?.pause();
-      else runnerRef.current?.resume();
-    };
-    update();
-    document.addEventListener("visibilitychange", update);
-    return () => document.removeEventListener("visibilitychange", update);
-  }, []);
-
   // 局面が変わったら、少し待ってから今の局面を読む（対象は key で見分ける）
   useEffect(() => {
     const runner = runnerRef.current;
@@ -166,6 +150,15 @@ export function useAnalysis({
     const timer = setTimeout(() => runner.setCurrent(targetRef.current), CURRENT_DEBOUNCE_MS);
     return () => clearTimeout(timer);
   }, [currentKey, engine.status]);
+
+  // 全体の解析で 1 局面に使う時間。前の結果があればその時間で続け、なければ選んだ時間で読む
+  const passMs = snapshot?.passMs ?? cached?.movetimeMs ?? passMovetimeMs;
+  const passMsRef = useRef(passMs);
+  useEffect(() => {
+    passMsRef.current = passMs;
+  });
+  /** 読み込んだら、全体の解析をこの時間で初めから読み直す（読み込む前に「解析し直す」を押したとき） */
+  const restartMsRef = useRef<number | null>(null);
 
   const start = (restarting = false) => {
     if (!game) return;
@@ -194,28 +187,27 @@ export function useAnalysis({
         engineRef.current = usi;
         const { manifest } = usi;
         const label = engineLabel(manifest);
-        const key = {
-          gameId,
-          engineId: manifest.engine.id,
-          evalId: manifest.eval.id,
-          movetimeMs: PASS_MOVETIME_MS,
-        };
-        const saved = await loadCached(key).catch(() => undefined);
+        const base = { gameId, engineId: manifest.engine.id, evalId: manifest.eval.id };
+        const startMs = passMsRef.current;
+        const saved = await loadCached({ ...base, movetimeMs: startMs }).catch(() => undefined);
         if (abort.signal.aborted) return;
         const usable = isUsable(saved, { movesHash, positions: game.positions.length });
         const runner = new AnalysisRunner(usi, game, {
-          currentMovetimeMs: movetimeRef.current,
+          passMovetimeMs: startMs,
           initial: usable ? saved.evals : undefined,
           initialDeep: usable ? saved.deep : undefined,
+          initialDeepMs: usable ? saved.deepMs : undefined,
           onChange: setSnapshot,
-          onProgress: ({ evals, deep, complete }) => {
+          onProgress: ({ passMs: ms, evals, deep, deepMs, complete }) => {
             const r: CachedAnalysis = {
-              ...key,
+              ...base,
+              movetimeMs: ms,
               format: CACHE_FORMAT,
               movesHash,
               engineLabel: label,
               evals,
               deep,
+              deepMs,
               complete,
               updatedAt: Date.now(),
             };
@@ -228,8 +220,9 @@ export function useAnalysis({
         });
         usi.onFailure((e) => fail(e));
         runnerRef.current = runner;
-        // 読み込んでいるあいだにページが見えなくなっていたら、止めた状態で始める
-        if (document.hidden) runner.pause();
+        const restartMs = restartMsRef.current;
+        restartMsRef.current = null;
+        if (restartMs !== null) runner.restartPass(restartMs);
         setSnapshot(runner.snapshot());
         // 画面には、スレッド版で動いているときのスレッドの数も出す（保存する名前には入れない）
         setEngine({ status: "ready", label: engineLabel(manifest, usi.threads) });
@@ -271,6 +264,15 @@ export function useAnalysis({
 
   const stopPass = () => runnerRef.current?.stopPass();
 
+  const reanalyze = (ms: number) => {
+    if (runnerRef.current) {
+      runnerRef.current.restartPass(ms);
+      return;
+    }
+    restartMsRef.current = ms;
+    start();
+  };
+
   const stop = () => {
     shutdown();
     setSnapshot((s) => s && { ...s, passRunning: false, verifying: null, current: null });
@@ -285,12 +287,18 @@ export function useAnalysis({
     evals: source?.evals ?? null,
     deep: source?.deep ?? null,
     passRunning: snapshot?.passRunning ?? false,
-    paused: hidden && engine.status === "ready",
+    resting:
+      engine.status === "ready" &&
+      snapshot !== null &&
+      !snapshot.passRunning &&
+      (snapshot.current === null || snapshot.current.final),
+    passMs,
     verifying: snapshot?.verifying ?? null,
     current: snapshot?.current ?? null,
     sides: game?.sides ?? [],
     moves: game?.moves ?? [],
     start: () => start(),
+    reanalyze,
     stopPass,
     stop,
   };

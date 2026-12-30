@@ -64,7 +64,7 @@ describe("cache format", () => {
     const { deep: _, ...withoutDeep } = record();
     expect(isUsable(withoutDeep as CachedAnalysis, game)).toBe(false);
     expect(isUsable(record({ deep: [null] }), game)).toBe(false);
-    expect(pickLatest([record({ format: 1 })], { ...game, movetimeMs: 200 })).toBeUndefined();
+    expect(pickLatest([record({ format: 1 })], game)).toBeUndefined();
   });
 });
 
@@ -79,7 +79,7 @@ describe("isUsable", () => {
 
 describe("pickLatest", () => {
   it("prefers complete results, then newer ones", () => {
-    const game = { movesHash: "h1", positions: 3, movetimeMs: 200 };
+    const game = { movesHash: "h1", positions: 3 };
     const partialNew = record({ engineId: "new", updatedAt: 10 });
     const completeOld = record({ engineId: "old", complete: true, updatedAt: 5 });
     expect(pickLatest([partialNew, completeOld], game)?.engineId).toBe("old");
@@ -88,10 +88,15 @@ describe("pickLatest", () => {
     );
   });
 
-  it("skips results for another time per position or other moves", () => {
-    const game = { movesHash: "h1", positions: 3, movetimeMs: 200 };
-    expect(pickLatest([record({ movetimeMs: 1000 }), record({ movesHash: "h2" })], game)).toBe(
-      undefined,
-    );
+  it("follows the time per position of the newest analysis", () => {
+    const game = { movesHash: "h1", positions: 3 };
+    const oldComplete = record({ engineId: "old", complete: true, updatedAt: 5 });
+    const redone = record({ engineId: "redone", movetimeMs: 3000, updatedAt: 9 });
+    expect(pickLatest([oldComplete, redone], game)?.engineId).toBe("redone");
+  });
+
+  it("skips results for other moves", () => {
+    const game = { movesHash: "h1", positions: 3 };
+    expect(pickLatest([record({ movesHash: "h2" })], game)).toBe(undefined);
   });
 });
