@@ -6,6 +6,7 @@ import {
   HANDICAP_KIF,
   KIZAKURA_KIF,
   makeKif,
+  SPRINT_KIF,
   TOLERANT_KIF,
 } from "./test-fixtures";
 import { parseError, parseOk, usiMoves } from "./test-helpers";
@@ -116,6 +117,23 @@ describe("parseKif: other apps", () => {
       winner: "sente",
       resultReason: "resign",
     });
+  });
+
+  it("reads a game that starts from a board diagram with pieces in hand (Shogi Wars sprint)", async () => {
+    const { record, meta } = await parseOk(SPRINT_KIF);
+    expect(meta).toMatchObject({
+      handicap: "その他",
+      senteName: "ひよこ名人",
+      goteName: "こねこ師範",
+      timeControl: "3m",
+      moveCount: 5,
+      // 5 手のあと後手の手番で投了
+      winner: "sente",
+      resultReason: "resign",
+    });
+    expect(record.initialPosition.sfen).toBe("4kg2l/9/p4p3/9/5P3/9/P3S4/9/4KG2L b G2Pbp 1");
+    // 取る手を 同 ではなく ４四歩(43) と書いても読める
+    expect(usiMoves(record)).toEqual(["4e4d", "4c4d", "P*4c", "B*3i", "5i5h"]);
   });
 
   it("accepts a BOM and CRLF line endings", async () => {

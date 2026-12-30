@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HANDICAP_KIF, TOLERANT_KIF } from "./test-fixtures";
+import { HANDICAP_KIF, SPRINT_KIF, TOLERANT_KIF } from "./test-fixtures";
 import { parseOk } from "./test-helpers";
 import { sfenAt, usiMoves, usiPosition } from "./usi";
 
@@ -7,6 +7,7 @@ const STARTPOS = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 
 
 const { record } = await parseOk(TOLERANT_KIF);
 const handicap = (await parseOk(HANDICAP_KIF)).record;
+const sprint = (await parseOk(SPRINT_KIF)).record;
 
 describe("sfenAt", () => {
   it("returns the standard start position at ply 0", () => {
@@ -55,6 +56,16 @@ describe("usiPosition", () => {
   it("truncates at a given ply", () => {
     expect(usiPosition(record, 3)).toBe("position startpos moves 2g2f 8c8d 2f2e");
     expect(usiPosition(record, 0)).toBe("position startpos");
+  });
+
+  it("uses the SFEN of a board diagram with pieces in hand as the start", () => {
+    expect(usiPosition(sprint, 0)).toBe(
+      "position sfen 4kg2l/9/p4p3/9/5P3/9/P3S4/9/4KG2L b G2Pbp 1",
+    );
+    expect(usiPosition(sprint)).toBe(
+      "position sfen 4kg2l/9/p4p3/9/5P3/9/P3S4/9/4KG2L b G2Pbp 1 moves 4e4d 4c4d P*4c B*3i 5i5h",
+    );
+    expect(sfenAt(sprint, 0)).toBe("4kg2l/9/p4p3/9/5P3/9/P3S4/9/4KG2L b G2Pbp 1");
   });
 
   it("uses an SFEN for handicap games", () => {
