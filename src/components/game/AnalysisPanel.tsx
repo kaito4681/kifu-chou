@@ -742,38 +742,51 @@ function AnalyzeToggle({
           : passRunning && passStage && !verifying
             ? `解析中 ${passStage.done}/${total + 1}`
             : "解析中";
+  // 読み込みの進み具合はボタンの中だけに見せる。スクリーンリーダーには、見えない文で状態が変わったときだけ伝える
+  // （ボタンの文字は % が変わるたびに変わるので、そのまま読ませるとうるさい）
+  const announce =
+    engine.status === "loading"
+      ? booting
+        ? "エンジンを起動しています"
+        : "エンジンを読み込んでいます"
+      : "";
   return (
-    <button
-      type="button"
-      aria-pressed={on}
-      title={
-        resting
-          ? view.current
-            ? `この局面は${CURRENT_LIMIT_S}秒読んだので止めています。別の局面に移ると、また読みます（押すと解析をやめます）`
-            : "全体の解析を読み終え、今は読む局面がないので止めています（押すと解析をやめます）"
-          : on
-            ? "押すと解析を止めます"
-            : "このブラウザの中で解析します"
-      }
-      className={`${className} gap-1.5 aria-pressed:border-pv aria-pressed:bg-pv-soft aria-pressed:text-pv aria-pressed:hover:bg-pv-soft ${booting ? "motion-safe:animate-pulse" : ""}`}
-      style={
-        engine.status === "loading"
-          ? {
-              backgroundImage: `linear-gradient(to right, color-mix(in srgb, var(--color-pv) 32%, transparent) ${loadedRatio * 100}%, transparent ${loadedRatio * 100}%)`,
-            }
-          : undefined
-      }
-      onClick={on ? view.stop : view.start}
-      disabled={!on && disabled}
-    >
-      {on && (
-        <span
-          aria-hidden="true"
-          className={`size-2 shrink-0 rounded-full ${resting ? "bg-ink-soft" : "bg-pv motion-safe:animate-pulse"}`}
-        />
-      )}
-      <span className="tabular-nums">{label}</span>
-    </button>
+    <>
+      <span className="sr-only" aria-live="polite">
+        {announce}
+      </span>
+      <button
+        type="button"
+        aria-pressed={on}
+        title={
+          resting
+            ? view.current
+              ? `この局面は${CURRENT_LIMIT_S}秒読んだので止めています。別の局面に移ると、また読みます（押すと解析をやめます）`
+              : "全体の解析を読み終え、今は読む局面がないので止めています（押すと解析をやめます）"
+            : on
+              ? "押すと解析を止めます"
+              : "このブラウザの中で解析します"
+        }
+        className={`${className} gap-1.5 aria-pressed:border-pv aria-pressed:bg-pv-soft aria-pressed:text-pv aria-pressed:hover:bg-pv-soft ${booting ? "motion-safe:animate-pulse" : ""}`}
+        style={
+          engine.status === "loading"
+            ? {
+                backgroundImage: `linear-gradient(to right, color-mix(in srgb, var(--color-pv) 32%, transparent) ${loadedRatio * 100}%, transparent ${loadedRatio * 100}%)`,
+              }
+            : undefined
+        }
+        onClick={on ? view.stop : view.start}
+        disabled={!on && disabled}
+      >
+        {on && (
+          <span
+            aria-hidden="true"
+            className={`size-2 shrink-0 rounded-full ${resting ? "bg-ink-soft" : "bg-pv motion-safe:animate-pulse"}`}
+          />
+        )}
+        <span className="tabular-nums">{label}</span>
+      </button>
+    </>
   );
 }
 
