@@ -18,7 +18,7 @@ import {
 import type { LoadProgress, UsiEngine } from "./engine";
 import {
   AnalysisRunner,
-  PASS_MAX_MS,
+  PASS_MOVETIME_MS,
   targetKey,
   type CurrentEval,
   type CurrentTarget,
@@ -59,8 +59,10 @@ export type AnalysisView = {
    * 別の局面に移ると、また読む
    */
   resting: boolean;
-  /** 全体の解析で、今読み直している時間と、その時間で読み終えた局面の数。読んでいなければ null */
+  /** 全体の解析で、今読んでいる時間と、その時間で読み終えた局面の数。読んでいなければ null */
   passStage: { ms: number; done: number } | null;
+  /** 並べて読んでいるエンジンの数（エンジンを読み込むまでは null） */
+  engines: number | null;
   start: () => void;
   stopPass: () => void;
   /** 解析をすべて止めて、エンジンを捨てる（それまでの結果は残す。次に start で読み込み直す） */
@@ -73,7 +75,7 @@ export function useAnalysis({
   record,
   replay,
   target,
-  passMaxMs = PASS_MAX_MS,
+  passMovetimeMs = PASS_MOVETIME_MS,
 }: {
   gameId: string;
   movesHash: string;
@@ -81,14 +83,14 @@ export function useAnalysis({
   replay: Replay | null;
   /** 今の局面の解析で読む局面（本譜の手数か、分岐・編集した局面）。null なら読まない */
   target: CurrentTarget | null;
-  /** 全体の解析を、1 局面どこまでの時間で読み直すか */
-  passMaxMs?: number;
+  /** 全体の解析で 1 局面に使う時間 */
+  passMovetimeMs?: number;
 }): AnalysisView {
   const [engine, setEngine] = useState<EngineState>({ status: "idle" });
   const [snapshot, setSnapshot] = useState<RunnerSnapshot | null>(null);
   const [cached, setCached] = useState<CachedAnalysis | null>(null);
   const runnerRef = useRef<AnalysisRunner | null>(null);
-  const engineRef = useRef<UsiEngine | null>(null);
+  const enginesRef = useRef<UsiEngine[]>([]);
   const targetRef = useRef(target);
   useEffect(() => {
     targetRef.current = target;
@@ -135,9 +137,9 @@ export function useAnalysis({
     loadAbortRef.current?.abort();
     loadAbortRef.current = null;
     runnerRef.current?.dispose();
-    engineRef.current?.dispose();
+    for (const e of enginesRef.current) e.dispose();
     runnerRef.current = null;
-    engineRef.current = null;
+    enginesRef.current = [];
   };
 
   // 対局を離れたら、エンジンを止める
@@ -151,12 +153,12 @@ export function useAnalysis({
     return () => clearTimeout(timer);
   }, [currentKey, engine.status]);
 
-  // 読み直す時間の上限を変えたら、すぐ合わせる（のばしたら続けて読み直す）
-  const passMaxRef = useRef(passMaxMs);
+  // 1 局面の時間を変えたら、すぐ合わせる（のばしたら、その時間に満たない局面を読み直す）
+  const passMovetimeRef = useRef(passMovetimeMs);
   useEffect(() => {
-    passMaxRef.current = passMaxMs;
-    runnerRef.current?.setPassMax(passMaxMs);
-  }, [passMaxMs]);
+    passMovetimeRef.current = passMovetimeMs;
+    runnerRef.current?.setPassMovetime(passMovetimeMs);
+  }, [passMovetimeMs]);
 
   const start = (restarting = false) => {
     if (!game) return;
@@ -172,25 +174,26 @@ export function useAnalysis({
       try {
         // サーバーで描くときは押せないが、エンジンのコードをサーバーの束に入れないよう明示しておく
         if (import.meta.env.SSR) return;
-        const { loadEngine, engineLabel } = await import("./engine");
-        const usi = await loadEngine({
+        const { loadEngines, engineLabel } = await import("./engine");
+        const engines = await loadEngines({
           onProgress: (progress) => setEngine({ status: "loading", progress }),
           signal: abort.signal,
         });
         // 読み込みのあいだに対局を離れたら、エンジンを捨てて何もしない
         if (abort.signal.aborted) {
-          usi.dispose();
+          for (const e of engines) e.dispose();
           return;
         }
-        engineRef.current = usi;
+        enginesRef.current = engines;
+        const usi = engines[0] as UsiEngine;
         const { manifest } = usi;
         const label = engineLabel(manifest);
         const base = { gameId, engineId: manifest.engine.id, evalId: manifest.eval.id };
         const saved = await loadCached(base).catch(() => undefined);
         if (abort.signal.aborted) return;
         const usable = isUsable(saved, { movesHash, positions: game.positions.length });
-        const runner = new AnalysisRunner(usi, game, {
-          passMaxMs: passMaxRef.current,
+        const runner = new AnalysisRunner(engines, game, {
+          passMovetimeMs: passMovetimeRef.current,
           initial: usable ? saved.evals : undefined,
           initialEvalMs: usable ? saved.evalMs : undefined,
           initialDeep: usable ? saved.deep : undefined,
@@ -216,11 +219,12 @@ export function useAnalysis({
           },
           onError: (e) => fail(e),
         });
-        usi.onFailure((e) => fail(e));
+        for (const e of engines) e.onFailure((err) => fail(err));
         runnerRef.current = runner;
         setSnapshot(runner.snapshot());
-        // 画面には、スレッド版で動いているときのスレッドの数も出す（保存する名前には入れない）
-        setEngine({ status: "ready", label: engineLabel(manifest, usi.threads) });
+        // 画面には、スレッドの数と並べたエンジンの数も出す（保存する名前には入れない）
+        const threads = engines.reduce((sum, e) => sum + e.threads, 0);
+        setEngine({ status: "ready", label: engineLabel(manifest, threads, engines.length) });
         runner.startPass();
         runner.setCurrent(targetRef.current);
       } catch (e) {
@@ -232,7 +236,7 @@ export function useAnalysis({
   const fail = (e: unknown) => {
     // 起動し直しを予約したあとに届いた、同じ止まり方の 2 回目の知らせ（ランナーの onError と onFailure）は無視する
     if (restartPendingRef.current) return;
-    const wasReady = engineRef.current !== null && runnerRef.current !== null;
+    const wasReady = enginesRef.current.length > 0 && runnerRef.current !== null;
     shutdown();
     setSnapshot((s) => s && { ...s, passRunning: false, passMs: null, current: null });
     // 動いていたエンジンが止まったとき（iPhone で裏に回したあとに止められた、など）は、
@@ -288,6 +292,7 @@ export function useAnalysis({
             done: snapshot.evalMs.filter((m) => m >= (snapshot.passMs ?? 0)).length,
           }
         : null,
+    engines: snapshot?.engines ?? null,
     verifying: snapshot?.verifying ?? null,
     current: snapshot?.current ?? null,
     sides: game?.sides ?? [],

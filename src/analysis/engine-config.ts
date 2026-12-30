@@ -4,8 +4,14 @@
  */
 import type { EngineBuild, EngineManifest } from "./manifest";
 
-/** スレッド版で使うスレッドの数の上限（CPU が多くても、電池と発熱を考えてこれ以上は使わない） */
+/** 1 つのエンジンで使うスレッドの数の上限 */
 export const MAX_THREADS = 4;
+/**
+ * 並べて動かすエンジンの数の上限。エンジンごとに評価関数と置換表を持つので、メモリーを考えてこれ以上は動かさない
+ */
+export const MAX_ENGINES = 8;
+/** 1 つ目のエンジン（今の局面を読む）のスレッドの数。2 以上なら、探索の途中で stop が効く */
+export const PRIMARY_THREADS = 2;
 
 /** ブラウザから読む値 */
 export type BrowserInfo = {
@@ -19,17 +25,55 @@ export type BrowserInfo = {
 
 export type BuildChoice = {
   build: EngineBuild;
-  /** エンジンの Threads。1 なら 1 スレッド版 */
-  threads: number;
+  /**
+   * 並べて動かすエンジンごとの Threads（長さがエンジンの数。それぞれ別の局面を読む）。
+   * 1 つ目は今の局面を読むエンジン
+   */
+  threads: number[];
 };
 
-/**
- * スレッド版のスレッドの数。ページの描画のために CPU を 1 つ残し、2 以上 上限以下にする。
- * CPU が 1 つ（またはわからない）なら 1（スレッド版を使わない）
- */
-export function threadCount(hardwareConcurrency: number | undefined, maxThreads: number): number {
+/** ページの描画のために CPU を 1 つ残した、解析に使える CPU の数（わからなければ 1） */
+function cpuBudget(hardwareConcurrency: number | undefined): number {
   if (!hardwareConcurrency || hardwareConcurrency < 2) return 1;
-  return Math.max(2, Math.min(hardwareConcurrency - 1, maxThreads, MAX_THREADS));
+  return hardwareConcurrency - 1;
+}
+
+/**
+ * メモリーの量から決める、並べて動かすエンジンの数の上限（deviceMemory は GB）。
+ * わからないブラウザ（Safari・Firefox。iPhone を含む）では 4 にしておく
+ */
+export function engineCap(deviceMemory: number | undefined): number {
+  if (deviceMemory === undefined || !Number.isFinite(deviceMemory) || deviceMemory <= 0) return 4;
+  if (deviceMemory <= 1) return 1;
+  if (deviceMemory <= 2) return 2;
+  if (deviceMemory <= 4) return 4;
+  if (deviceMemory <= 8) return 6;
+  return MAX_ENGINES;
+}
+
+/**
+ * スレッド版の並べ方。CPU を 1 つ残した残りを、端末が許す限り多くのエンジンに分ける（局面を並べて読むほど早く終わる）。
+ * 1 つ目（今の局面を読む）は PRIMARY_THREADS スレッドにして、別の局面に移ったらすぐ切り替えられるようにし、
+ * 残りは 1 スレッドずつにする。CPU が 1 つ（またはわからない）なら null（スレッド版を使わない）
+ */
+export function threadedPlan(
+  browser: Pick<BrowserInfo, "hardwareConcurrency" | "deviceMemory">,
+  maxThreads: number,
+): number[] | null {
+  const hc = browser.hardwareConcurrency;
+  if (!hc || hc < 2) return null;
+  const primary = Math.min(PRIMARY_THREADS, maxThreads, MAX_THREADS);
+  const budget = Math.max(primary, cpuBudget(hc));
+  const helpers = Math.max(0, Math.min(budget - primary, engineCap(browser.deviceMemory) - 1));
+  return [primary, ...Array.from({ length: helpers }, () => 1)];
+}
+
+/** 1 スレッド版を並べる数（CPU を 1 つ残し、メモリーの上限まで） */
+export function singleEngines(browser: Pick<BrowserInfo, "hardwareConcurrency" | "deviceMemory">) {
+  return Math.max(
+    1,
+    Math.min(cpuBudget(browser.hardwareConcurrency), engineCap(browser.deviceMemory)),
+  );
 }
 
 /**
@@ -37,19 +81,28 @@ export function threadCount(hardwareConcurrency: number | undefined, maxThreads:
  * 起動できなかったときのために 1 スレッド版を後ろに置く（古い Safari は Worker の中で Worker を作れない、など）
  */
 export function chooseBuilds(manifest: EngineManifest, browser: BrowserInfo): BuildChoice[] {
-  const single: BuildChoice = { build: manifest.builds.single, threads: 1 };
+  const single: BuildChoice = {
+    build: manifest.builds.single,
+    threads: Array.from({ length: singleEngines(browser) }, () => 1),
+  };
   const threaded = manifest.builds.threaded;
   if (!threaded || !browser.crossOriginIsolated) return [single];
-  const threads = threadCount(browser.hardwareConcurrency, threaded.maxThreads);
-  if (threads < 2) return [single];
-  return [{ build: threaded, threads }, single];
+  const plan = threadedPlan(browser, threaded.maxThreads);
+  if (!plan) return [single];
+  return [{ build: threaded, threads: plan }, single];
 }
 
 /**
  * 置換表（USI_Hash）の大きさ（MB）。メモリーの量がわかれば合わせ、わからなければ 64MB にする。
  * スレッド版の wasm のメモリーの上限（tools/engine-wasm/compile.sh の 512MB）に収まる大きさにしておく
  */
-export function hashMb(deviceMemory: number | undefined): number {
+export function hashMb(deviceMemory: number | undefined, engines = 1): number {
+  const total = totalHashMb(deviceMemory);
+  // 並べて動かすときは、合わせた大きさを分ける（1 つ 16MB より小さくはしない）
+  return Math.max(16, Math.floor(total / Math.max(1, engines)));
+}
+
+function totalHashMb(deviceMemory: number | undefined): number {
   if (deviceMemory === undefined || !Number.isFinite(deviceMemory) || deviceMemory <= 0) return 64;
   if (deviceMemory <= 1) return 16;
   if (deviceMemory <= 2) return 32;
@@ -79,6 +132,17 @@ export function engineOptions({
     NetworkDelay2: "0",
     MinimumThinkingTime: "1",
   };
+}
+
+/**
+ * エンジンを読み込む前の、並べて動かすエンジンの数の見込み（かかる時間の目安に使う）。
+ * スレッド版は 1 つあたり MAX_THREADS スレッドまでとして数える。サーバーで描くときは 1
+ */
+export function expectedEngines(): number {
+  if (typeof navigator === "undefined") return 1;
+  const browser = browserInfo();
+  if (!browser.crossOriginIsolated) return singleEngines(browser);
+  return threadedPlan(browser, MAX_THREADS)?.length ?? singleEngines(browser);
 }
 
 /** 今のブラウザの値を読む（サーバーでは呼ばない） */
