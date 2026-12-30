@@ -23,24 +23,6 @@ export function Header({ user, onLogin }: HeaderProps) {
   const menuId = useId();
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
-  const headerRef = useRef<HTMLElement>(null);
-  // スマホでは、ヘッダーはページの一番上でだけ見せ、スクロールしたら右上のメニューのボタンだけを残す。
-  // ヘッダーが見えなくなったら、ボタンを下のものと見分けられるよう影を付ける
-  const [floating, setFloating] = useState(false);
-  useEffect(() => {
-    const header = headerRef.current;
-    const button = menuButtonRef.current;
-    if (!header || !button) return;
-    // ボタンの下の端より上までヘッダーが隠れたら（ノッチのある iPhone ではセーフエリアの分だけ下になる。
-    // rootMargin には env() を書けないので、ボタンの位置を測って決める）
-    const bottom = Math.round(button.getBoundingClientRect().bottom) || 52;
-    const observer = new IntersectionObserver(([entry]) => setFloating(!entry?.isIntersecting), {
-      rootMargin: `-${bottom}px 0px 0px 0px`,
-    });
-    observer.observe(header);
-    return () => observer.disconnect();
-  }, []);
-
   // ページが変わったらメニューを閉じる（描画中に前のパスと比べて state を直す）
   const { path } = useRouter();
   const [shownPath, setShownPath] = useState(path);
@@ -87,9 +69,9 @@ export function Header({ user, onLogin }: HeaderProps) {
     // ボタンは画面の右上に固定して残すため
     <>
       <header
-        ref={headerRef}
         data-site-chrome
-        className="relative z-20 border-b border-line bg-bg pt-[env(safe-area-inset-top,0px)] md:sticky md:top-0 md:bg-bg/88 md:backdrop-blur-[10px]"
+        // スマホでも PC でも、ヘッダーは画面の上に固定する（スクロールしても、メニューのボタンといっしょに見える）
+        className="sticky top-0 z-20 border-b border-line bg-bg pt-[env(safe-area-inset-top,0px)] md:bg-bg/88 md:backdrop-blur-[10px]"
       >
         <div className="container-page flex h-15 items-center gap-4">
           <Link
@@ -146,9 +128,7 @@ export function Header({ user, onLogin }: HeaderProps) {
       <button
         ref={menuButtonRef}
         type="button"
-        data-floating={floating || undefined}
-        data-site-menu-button
-        className={`${roundIconButton} fixed top-[calc(env(safe-area-inset-top,0px)+0.5rem)] right-[max(var(--gutter),env(safe-area-inset-right,0px))] z-40 transition-shadow data-floating:shadow-pop md:hidden`}
+        className={`${roundIconButton} fixed top-[calc(env(safe-area-inset-top,0px)+0.5rem)] right-[max(var(--gutter),env(safe-area-inset-right,0px))] z-40 md:hidden`}
         aria-label="メニュー"
         aria-expanded={menuOpen}
         aria-controls={menuId}
