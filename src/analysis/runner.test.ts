@@ -561,6 +561,38 @@ describe("AnalysisRunner", () => {
     expect(engine.calls).toHaveLength(0);
   });
 
+  it("cuts a long pass read short when the position changes, and reads that position again later", async () => {
+    const { engine, runner, last } = setup({ passMovetimes: [2000], currentLimitMs: 1000 });
+    runner.startPass();
+    await flush();
+    expect(engine.calls.map((c) => c.movetimeMs)).toEqual([2000]);
+    runner.setCurrent(2);
+    expect(engine.stops).toBe(1);
+    await engine.finish(99); // 切り上げた全体の解析（捨てる）
+    expect(last()?.evals[0]).toBeNull();
+    expect(engine.calls.map((c) => [c.position, c.movetimeMs])).toEqual([
+      [game.positions[2], 1000],
+    ]);
+    await engine.finish(10);
+    expect(engine.calls.map((c) => [c.position, c.movetimeMs])).toEqual([
+      [game.positions[0], 2000],
+    ]);
+  });
+
+  it("does not cut a pass read short when the new position is already read to the limit", async () => {
+    const done = { score: { cp: 1, mate: null }, pv: ["7g7f"], depth: 1 };
+    const { engine, runner } = setup({
+      passMovetimes: [2000],
+      currentLimitMs: 1000,
+      initialDeep: [null, null, done],
+      initialDeepMs: [0, 0, 1000],
+    });
+    runner.startPass();
+    await flush();
+    runner.setCurrent(2);
+    expect(engine.stops).toBe(0);
+  });
+
   it("continues from saved results read at shorter times", async () => {
     const saved = { score: { cp: 1, mate: null }, pv: [], depth: 1 };
     const { engine, runner } = setup({

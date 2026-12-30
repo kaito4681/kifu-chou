@@ -328,6 +328,16 @@ export class AnalysisRunner {
       // stop が効かないエンジンでは区切りの時間まで読んだ結果が返るので、捨てずに使う
       if (this.engine.stopsEarly) this.stopped = running;
       this.engine.stop();
+    } else if (
+      running?.kind === "pass" &&
+      running.ms > CHUNK_MS &&
+      this.engine.stopsEarly &&
+      next !== null &&
+      this.stored(next).ms < this.limitMs
+    ) {
+      // 長い時間で読んでいる全体の解析は、移った局面を先に読めるよう切り上げる（その局面はあとで読み直す）
+      this.stopped = running;
+      this.engine.stop();
     }
     this.emit();
     this.kick();
