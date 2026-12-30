@@ -1,11 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   chooseBuilds,
   engineCap,
+  memoryBudgetMb,
   engineOptions,
   hashMb,
   singleEngines,
   threadedPlan,
+  readEngineCount,
+  saveEngineCount,
+  keepEngineCount,
 } from "./engine-config";
 import type { EngineManifest } from "./manifest";
 
@@ -34,7 +38,7 @@ describe("threadedPlan", () => {
   it("leaves one CPU for the page and runs as many engines as possible", () => {
     // 1 つ目は 2 スレッド、残りは 1 スレッドずつ
     expect(threadedPlan({ hardwareConcurrency: 4 }, 4)).toEqual([2, 1]);
-    expect(threadedPlan({ hardwareConcurrency: 6 }, 4)).toEqual([2, 1, 1, 1]);
+    expect(threadedPlan({ hardwareConcurrency: 6, deviceMemory: 8 }, 4)).toEqual([2, 1, 1, 1]);
   });
 
   it("uses two threads on a dual-core device", () => {
@@ -42,12 +46,12 @@ describe("threadedPlan", () => {
     expect(threadedPlan({ hardwareConcurrency: 3 }, 4)).toEqual([2]);
   });
 
-  it("caps the number of engines by the device memory", () => {
+  it("caps the number of engines by the memory budget", () => {
     expect(threadedPlan({ hardwareConcurrency: 16, deviceMemory: 2 }, 4)).toEqual([2, 1]);
-    expect(threadedPlan({ hardwareConcurrency: 16, deviceMemory: 8 }, 4)).toHaveLength(6);
-    expect(threadedPlan({ hardwareConcurrency: 16, deviceMemory: 16 }, 4)).toHaveLength(8);
-    // メモリーの量がわからない（Safari・Firefox）なら 4 つまで
-    expect(threadedPlan({ hardwareConcurrency: 16 }, 4)).toHaveLength(4);
+    expect(threadedPlan({ hardwareConcurrency: 16, deviceMemory: 4 }, 4)).toHaveLength(5);
+    expect(threadedPlan({ hardwareConcurrency: 16, deviceMemory: 8 }, 4)).toHaveLength(8);
+    // メモリーの量がわからない（Safari・Firefox）なら、600MB の予算で 3 つまで
+    expect(threadedPlan({ hardwareConcurrency: 16 }, 4)).toHaveLength(3);
   });
 
   it("returns null when the CPU count is unknown or one", () => {
@@ -59,18 +63,29 @@ describe("threadedPlan", () => {
 describe("singleEngines", () => {
   it("runs one single-threaded engine per spare CPU, up to the memory cap", () => {
     expect(singleEngines({ hardwareConcurrency: 4 })).toBe(3);
-    expect(singleEngines({ hardwareConcurrency: 16 })).toBe(4);
+    expect(singleEngines({ hardwareConcurrency: 16 })).toBe(3);
     expect(singleEngines({ hardwareConcurrency: 16, deviceMemory: 1 })).toBe(1);
     expect(singleEngines({})).toBe(1);
   });
 });
 
+describe("memoryBudgetMb", () => {
+  it("uses a quarter of the device memory, or a fixed budget when it is unknown", () => {
+    expect(memoryBudgetMb(4)).toBe(1024);
+    expect(memoryBudgetMb(8)).toBe(2048);
+    expect(memoryBudgetMb(undefined)).toBe(600);
+    expect(memoryBudgetMb(Number.NaN)).toBe(600);
+  });
+});
+
 describe("engineCap", () => {
-  it("allows more engines on devices with more memory", () => {
-    expect(engineCap(undefined)).toBe(4);
+  it("fits as many engines as the memory budget allows", () => {
+    expect(engineCap(undefined)).toBe(3);
+    expect(engineCap(0.5)).toBe(1);
     expect(engineCap(1)).toBe(1);
-    expect(engineCap(4)).toBe(4);
-    expect(engineCap(8)).toBe(6);
+    expect(engineCap(2)).toBe(2);
+    expect(engineCap(4)).toBe(5);
+    expect(engineCap(8)).toBe(8);
     expect(engineCap(32)).toBe(8);
   });
 });
@@ -140,5 +155,48 @@ describe("engineOptions", () => {
     expect(options.USI_Hash).toBe("128");
     expect(options.Threads).toBe("3");
     expect(options.EvalDir).toBe("/eval");
+  });
+});
+
+describe("readEngineCount", () => {
+  const store = new Map<string, string>();
+  beforeEach(() => {
+    store.clear();
+    vi.stubGlobal("navigator", { hardwareConcurrency: 16, deviceMemory: 8 });
+    vi.stubGlobal("crossOriginIsolated", true);
+    vi.stubGlobal("localStorage", {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+    });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("returns the saved count for the same CPU count", () => {
+    saveEngineCount({ cpus: 16, planned: 8, count: 5 });
+    expect(readEngineCount()).toEqual({ cpus: 16, planned: 8, count: 5 });
+  });
+
+  it("measures again when the CPU count changed", () => {
+    saveEngineCount({ cpus: 8, planned: 6, count: 6 });
+    expect(readEngineCount()).toBeNull();
+  });
+
+  it("measures again when the saved count hit an older, lower cap", () => {
+    // 前の上限 6 で、減らさずに 6 つ並べていた。今の上限は 8
+    saveEngineCount({ cpus: 16, planned: 6, count: 6 });
+    expect(readEngineCount()).toBeNull();
+  });
+
+  it("stops measuring again after a re-measure whose result could not be saved", () => {
+    saveEngineCount({ cpus: 16, planned: 6, count: 6 });
+    expect(readEngineCount()).toBeNull();
+    // 測り直した回に、一部のエンジンが起動できず数を覚えられなかった
+    keepEngineCount(8);
+    expect(readEngineCount()?.count).toBe(6);
+  });
+
+  it("keeps a count that was reduced by measuring, even if the cap grew", () => {
+    saveEngineCount({ cpus: 16, planned: 6, count: 4 });
+    expect(readEngineCount()?.count).toBe(4);
   });
 });

@@ -39,16 +39,32 @@ function cpuBudget(hardwareConcurrency: number | undefined): number {
 }
 
 /**
- * メモリーの量から決める、並べて動かすエンジンの数の上限（deviceMemory は GB）。
- * わからないブラウザ（Safari・Firefox。iPhone を含む）では 4 にしておく
+ * エンジン 1 つが使うメモリー（MB）。置換表 16MB で、Chromium で OS から見た実際の量を測ると、
+ * スレッド版で約 180MB、1 スレッド版で約 150MB だった（4 つ並べて増えた量から）。多い方に合わせる
+ */
+export const ENGINE_MEMORY_MB = 180;
+/** 端末のメモリーの量がわかるときに、エンジンに使ってよい割合 */
+export const MEMORY_BUDGET_RATIO = 1 / 4;
+/**
+ * 端末のメモリーの量がわからないとき（Safari・Firefox。iPhone を含む）に、エンジンに使ってよいメモリー（MB）。
+ * iPhone の Safari は使いすぎるとタブごと落とすので、少なめにしておく
+ */
+export const UNKNOWN_MEMORY_BUDGET_MB = 600;
+
+/** エンジンに使ってよいメモリー（MB）。deviceMemory は GB（Chrome 系だけ） */
+export function memoryBudgetMb(deviceMemory: number | undefined): number {
+  if (deviceMemory === undefined || !Number.isFinite(deviceMemory) || deviceMemory <= 0)
+    return UNKNOWN_MEMORY_BUDGET_MB;
+  return deviceMemory * 1024 * MEMORY_BUDGET_RATIO;
+}
+
+/**
+ * メモリーの予算から決める、並べて動かすエンジンの数の上限（予算 ÷ エンジン 1 つのメモリー）。
+ * 今の局面を読むエンジンは必ず動かすので 1 より少なくはしない。MAX_ENGINES より多くもしない
  */
 export function engineCap(deviceMemory: number | undefined): number {
-  if (deviceMemory === undefined || !Number.isFinite(deviceMemory) || deviceMemory <= 0) return 4;
-  if (deviceMemory <= 1) return 1;
-  if (deviceMemory <= 2) return 2;
-  if (deviceMemory <= 4) return 4;
-  if (deviceMemory <= 8) return 6;
-  return MAX_ENGINES;
+  const fit = Math.floor(memoryBudgetMb(deviceMemory) / ENGINE_MEMORY_MB);
+  return Math.max(1, Math.min(fit, MAX_ENGINES));
 }
 
 /**
@@ -146,11 +162,32 @@ export function readEngineCount(): SavedEngineCount | null {
     const v = JSON.parse(
       localStorage.getItem(ENGINE_COUNT_KEY) ?? "null",
     ) as SavedEngineCount | null;
-    if (v && v.cpus === navigator.hardwareConcurrency && v.count >= 1) return v;
+    if (!v || v.cpus !== navigator.hardwareConcurrency || v.count < 1) return null;
+    // 前は上限まで並べて減らさなかった（上限で止まっていた）のに、今の上限の方が大きいなら、測り直して増やす
+    if (v.count >= v.planned && v.planned < plannedEngines()) return null;
+    return v;
   } catch {
     // 読めなければ測り直す
   }
   return null;
+}
+
+/**
+ * 上限が上がって測り直そうとしたのに、その回の数を覚えられなかったとき（一部のエンジンが起動できなかった・
+ * 測るのに失敗した）に呼ぶ。前に覚えていた数はそのまま使い、測り直したことだけを書き戻して、
+ * 開くたびに測り直さないようにする（planned を今の予定の数にすると、上限で止まっていたことにならない）
+ */
+export function keepEngineCount(planned: number): void {
+  try {
+    const v = JSON.parse(
+      localStorage.getItem(ENGINE_COUNT_KEY) ?? "null",
+    ) as SavedEngineCount | null;
+    if (v && v.cpus === navigator.hardwareConcurrency && v.count >= 1 && planned > v.planned) {
+      saveEngineCount({ ...v, planned });
+    }
+  } catch {
+    // 読めなければ何もしない
+  }
 }
 
 export function saveEngineCount(v: SavedEngineCount): void {
@@ -167,12 +204,19 @@ export function saveEngineCount(v: SavedEngineCount): void {
  */
 export function expectedEngines(): number {
   if (typeof navigator === "undefined") return 1;
-  const browser = browserInfo();
-  const planned = !browser.crossOriginIsolated
-    ? singleEngines(browser)
-    : (threadedPlan(browser, MAX_THREADS)?.length ?? singleEngines(browser));
+  const planned = plannedEngines();
   const saved = readEngineCount();
   return saved ? Math.min(planned, saved.count) : planned;
+}
+
+/**
+ * 測る前に並べる数の見込み（CPU とメモリーの量から決まる上限）。スレッド版は 1 つあたり MAX_THREADS スレッドまでとして数える
+ */
+function plannedEngines(): number {
+  const browser = browserInfo();
+  return !browser.crossOriginIsolated
+    ? singleEngines(browser)
+    : (threadedPlan(browser, MAX_THREADS)?.length ?? singleEngines(browser));
 }
 
 /** 今のブラウザの値を読む（サーバーでは呼ばない） */
