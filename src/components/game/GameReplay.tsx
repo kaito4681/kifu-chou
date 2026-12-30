@@ -640,7 +640,8 @@ export function GameReplay({
    * 分岐の操作は盤の下の名前の行の左に、読み筋の操作は解析の欄の中に出す（この欄の高さを変えないため）
    */
   const phoneDock = (
-    <div className="mt-auto flex min-h-0 flex-col gap-1.5 md:hidden">
+    // 盤の下にすき間ができる画面では、解析の欄をのばして読み筋を何行も出す（のばしきれない分は、上にすき間を残して下に寄せる）
+    <div className="mt-auto flex min-h-0 flex-col justify-end gap-1.5 md:hidden phone:flex-1">
       {/* 読み上げ用の今の局面（見た目は盤の下の名前の行の左に出している） */}
       <p className="sr-only" aria-live="polite">
         {status.chip ? `${status.chip} ` : ""}
@@ -710,7 +711,7 @@ export function GameReplay({
         onPlayBest={nav.playUsi}
         onAdoptPv={nav.adoptPv}
         hint={endHint}
-        className="shrink-0"
+        fill
       />
     </div>
   );

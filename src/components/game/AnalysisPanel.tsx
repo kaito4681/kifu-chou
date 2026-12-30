@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { GraphData } from "../../analysis/graph";
 import { graphSummary } from "../../analysis/graph";
 import { targetKey } from "../../analysis/runner";
@@ -431,8 +431,14 @@ export function CompactAnalysis({
   onPlayBest,
   hint = null,
   onAdoptPv,
+  fill = false,
   className = "",
 }: Omit<Parameters<typeof AnalysisPanel>[0], "graphPly" | "branchPly" | "onSelect" | "depth"> & {
+  /**
+   * 親の残りの高さまでのばす（スマホで盤の下にすき間ができるとき、読み筋を何行も出す）。
+   * 高さは親の大きさだけで決まり、読み筋の長さでは変わらない
+   */
+  fill?: boolean;
   /** 読み筋の最後で ▶ を押したとき、その読み筋を分岐にする（そこから先を最善手で続けて読む） */
   onAdoptPv?: () => void;
   /** 分岐・本譜の最後で、▶ の働きを伝える一言 */
@@ -441,9 +447,11 @@ export function CompactAnalysis({
   const { engine, evals, current } = view;
   const { key, ply, shown, mark } = currentEval(view, graph, position);
   const score = formatScoreCompact(shown?.score);
-  const pvMoves = (shown?.pv ?? []).slice(0, PV_LIMIT);
+  // のばしたときは、読み筋を全部渡して入るだけ出す（入らない手は行ごと隠す）
+  const pvMoves = fill ? (shown?.pv ?? []) : (shown?.pv ?? []).slice(0, PV_LIMIT);
   const pvTexts = position && shown ? pvTextsOnLine(position.line, position.origin, pvMoves) : [];
   const fullPv = playablePv(position, shown?.pv);
+  const pvLines = useWholeLines<HTMLDivElement>();
   const thinking =
     engine.status === "ready" && key !== null && current?.key === key && !current.final;
   const unavailable = position && !position.target ? position.unavailable : null;
@@ -452,7 +460,7 @@ export function CompactAnalysis({
   return (
     <section
       // 高さを決めておき、解析の前・読み込み中・読み筋を見ているときで、欄の高さ（と上の盤の位置）が変わらないようにする
-      className={`flex h-[5.125rem] min-h-0 flex-col gap-1 overflow-hidden card px-2.5 py-1.5 ${className}`}
+      className={`flex ${fill ? "min-h-[5.125rem] flex-1" : "h-[5.125rem] min-h-0"} flex-col gap-1 overflow-hidden card px-2.5 py-1.5 ${className}`}
       aria-label="解析"
     >
       <div className="flex min-w-0 items-center gap-2 text-[0.8rem]">
@@ -543,39 +551,69 @@ export function CompactAnalysis({
       ) : (
         started &&
         !unavailable && (
-          // 読み筋は 1 行に収める（はみ出した手は隠す）。押すとその手まで盤で見る。
-          // 読み筋を盤で見ているときの行（上）と同じ高さにして、切り替えても欄の高さが変わらないようにする
-          <ol
-            className="flex h-8 shrink-0 flex-wrap content-start items-center gap-x-1 overflow-hidden text-[0.78rem] leading-8"
-            aria-label={thinking ? "読み筋（読んでいます）" : "読み筋"}
-          >
-            <li className="shrink-0 text-ink-soft">
-              読み筋{thinking ? "…" : ""}
-              {shown?.depth ? (
-                <span className="ml-1 text-[0.7rem] tabular-nums">深さ{shown.depth}</span>
-              ) : null}
-            </li>
-            {pvTexts.length === 0 ? (
-              <li className="min-w-0 truncate text-ink-soft">{hint ?? "—"}</li>
-            ) : (
-              pvTexts.map((text, i) => (
-                <li key={`${i}-${text}`}>
-                  <button
-                    type="button"
-                    className="cursor-pointer rounded px-0.5 font-heading font-extrabold tabular-nums hover:bg-pv-soft"
-                    aria-label={`読み筋の${i + 1}手目 ${text} まで盤で見る`}
-                    onClick={() => onOpenPv(fullPv, i + 1)}
-                  >
-                    {text}
-                  </button>
-                </li>
-              ))
-            )}
-          </ol>
+          // 読み筋は、入るだけの行に収める（はみ出した手は行ごと隠す）。押すとその手まで盤で見る。
+          // のばさないときは 1 行で、読み筋を盤で見ているときの行（上）と同じ高さにし、切り替えても欄の高さが変わらないようにする
+          <div ref={pvLines.ref} className="flex min-h-8 flex-1 flex-col">
+            <ol
+              className="flex h-8 shrink-0 flex-wrap content-start items-center gap-x-1 overflow-hidden text-[0.78rem] leading-8"
+              aria-label={thinking ? "読み筋（読んでいます）" : "読み筋"}
+            >
+              <li className="shrink-0 text-ink-soft">
+                読み筋{thinking ? "…" : ""}
+                {shown?.depth ? (
+                  <span className="ml-1 text-[0.7rem] tabular-nums">深さ{shown.depth}</span>
+                ) : null}
+              </li>
+              {pvTexts.length === 0 ? (
+                <li className="min-w-0 truncate text-ink-soft">{hint ?? "—"}</li>
+              ) : (
+                pvTexts.map((text, i) => (
+                  <li key={`${i}-${text}`}>
+                    <button
+                      type="button"
+                      className="cursor-pointer rounded px-0.5 font-heading font-extrabold tabular-nums hover:bg-pv-soft"
+                      aria-label={`読み筋の${i + 1}手目 ${text} まで盤で見る`}
+                      onClick={() => onOpenPv(fullPv, i + 1)}
+                    >
+                      {text}
+                    </button>
+                  </li>
+                ))
+              )}
+            </ol>
+          </div>
         )
       )}
     </section>
   );
+}
+
+/** 読み筋の 1 行の高さ（leading-8） */
+const PV_LINE_REM = 2;
+
+/**
+ * 箱の高さを測り、中の読み筋（最初の子）の高さを、1 行の高さの倍数に切り下げた高さにする（行の途中で切れて、手が半分だけ見えないように）。
+ * 測る前に読み筋の高さを 1 行に戻す。親が高さを決めない並び（スマホを横に向けたときなど）では、箱の高さは中身で決まるので、
+ * 前に決めた高さのまま縦長に残らないようにする
+ */
+function useWholeLines<T extends HTMLElement>() {
+  // 箱は解析を始めてから出てくるので、ref ではなく state で受け取り、出てきたら測る
+  const [el, ref] = useState<T | null>(null);
+  useLayoutEffect(() => {
+    const list = el?.firstElementChild;
+    if (!el || !(list instanceof HTMLElement) || typeof ResizeObserver === "undefined") return;
+    const measure = () => {
+      const line = PV_LINE_REM * parseFloat(getComputedStyle(document.documentElement).fontSize);
+      list.style.height = "";
+      const lines = Math.max(1, Math.floor((el.clientHeight + 0.5) / line));
+      list.style.height = `${lines * line}px`;
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [el]);
+  return { ref };
 }
 
 /**
