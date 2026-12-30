@@ -6,6 +6,7 @@ import {
   HANDICAP_KIF,
   KIZAKURA_KIF,
   makeKif,
+  SPRINT_KIF,
   TOLERANT_KIF,
 } from "./test-fixtures";
 import { parseOk, usiMoves } from "./test-helpers";
@@ -17,6 +18,7 @@ describe("exportKif", () => {
     ["Kizakura format", KIZAKURA_KIF],
     ["10-second game with 同/竜/王", TOLERANT_KIF],
     ["handicap game", HANDICAP_KIF],
+    ["game from a board diagram (sprint)", SPRINT_KIF],
     ["disconnection", makeKif({ moves: 31, terminal: "接続切れ" })],
     ["時間切れ", makeKif({ moves: 20, terminal: "時間切れ" })],
   ])("round-trips the %s through parseKif", async (_name, text) => {
@@ -113,6 +115,19 @@ T0
   it("writes a disconnection as a comment and %CHUDAN", async () => {
     const { record, meta } = await parseOk(makeKif({ moves: 3, terminal: "接続切れ" }));
     expect(exportCsa(record, meta).endsWith("+3828HI\nT2\n'接続切れ\n%CHUDAN\n")).toBe(true);
+  });
+
+  it("keeps the start position of a game that starts from a board diagram", async () => {
+    const original = await parseOk(SPRINT_KIF);
+    const kif = exportKif(original.record);
+    expect(kif).toContain("後手の持駒：歩　角　\n");
+    expect(kif).toContain("| ・ ・ ・ ・v玉v金 ・ ・v香|一\n");
+    const again = await parseOk(kif);
+    expect(again.record.initialPosition.sfen).toBe(original.record.initialPosition.sfen);
+    const { importCSA } = await import("tsshogi");
+    const csa = importCSA(exportCsa(original.record, original.meta));
+    if (csa instanceof Error) throw csa;
+    expect(csa.initialPosition.sfen).toBe(original.record.initialPosition.sfen);
   });
 
   it("writes handicap games with PI and gote to move first", async () => {

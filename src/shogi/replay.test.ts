@@ -1,7 +1,7 @@
 import { PieceType } from "tsshogi";
 import { describe, expect, it } from "vitest";
 import { buildReplay, formatElapsed, pieceLabel, SQUARES, squareName, type Frame } from "./replay";
-import { FORMAT_A_KIF, FORMAT_B_KIF } from "./test-fixtures";
+import { FORMAT_A_KIF, FORMAT_B_KIF, SPRINT_KIF } from "./test-fixtures";
 import { parseOk } from "./test-helpers";
 
 const replay = buildReplay((await parseOk(FORMAT_B_KIF)).record, FORMAT_B_KIF);
@@ -33,6 +33,25 @@ describe("buildReplay", () => {
     expect(at(start, 2, 8)).toEqual({ label: "飛", side: "sente", promoted: false, type: "rook" });
     expect(at(start, 5, 5)).toBeNull();
     expect(start.cells.filter(Boolean)).toHaveLength(40);
+  });
+
+  it("starts from a board diagram with pieces in hand", async () => {
+    const sprint = buildReplay((await parseOk(SPRINT_KIF)).record, SPRINT_KIF);
+    const start = sprint.frames[0];
+    expect(sprint.frames).toHaveLength(6);
+    expect(start.toMove).toBe("sente");
+    expect(start.cells.filter(Boolean)).toHaveLength(11);
+    expect(at(start, 5, 1)).toMatchObject({ label: "王", side: "gote" });
+    expect(start.hands.sente).toEqual([
+      { label: "金", count: 1, type: "gold" },
+      { label: "歩", count: 2, type: "pawn" },
+    ]);
+    expect(start.hands.gote).toEqual([
+      { label: "角", count: 1, type: "bishop" },
+      { label: "歩", count: 1, type: "pawn" },
+    ]);
+    // ▲４三歩打 のあと、先手の持ち駒の歩は 1 枚
+    expect(sprint.frames[3]?.hands.sente).toContainEqual({ label: "歩", count: 1, type: "pawn" });
   });
 
   it("records the last move and the side to move", () => {
