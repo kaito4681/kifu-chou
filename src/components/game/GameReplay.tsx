@@ -242,7 +242,8 @@ export function GameReplay({
     const stepped = isOneMoveAhead(seqRef.current.seq, shownSeq);
     seqRef.current = { frame: board.frame, seq: shownSeq, stepped };
   }
-  const steppedOne = seqRef.current.stepped;
+  // 駒をドラッグして指したときは、駒はもう先のマスにあるので動かさない
+  const steppedOne = seqRef.current.stepped && !board.movedByDrag;
 
   // 今どこを見ているか（再生の欄と盤の読み上げで使う）
   const status = statusOf();
