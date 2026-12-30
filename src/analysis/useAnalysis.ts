@@ -224,7 +224,8 @@ export function useAnalysis({
           // 測らなかったとき（局面がない棋譜）は覚えない
           if (allStarted && count !== null && samples.length > 0)
             saveEngineCount({ cpus: navigator.hardwareConcurrency, planned, count });
-          else keepEngineCount(planned);
+          // 測り直したのに覚えられなかったときだけ、前の数を使い続ける（測らなかったときは何もしない）
+          else if (samples.length > 0) keepEngineCount(planned);
         } else if (!saved && allStarted) {
           saveEngineCount({ cpus: navigator.hardwareConcurrency, planned, count: loaded.length });
         } else if (!saved) {
