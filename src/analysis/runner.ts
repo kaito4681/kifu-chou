@@ -377,8 +377,12 @@ export class AnalysisRunner {
 
   private nextJob(): Job | null {
     const target = this.target;
+    // 全体の解析の最初の 1 周（全部の局面を一番短い時間で読む）のあいだは、今の局面は最初の 1 区切りだけ読み、
+    // グラフを先にそろえる。そろったら、今の局面の続き（上限まで）を全体の解析の読み直しと交互に読む
+    const firstRound = this.passRunning && this.evals.includes(null);
+    const currentLimit = firstRound ? CHUNK_MS : this.limitMs;
     const current: Job | null =
-      target && this.stored(target).ms < this.limitMs
+      target && this.stored(target).ms < currentLimit
         ? target.kind === "ply"
           ? { kind: "current", ply: target.ply }
           : { kind: "position", target }
@@ -494,6 +498,12 @@ export class AnalysisRunner {
     );
     if (!done) return;
     this.keepDeep(ply, done.value, done.ms);
+    // 全体の解析でまだ読んでいなければ、一番短い時間以上読んだこの結果を使う（同じ局面を 2 度読まない）
+    const shortest = passStages(this.passMaxMs, this.opts.passMovetimes)[0] ?? 0;
+    if (this.evals[ply] === null && done.ms >= shortest) {
+      this.evals[ply] = done.value;
+      this.evalMs[ply] = shortest;
+    }
     if (this.isTarget(key)) {
       this.current = { key, ply, eval: done.value, final: done.ms >= this.limitMs };
     }

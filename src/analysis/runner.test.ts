@@ -482,8 +482,12 @@ describe("AnalysisRunner", () => {
     expect(engine.calls).toHaveLength(0);
   });
 
-  it("alternates the current position with the pass", async () => {
-    const { engine, runner } = setup({ currentLimitMs: 3000 });
+  it("reads only the first chunk of the current position until the first round is done, then alternates", async () => {
+    const { engine, runner } = setup({
+      passMovetimes: [200, 400],
+      passMaxMs: 400,
+      currentLimitMs: 3000,
+    });
     runner.setCurrent(2);
     runner.startPass();
     await flush();
@@ -492,7 +496,8 @@ describe("AnalysisRunner", () => {
       const call = await engine.finish(10);
       order.push(`${game.positions.indexOf(call.position)}@${call.movetimeMs}`);
     }
-    expect(order).toEqual(["2@1000", "0@200", "2@2000", "1@200", "2@200"]);
+    // ply 2 は今の局面の 1 区切り目を全体の解析にも使うので、1 周目では読み直さない
+    expect(order).toEqual(["2@1000", "0@200", "1@200", "2@2000", "0@400", "1@400", "2@400"]);
   });
 
   it("uses pass results as long results when they are read at least as long as verification", async () => {
