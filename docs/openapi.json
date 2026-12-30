@@ -494,6 +494,58 @@
         }
       }
     },
+    "/api/last-sent": {
+      "get": {
+        "tags": ["games"],
+        "operationId": "getLastSent",
+        "summary": "ショートカットで送ったばかりの対局",
+        "description": "トークンで POST /api/games を呼んで保存した（201）・保存済み（409）の対局。送ってから 5 分のうちだけ返し、なければ lastSent は null。ホーム画面のアプリが開いたときに呼び、その対局へ移る。",
+        "responses": {
+          "200": {
+            "description": "送ったばかりの対局",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["lastSent"],
+                  "properties": {
+                    "lastSent": {
+                      "oneOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "object",
+                          "required": ["gameId", "sentAt"],
+                          "properties": {
+                            "gameId": {
+                              "type": "string"
+                            },
+                            "sentAt": {
+                              "type": "integer",
+                              "description": "送った日時（unix ミリ秒）"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                "example": {
+                  "lastSent": {
+                    "gameId": "0f8b2c4e-6a1d-4b3f-9e7c-2d5a8b1c3e4f",
+                    "sentAt": 1798649081990
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
     "/api/player-names": {
       "get": {
         "tags": ["player-names"],

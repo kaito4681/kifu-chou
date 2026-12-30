@@ -15,6 +15,8 @@ const PUBLIC_PATHS: ReadonlySet<string> = new Set([
   // public/ の静的ファイル
   "/favicon.ico",
   "/apple-touch-icon.png",
+  // ホーム画面に追加するときに読む。ログインする前のページからも読む
+  "/manifest.webmanifest",
   "/app-icon.png",
   "/app-icon-256.png",
   "/app-icon-512.png",

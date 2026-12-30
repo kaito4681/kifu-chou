@@ -76,6 +76,21 @@ export const game = sqliteTable(
 );
 
 /**
+ * トークン（iPhone のショートカット）で最後に送った対局。1 人 1 行（docs/shortcut.md の「ホーム画面のアプリ」）。
+ * ショートカットはホーム画面のアプリでページを開けないので、アプリを開いたときにここを見て対局へ移る。
+ */
+export const lastSentGame = sqliteTable("last_sent_game", {
+  userId: text("userId")
+    .primaryKey()
+    .references(() => userTable.id, { onDelete: "cascade" }),
+  gameId: text("gameId")
+    .notNull()
+    .references(() => game.id, { onDelete: "cascade" }),
+  // 送った日時（unix ミリ秒）。保存済み（409）で送り直したときも書き換える
+  sentAt: integer("sentAt").notNull(),
+});
+
+/**
  * API トークン（docs/database.md）。iPhone のショートカットなど、Cookie を使えないところから API を呼ぶのに使う。
  * トークンそのものは持たず、SHA-256 のハッシュだけを持つ。
  */

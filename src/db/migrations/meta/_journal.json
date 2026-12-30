@@ -50,6 +50,13 @@
       "when": 1798491923220,
       "tag": "20261228210523_add_web_save_rate_limit",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1798649081990,
+      "tag": "20261230164441_add_last_sent_game",
+      "breakpoints": true
     }
   ]
 }

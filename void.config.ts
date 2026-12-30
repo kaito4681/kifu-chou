@@ -105,6 +105,8 @@ export default defineConfig({
     link: [
       { rel: "icon", href: "/favicon.ico", sizes: "16x16 32x32 48x48" },
       { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
+      // ホーム画面に追加したとき、Safari の画面ではなくアプリとして開く（display: standalone）。docs/shortcut.md
+      { rel: "manifest", href: "/manifest.webmanifest" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossorigin: "" },
       {

@@ -15,6 +15,8 @@ erDiagram
     user ||--o{ api_token : "API トークン"
     user ||--o| api_rate_limit : "トークンで送った回数"
     user ||--o| web_save_rate_limit : "画面から保存した回数"
+    user ||--o| last_sent_game : "ショートカットで最後に送った対局"
+    game ||--o{ last_sent_game : "送った対局"
 
     user {
         text id PK "アプリ内で使うのはこれだけ"
@@ -97,6 +99,11 @@ erDiagram
         integer dayStart "日本時間の今日の始まり"
         integer dayCount
     }
+    last_sent_game {
+        text userId PK, FK
+        text gameId FK
+        integer sentAt "送った日時"
+    }
 ```
 
 `verification`（ログイン途中の一時データ）は省略。外部キーはすべて `ON DELETE CASCADE`。
@@ -165,6 +172,14 @@ iPhone のショートカットが、Cookie の代わりに使うトークン（
 - 10 分に 30 回、1 日に 300 回まで
 - トークンで送った回数とは別に数える。どちらかが上限でも、もう一方は使える
 - 列が同じなので、`src/db/schema.ts` の `rateLimitTable` で両方の表を作る。数えるのは `src/api/rate-limit.ts`
+
+### `last_sent_game`
+
+トークン（iPhone のショートカット）で最後に送った対局。1 人 1 行で、初めて送ったときに作る（docs/shortcut.md の「ホーム画面のアプリ」）。
+
+- `POST /api/games` をトークンで呼び、保存した（201）・保存済み（409）のときに書き換える。画面（Cookie）から保存したときは書かない
+- ホーム画面のアプリが開いたときに `GET /api/last-sent` で読み、`sentAt` から 5 分のうちならその対局へ移る。古い行は消さずに残し、読むときに外す
+- 対局を消すと行も消える（`gameId` の `ON DELETE CASCADE`）
 
 ## 設計の理由
 

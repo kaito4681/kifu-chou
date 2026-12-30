@@ -155,6 +155,7 @@ iPhone のショートカット（[`shortcut.md`](./shortcut.md)）が、Cookie 
 | POST     | `/api/games`             | 貼り付けた KIF を保存する          | 201 `SavedGame`           |
 | GET      | `/api/games/{id}`        | 対局の詳細（KIF の原本を含む）     | 200 `GameDetailResult`    |
 | DELETE   | `/api/games/{id}`        | 対局を消す                         | 204                       |
+| GET      | `/api/last-sent`         | ショートカットで送ったばかりの対局 | 200 `{ lastSent }`        |
 | PUT      | `/api/games/{id}/side`   | 「どちらがあなたですか？」の答え   | 204                       |
 | GET      | `/api/player-names`      | 自分の名前の一覧（登録した順）     | 200 `{ names }`           |
 | POST     | `/api/player-names`      | 名前を足す                         | 201 `PlayerName`          |
@@ -205,6 +206,12 @@ iPhone のショートカット（[`shortcut.md`](./shortcut.md)）が、Cookie 
 - 名前を足せないとき（`canRemember` が false、名前の数が上限、前後に空白がある名前）は、エラーにせず「今回だけ」として保存する
 - `remember: false` と `none` は手で選んだ答え（`mySideManual = 1`）として、決め直しで上書きしない
 - `GET /api/games/{id}` も、まだ答えていなければ `askSide` を返す
+
+## ショートカットで送ったばかりの対局（`GET /api/last-sent`）
+
+- ホーム画面のアプリが、開いたとき・前に戻したときに呼ぶ（docs/shortcut.md の「ホーム画面のアプリ」）
+- トークンで `POST /api/games` を呼んで保存した（201）・保存済み（409）の対局を覚えておき、5 分のうちなら `{ "lastSent": { "gameId": "…", "sentAt": 0 } }` を返す。なければ `{ "lastSent": null }`
+- Cookie でログインしているときに呼ぶ。トークンの権限（`games:write`）では呼べない
 
 ## 自分の名前（`/api/player-names`）
 

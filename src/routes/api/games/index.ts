@@ -5,6 +5,7 @@ import { throwApiError } from "../../../api/errors";
 import { currentUserId } from "../../../api/user";
 import { CURSOR_PATTERN } from "../../../games/cursor";
 import { parseFilter } from "../../../games/filters";
+import { recordLastSent } from "../../../games/last-sent";
 import { saveGameBody, saveKif } from "../../../games/save";
 import { listGames, PAGE_SIZE } from "../../../games/store";
 
@@ -36,7 +37,13 @@ export const GET = defineHandler.withValidator({
 export const POST = defineHandler.withValidator({
   body: saveGameBody,
 })(async (c, { body }) => {
-  const outcome = await saveKif(currentUserId(c), body.kif);
+  const userId = currentUserId(c);
+  const outcome = await saveKif(userId, body.kif);
+  // ショートカット（トークン）で送ったものは、ホーム画面のアプリを開いたときに移れるよう覚えておく。
+  // 送り終わってすぐにアプリを開いても間に合うよう、答える前に書く
+  if (c.get("tokenRequest") && (outcome.kind === "saved" || outcome.kind === "duplicate")) {
+    await recordLastSent(userId, outcome.game.id, Date.now());
+  }
   if (outcome.kind === "duplicate") {
     // 画面が「保存済みです」に対局者や日時を出せるよう、保存済みの対局（一覧と同じ形）も返す
     throwApiError(c, 409, "duplicate", { gameId: outcome.game.id, game: outcome.game });
