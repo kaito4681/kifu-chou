@@ -195,6 +195,8 @@ export class AnalysisRunner {
   private running: Job | null = null;
   /** 最後に読んだのが今の局面か（今の局面と全体の解析を交互に読むため） */
   private lastWasCurrent = false;
+  /** 別の局面に移ったので、交互の順番によらず、次は今の局面を読む */
+  private currentFirst = false;
   private wake: (() => void) | null = null;
   private disposed = false;
   /** stop を送った読み。途中で切り上げた浅い結果なので覚えない */
@@ -304,7 +306,11 @@ export class AnalysisRunner {
     if (this.disposed) return;
     const next: CurrentTarget | null =
       typeof target === "number" ? { kind: "ply", ply: target } : target;
+    const changed =
+      (this.target === null ? null : targetKey(this.target)) !==
+      (next === null ? null : targetKey(next));
     this.target = next;
+    if (changed) this.currentFirst = true;
     if (next === null) {
       this.current = null;
     } else {
@@ -329,13 +335,16 @@ export class AnalysisRunner {
       if (this.engine.stopsEarly) this.stopped = running;
       this.engine.stop();
     } else if (
+      changed &&
       running?.kind === "pass" &&
       running.ms > CHUNK_MS &&
       this.engine.stopsEarly &&
       next !== null &&
+      !(next.kind === "ply" && next.ply === running.ply) &&
       this.stored(next).ms < this.limitMs
     ) {
-      // 長い時間で読んでいる全体の解析は、移った局面を先に読めるよう切り上げる（その局面はあとで読み直す）
+      // 長い時間で読んでいる全体の解析は、移った局面を先に読めるよう切り上げる（その局面はあとで読み直す）。
+      // 移った先が、全体の解析で読んでいる局面なら、そのまま読ませる
       this.stopped = running;
       this.engine.stop();
     }
@@ -387,7 +396,10 @@ export class AnalysisRunner {
       }
     }
     // 今の局面と全体の解析を交互に読む（別の局面に移ったら、今読んでいる 1 回のあとですぐ読む）
-    if (current && (!pass || !this.lastWasCurrent)) return current;
+    if (current && (!pass || !this.lastWasCurrent || this.currentFirst)) {
+      this.currentFirst = false;
+      return current;
+    }
     return pass ?? current;
   }
 

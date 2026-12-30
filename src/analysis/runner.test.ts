@@ -593,6 +593,26 @@ describe("AnalysisRunner", () => {
     expect(engine.stops).toBe(0);
   });
 
+  it("reads the new position right after a stopped current read, before the pass", async () => {
+    const { engine, runner } = setup({ currentLimitMs: 3000 });
+    runner.setCurrent(1);
+    runner.startPass();
+    await flush();
+    expect(engine.calls[0].position).toBe(game.positions[1]);
+    runner.setCurrent(2);
+    await engine.finish(99); // 切り上げた ply 1 の読み
+    expect(engine.calls.map((c) => c.position)).toEqual([game.positions[2]]);
+  });
+
+  it("keeps a long pass read when the target does not change or moves to the position being read", async () => {
+    const { engine, runner } = setup({ passMovetimes: [2000], currentLimitMs: 1000 });
+    runner.startPass();
+    await flush();
+    runner.setCurrent(0); // 全体の解析が読んでいる局面
+    runner.setCurrent(0); // 同じ対象をもう一度
+    expect(engine.stops).toBe(0);
+  });
+
   it("continues from saved results read at shorter times", async () => {
     const saved = { score: { cp: 1, mate: null }, pv: [], depth: 1 };
     const { engine, runner } = setup({
