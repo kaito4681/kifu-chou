@@ -57,7 +57,7 @@ export function currentEval(
   const ply = position?.ply ?? null;
   const live = key !== null && current?.key === key ? current.eval : null;
   const shown = live ?? (ply !== null ? (graph?.evals[ply] ?? evals?.[ply] ?? null) : null);
-  // mark は、この局面に来るまでに指した手（ply 手目）の印。盤の下の手の名前の横に出す
+  // mark は、この局面に来るまでに指した手（ply 手目）の印。盤の下・再生の操作の欄の、手の名前の横に出す
   const mark = ply !== null ? (graph?.marks[ply] ?? null) : null;
   // 本譜でこの局面から次に指した手（ply + 1 手目）。最善手と並べて出し、印もこちらに付ける
   const nextUsi = ply !== null ? (view.moves[ply + 1] ?? null) : null;

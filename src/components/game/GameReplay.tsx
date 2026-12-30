@@ -425,8 +425,9 @@ export function GameReplay({
           <span className="shrink-0 text-[0.85rem] text-ink-soft max-md:text-[0.78rem]">
             {status.where}
           </span>
+          {/* 今の局面に来た手（N 手目）の印。解析の欄には次の手（N+1 手目）の印を出すので、ここに出す */}
           {!editor && now.mark && (
-            <span aria-hidden="true" className="shrink-0 self-center md:hidden">
+            <span className="shrink-0 self-center">
               <MarkBadge mark={now.mark} prefix={`${now.ply}手目は`} className="text-[0.68rem]" />
             </span>
           )}
