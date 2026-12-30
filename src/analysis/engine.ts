@@ -149,7 +149,10 @@ export async function loadEngines({
     const started = await Promise.allSettled(
       choice.threads.map(async (threads) => {
         const files = Object.fromEntries(evals.map((f, j) => [f.name, evalBuffers[j].slice(0)]));
-        const engine = new UsiEngine(new Worker(fileUrl(workerFile)), manifest, { threads });
+        const engine = new UsiEngine(new Worker(fileUrl(workerFile)), manifest, {
+          threads,
+          threadedBuild: choice.build === threadedBuild,
+        });
         try {
           await engine.start(wasm.slice(0), files, {
             script: fileUrl(findFile(manifest, choice.build.script)),
@@ -180,8 +183,10 @@ type LineHandler = (line: string) => void;
 /** Worker の中のエンジンと、USI の行でやりとりする。 */
 export class UsiEngine implements SearchEngine {
   readonly manifest: EngineManifest;
-  /** エンジンの Threads（1 なら 1 スレッド版） */
+  /** エンジンの Threads */
   readonly threads: number;
+  /** スレッド版か（探索を別のスレッドで行うので、Threads が 1 でも stop が効く） */
+  private readonly threadedBuild: boolean;
   private readonly worker: Worker;
   private handler: LineHandler | null = null;
   private failure: Error | null = null;
@@ -189,10 +194,15 @@ export class UsiEngine implements SearchEngine {
   /** 探索を 1 つずつ順に行うための鎖 */
   private queue: Promise<unknown> = Promise.resolve();
 
-  constructor(worker: Worker, manifest: EngineManifest, choice: { threads: number }) {
+  constructor(
+    worker: Worker,
+    manifest: EngineManifest,
+    choice: { threads: number; threadedBuild?: boolean },
+  ) {
     this.worker = worker;
     this.manifest = manifest;
     this.threads = choice.threads;
+    this.threadedBuild = choice.threadedBuild ?? choice.threads > 1;
     worker.addEventListener("message", (e: MessageEvent<unknown>) => {
       const data = e.data;
       if (typeof data === "string") this.handler?.(data);
@@ -315,11 +325,11 @@ export class UsiEngine implements SearchEngine {
   }
 
   /**
-   * 1 スレッド版は探索中にメッセージを受け取れないので、stop が効くのはスレッド版（2 スレッド以上）のとき。
-   * スレッド版は探索を別のスレッドで行い、Worker は stop を受け取れる
+   * 1 スレッド版は探索中にメッセージを受け取れないので、stop が効くのはスレッド版のとき。
+   * スレッド版は Threads が 1 でも探索を別のスレッド（pthread）で行うので、Worker は stop を受け取れる
    */
   get stopsEarly(): boolean {
-    return this.threads > 1;
+    return this.threadedBuild;
   }
 
   dispose(): void {

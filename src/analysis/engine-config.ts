@@ -10,7 +10,7 @@ export const MAX_THREADS = 4;
  * 並べて動かすエンジンの数の上限。エンジンごとに評価関数と置換表を持つので、メモリーを考えてこれ以上は動かさない
  */
 export const MAX_ENGINES = 8;
-/** 1 つ目のエンジン（今の局面を読む）のスレッドの数。2 以上なら、探索の途中で stop が効く */
+/** 1 つ目のエンジン（今の局面を読む）のスレッドの数。見ている局面を深く読めるよう、ほかより多くする */
 export const PRIMARY_THREADS = 2;
 
 /** ブラウザから読む値 */
@@ -53,8 +53,8 @@ export function engineCap(deviceMemory: number | undefined): number {
 
 /**
  * スレッド版の並べ方。CPU を 1 つ残した残りを、端末が許す限り多くのエンジンに分ける（局面を並べて読むほど早く終わる）。
- * 1 つ目（今の局面を読む）は PRIMARY_THREADS スレッドにして、別の局面に移ったらすぐ切り替えられるようにし、
- * 残りは 1 スレッドずつにする。CPU が 1 つ（またはわからない）なら null（スレッド版を使わない）
+ * 1 つ目（今の局面を読む）は PRIMARY_THREADS スレッドにして見ている局面を深く読み、残りは 1 スレッドずつにする
+ * （スレッド版は 1 スレッドでも stop が効く）。CPU が 1 つ（またはわからない）なら null（スレッド版を使わない）
  */
 export function threadedPlan(
   browser: Pick<BrowserInfo, "hardwareConcurrency" | "deviceMemory">,
