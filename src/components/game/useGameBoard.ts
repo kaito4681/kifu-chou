@@ -138,6 +138,8 @@ export function useGameBoard({
     [record],
   );
   const [view, setViewState] = useState<BoardView>(INITIAL_VIEW);
+  // 駒をドラッグして指した直後の局面。駒はもう先のマスまで持っていってあるので、直前の手の駒を動かして見せない
+  const [droppedView, setDroppedView] = useState<BoardView | null>(null);
   const [selected, setSelected] = useState<BoardSource | null>(null);
   const [promotion, setPromotion] = useState<{ source: MoveSource; to: SquareRef } | null>(null);
   const [editor, setEditor] = useState<EditorState | null>(null);
@@ -245,7 +247,7 @@ export function useGameBoard({
     return legalTargets(position, toMoveSource(selected));
   }, [editor, position, selected]);
 
-  const commit = (source: MoveSource, to: SquareRef, promote: boolean) => {
+  const commit = (source: MoveSource, to: SquareRef, promote: boolean, byDrag = false) => {
     if (!main || !position) return;
     const move = createMove(position, source, to, promote);
     const next = move && playMove(view, main, move.usi);
@@ -255,9 +257,10 @@ export function useGameBoard({
       return;
     }
     setView(next);
+    setDroppedView(byDrag ? next : null);
   };
 
-  const attemptMove = (source: BoardSource, to: SquareRef) => {
+  const attemptMove = (source: BoardSource, to: SquareRef, byDrag = false) => {
     if (!position) return;
     const from = toMoveSource(source);
     const choice = promotionChoice(position, from, to);
@@ -271,7 +274,7 @@ export function useGameBoard({
       setPromotion({ source: from, to });
       return;
     }
-    commit(from, to, choice === "must");
+    commit(from, to, choice === "must", byDrag);
   };
 
   const tapPlay = (source: BoardSource) => {
@@ -415,7 +418,7 @@ export function useGameBoard({
         return;
       }
       if (sameSource(source, target)) return; // 元のマスに戻したら、選んだままにする
-      attemptMove(source, target.square);
+      attemptMove(source, target.square, true);
     },
   });
 
@@ -572,6 +575,8 @@ export function useGameBoard({
     view,
     shown,
     frame: current?.frame ?? null,
+    /** 今の局面は、盤で駒をドラッグして指した直後のものか（そのときは直前の手の駒を動かして見せない） */
+    movedByDrag: droppedView !== null && droppedView === view,
     position,
     /** 盤で指したり編集を始めたりできる局面か（反則手のあとの局面は false） */
     playable,

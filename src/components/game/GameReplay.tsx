@@ -21,6 +21,7 @@ import {
   UndoIcon,
 } from "../icons";
 import { ShogiBoard, type BoardPlayer } from "../shogi/ShogiBoard";
+import { isOneMoveAhead, type ShownSequence } from "../shogi/types";
 import { graphSummary } from "../../analysis/graph";
 import { MARK_LABEL, MARK_SYMBOL } from "../../analysis/score";
 import { EvalGraph } from "./EvalGraph";
@@ -220,6 +221,29 @@ export function GameReplay({
   };
   const mainMove = ply > 0 ? replay?.moves[ply - 1] : undefined;
   const fileBase = downloadBaseName(game);
+
+  // 盤に見せている手順が、前に見せていた手順に 1 手足しただけか（1 手進めた・盤で 1 手指した）。
+  // そのときだけ直前の手の駒を動かして見せる（戻った・手を飛ばした・編集したときは動かさない）
+  const shownSeq: ShownSequence | null =
+    !editor && board.shown
+      ? {
+          root: board.shown.line.rootSfen,
+          moves: board.shown.line.moves.slice(0, board.shown.ply),
+        }
+      : null;
+  const seqRef = useRef<{ frame: typeof board.frame; seq: ShownSequence | null; stepped: boolean }>(
+    {
+      frame: board.frame,
+      seq: shownSeq,
+      stepped: false,
+    },
+  );
+  if (seqRef.current.frame !== board.frame) {
+    const stepped = isOneMoveAhead(seqRef.current.seq, shownSeq);
+    seqRef.current = { frame: board.frame, seq: shownSeq, stepped };
+  }
+  // 駒をドラッグして指したときは、駒はもう先のマスにあるので動かさない
+  const steppedOne = seqRef.current.stepped && !board.movedByDrag;
 
   // 今どこを見ているか（再生の欄と盤の読み上げで使う）
   const status = statusOf();
@@ -818,6 +842,7 @@ export function GameReplay({
           tone={mode}
           clearTopRight
           bottomStart={editor ? null : phoneStatus}
+          animateLastMove={steppedOne}
         />
         {board.drag.ghost}
 
