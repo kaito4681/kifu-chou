@@ -294,6 +294,9 @@ export class UsiEngine implements SearchEngine {
     const readyok = this.waitFor((l) => l === "readyok", { timeoutMs: START_TIMEOUT_MS });
     this.send("isready");
     await readyok;
+    // 読み込み終えた評価関数のファイルを Worker の仮想ファイルシステムから消して、メモリーを空ける
+    // （エンジンが重みを読み直すのは EvalDir・EvalFile を変えたときだけ。置換表を変える setHash では読み直さない）
+    this.worker.postMessage({ type: "drop-eval" });
     this.send("usinewgame");
   }
 

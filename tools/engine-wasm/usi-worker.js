@@ -3,6 +3,9 @@
 //
 // The page talks to the engine only through this worker:
 //   page -> worker: { type: "init", script, wasm: ArrayBuffer, files: { [name]: ArrayBuffer } }, then USI command strings
+//     { type: "drop-eval" }: delete the evaluation files from the virtual filesystem after the first
+//     "readyok" (the engine has read them; it reads the weights again only when EvalDir or EvalFile
+//     changes, and skips a missing eval_options.txt). Saves about one copy of the files per engine.
 //     script: URL of the engine glue next to this file (yaneuraou.js, or yaneuraou-threads.js for the
 //     threaded build, which needs a cross-origin isolated page)
 //   worker -> page: USI output lines (strings), { type: "ready" }, { type: "error", message }
@@ -67,4 +70,9 @@ self.onmessage = (event) => {
     return;
   }
   if (data && data.type === "init" && !engine) init(data).catch(fail);
+  if (data && data.type === "drop-eval" && engine) {
+    for (const name of engine.FS.readdir("/eval")) {
+      if (name !== "." && name !== "..") engine.FS.unlink(`/eval/${name}`);
+    }
+  }
 };

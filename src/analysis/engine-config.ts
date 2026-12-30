@@ -39,16 +39,32 @@ function cpuBudget(hardwareConcurrency: number | undefined): number {
 }
 
 /**
- * メモリーの量から決める、並べて動かすエンジンの数の上限（deviceMemory は GB）。
- * わからないブラウザ（Safari・Firefox。iPhone を含む）では 4 にしておく
+ * エンジン 1 つが使うメモリー（MB）。置換表 16MB で、Chromium で OS から見た実際の量を測ると、
+ * スレッド版で約 180MB、1 スレッド版で約 150MB だった（4 つ並べて増えた量から）。多い方に合わせる
+ */
+export const ENGINE_MEMORY_MB = 180;
+/** 端末のメモリーの量がわかるときに、エンジンに使ってよい割合 */
+export const MEMORY_BUDGET_RATIO = 1 / 4;
+/**
+ * 端末のメモリーの量がわからないとき（Safari・Firefox。iPhone を含む）に、エンジンに使ってよいメモリー（MB）。
+ * iPhone の Safari は使いすぎるとタブごと落とすので、少なめにしておく
+ */
+export const UNKNOWN_MEMORY_BUDGET_MB = 600;
+
+/** エンジンに使ってよいメモリー（MB）。deviceMemory は GB（Chrome 系だけ） */
+export function memoryBudgetMb(deviceMemory: number | undefined): number {
+  if (deviceMemory === undefined || !Number.isFinite(deviceMemory) || deviceMemory <= 0)
+    return UNKNOWN_MEMORY_BUDGET_MB;
+  return deviceMemory * 1024 * MEMORY_BUDGET_RATIO;
+}
+
+/**
+ * メモリーの予算から決める、並べて動かすエンジンの数の上限（予算 ÷ エンジン 1 つのメモリー）。
+ * 今の局面を読むエンジンは必ず動かすので 1 より少なくはしない。MAX_ENGINES より多くもしない
  */
 export function engineCap(deviceMemory: number | undefined): number {
-  if (deviceMemory === undefined || !Number.isFinite(deviceMemory) || deviceMemory <= 0) return 4;
-  if (deviceMemory <= 1) return 1;
-  if (deviceMemory <= 2) return 2;
-  if (deviceMemory <= 4) return 4;
-  if (deviceMemory <= 8) return 6;
-  return MAX_ENGINES;
+  const fit = Math.floor(memoryBudgetMb(deviceMemory) / ENGINE_MEMORY_MB);
+  return Math.max(1, Math.min(fit, MAX_ENGINES));
 }
 
 /**
