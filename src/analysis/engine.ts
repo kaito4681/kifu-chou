@@ -348,8 +348,12 @@ export class UsiEngine implements SearchEngine {
     return this.threadedBuild;
   }
 
+  /** Worker を止める。待っている探索は、すぐエラーで返す（止まったときの知らせ onFailure は呼ばない） */
   dispose(): void {
+    this.failure ??= new Error("エンジンを止めました");
+    const handler = this.handler;
     this.handler = null;
+    handler?.("\u0000fail");
     this.worker.terminate();
   }
 }

@@ -182,13 +182,14 @@ export function useAnalysis({
           signal: abort.signal,
           maxEngines: saved?.count,
         });
-        // 起動したエンジンは、失敗したときや対局を離れたときに止められるよう、すぐ覚えておく
-        enginesRef.current = loaded;
-        // 読み込みのあいだに対局を離れたら、エンジンを捨てて何もしない
+        // 読み込みのあいだに止められたら、自分のエンジンだけを捨てて何もしない
+        // （そのあいだに次の起動が始まっていることがあるので、共有の ref には触らない）
         if (abort.signal.aborted) {
-          shutdown();
+          for (const e of loaded) e.dispose();
           return;
         }
+        // 起動したエンジンは、失敗したときや対局を離れたときに止められるよう、すぐ覚えておく
+        enginesRef.current = loaded;
         // 初めてなら、実際の速さを測って並べる数を決め、多すぎる分は止める（決めた数は覚えておく）
         let engines = loaded;
         // 予定より少なくしか起動できなかった回（メモリーが一時的に足りないなど）の数は覚えない
@@ -201,8 +202,9 @@ export function useAnalysis({
           const samples = candidates.filter((_, i) => i % step === 0);
           // 測っているあいだにエンジンが止まったら、測らずに起動できた数で進める（止まったエンジンはランナーが外す）
           const count = await fitEngineCount(loaded, samples).catch(() => null);
+          // 測っているあいだに止められたら、自分のエンジンだけを捨てる（上と同じ）
           if (abort.signal.aborted) {
-            shutdown();
+            for (const e of loaded) e.dispose();
             return;
           }
           if (count !== null && count < loaded.length) {
