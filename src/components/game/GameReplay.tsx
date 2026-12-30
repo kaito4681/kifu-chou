@@ -22,6 +22,7 @@ import {
   UndoIcon,
 } from "../icons";
 import { ShogiBoard, type BoardPlayer } from "../shogi/ShogiBoard";
+import { isOneMoveAhead, type ShownSequence } from "../shogi/types";
 import { graphSummary } from "../../analysis/graph";
 import { MARK_LABEL, MARK_SYMBOL } from "../../analysis/score";
 import { EvalGraph } from "./EvalGraph";
@@ -221,6 +222,29 @@ export function GameReplay({
   };
   const mainMove = ply > 0 ? replay?.moves[ply - 1] : undefined;
   const fileBase = downloadBaseName(game);
+
+  // 盤に見せている手順が、前に見せていた手順に 1 手足しただけか（1 手進めた・盤で 1 手指した）。
+  // そのときだけ直前の手の駒を動かして見せる（戻った・手を飛ばした・編集したときは動かさない）
+  const shownSeq: ShownSequence | null =
+    !editor && board.shown
+      ? {
+          root: board.shown.line.rootSfen,
+          moves: board.shown.line.moves.slice(0, board.shown.ply),
+        }
+      : null;
+  const seqRef = useRef<{ frame: typeof board.frame; seq: ShownSequence | null; stepped: boolean }>(
+    {
+      frame: board.frame,
+      seq: shownSeq,
+      stepped: false,
+    },
+  );
+  if (seqRef.current.frame !== board.frame) {
+    const stepped = isOneMoveAhead(seqRef.current.seq, shownSeq);
+    seqRef.current = { frame: board.frame, seq: shownSeq, stepped };
+  }
+  // 駒をドラッグして指したときは、駒はもう先のマスにあるので動かさない
+  const steppedOne = seqRef.current.stepped && !board.movedByDrag;
 
   // 今どこを見ているか（再生の欄と盤の読み上げで使う）
   const status = statusOf();
@@ -617,7 +641,8 @@ export function GameReplay({
    * 分岐の操作は盤の下の名前の行の左に、読み筋の操作は解析の欄の中に出す（この欄の高さを変えないため）
    */
   const phoneDock = (
-    <div className="mt-auto flex min-h-0 flex-col gap-1.5 md:hidden">
+    // 盤の下にすき間ができる画面では、解析の欄をのばして読み筋を何行も出す（のばしきれない分は、上にすき間を残して下に寄せる）
+    <div className="mt-auto flex min-h-0 flex-col justify-end gap-1.5 md:hidden phone:flex-1">
       {/* 読み上げ用の今の局面（見た目は盤の下の名前の行の左に出している） */}
       <p className="sr-only" aria-live="polite">
         {status.chip ? `${status.chip} ` : ""}
@@ -687,7 +712,7 @@ export function GameReplay({
         onPlayBest={nav.playUsi}
         onAdoptPv={nav.adoptPv}
         hint={endHint}
-        className="shrink-0"
+        fill
       />
     </div>
   );
@@ -824,6 +849,7 @@ export function GameReplay({
           tone={mode}
           clearTopRight
           bottomStart={editor ? null : phoneStatus}
+          animateLastMove={steppedOne}
         />
         {board.drag.ghost}
 
