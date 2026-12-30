@@ -813,7 +813,7 @@ function estimate(ms: number): string {
 
 /**
  * 全体の解析の深さ（1 局面に使う時間）を選ぶ。のばしたら、その時間に満たない局面を読み直す。
- * かかる時間の目安は、並べて読むエンジンの数で割る。今の局面は、これとは別に、同じ局面を最大 CURRENT_LIMIT_MS まで読み続ける
+ * ボタンに、かかる時間の目安（並べて読むエンジンの数で割ったもの）を添える
  */
 export function PassDepthPicker({
   view,
@@ -830,14 +830,10 @@ export function PassDepthPicker({
   className?: string;
 }) {
   const positions = total + 1;
-  const { evalMs, passStage } = view;
   // エンジンを読み込む前は、このブラウザで並べられる数の見込みを使う（サーバーで描くときと合わせるため、描いたあとに読む）
   const [guess, setGuess] = useState(1);
   useEffect(() => setGuess(expectedEngines()), []);
   const engines = view.engines ?? guess;
-  // グラフは、どの局面も少なくともこの時間で読んだ結果（まだ読んでいない局面があれば 0）
-  const graphMs = evalMs && evalMs.length > 0 ? Math.min(...evalMs) : 0;
-  const parallel = engines > 1 ? `、${engines} 局面ずつ並べて` : "";
   return (
     <div className={`grid gap-1.5 ${className}`}>
       <div className="flex gap-1" role="radiogroup" aria-label="全体の解析で 1 局面を読む時間">
@@ -857,18 +853,6 @@ export function PassDepthPicker({
           </button>
         ))}
       </div>
-      <p className="text-[0.75rem] text-ink-soft" aria-live="polite">
-        {passStage
-          ? `1 局面 ${seconds(passStage.ms)}ずつ${parallel}読んでいます（${passStage.done}/${positions}）。`
-          : graphMs >= value
-            ? `グラフは 1 局面 ${seconds(graphMs)}ずつ読んだ結果です。`
-            : `「解析する」を押すと、1 局面 ${seconds(value)}ずつ${parallel}読みます。`}
-      </p>
-      <p className="text-[0.75rem] text-ink-soft">
-        長いほど評価値のグラフと悪手の印が正確になりますが、時間がかかり、電池も使います（時間の目安は、見ている局面を読むぶん、もう少しかかります）。全体の解析は、ページを閉じずに離れても続けます。見ている局面は、これとは別に、同じ局面を最大
-        {CURRENT_LIMIT_S}秒まで読み続けます（ページを閉じずに離れても、{CURRENT_LIMIT_S}
-        秒で止まります）。
-      </p>
     </div>
   );
 }
