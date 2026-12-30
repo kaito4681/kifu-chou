@@ -234,7 +234,7 @@ export function useAnalysis({
     if (restartPendingRef.current) return;
     const wasReady = engineRef.current !== null && runnerRef.current !== null;
     shutdown();
-    setSnapshot((s) => s && { ...s, passRunning: false, current: null });
+    setSnapshot((s) => s && { ...s, passRunning: false, passMs: null, current: null });
     // 動いていたエンジンが止まったとき（iPhone で裏に回したあとに止められた、など）は、
     // 「解析中」のまま 1 回だけ黙って起動し直す（AUTO_RESTART_WINDOW_MS のあいだに 2 回止まったらエラーを出す）
     const now = Date.now();
@@ -261,7 +261,9 @@ export function useAnalysis({
 
   const stop = () => {
     shutdown();
-    setSnapshot((s) => s && { ...s, passRunning: false, verifying: null, current: null });
+    setSnapshot(
+      (s) => s && { ...s, passRunning: false, passMs: null, verifying: null, current: null },
+    );
     setEngine({ status: "idle" });
   };
 

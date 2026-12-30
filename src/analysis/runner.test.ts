@@ -613,6 +613,19 @@ describe("AnalysisRunner", () => {
     expect(engine.stops).toBe(0);
   });
 
+  it("keeps a long pass read when the same target is set again", async () => {
+    const { engine, runner } = setup({ passMovetimes: [2000], currentLimitMs: 3000 });
+    runner.setCurrent(2);
+    runner.startPass();
+    await flush();
+    await engine.finish(10); // ply 2 の 1 区切り目
+    expect(engine.calls.map((c) => [c.position, c.movetimeMs])).toEqual([
+      [game.positions[0], 2000],
+    ]);
+    runner.setCurrent(2); // 150 ミリ秒の待ちのあいだに戻ってきたなど、同じ対象をもう一度
+    expect(engine.stops).toBe(0);
+  });
+
   it("continues from saved results read at shorter times", async () => {
     const saved = { score: { cp: 1, mate: null }, pv: [], depth: 1 };
     const { engine, runner } = setup({
