@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   chooseBuilds,
   engineCap,
@@ -7,6 +7,8 @@ import {
   hashMb,
   singleEngines,
   threadedPlan,
+  readEngineCount,
+  saveEngineCount,
 } from "./engine-config";
 import type { EngineManifest } from "./manifest";
 
@@ -152,5 +154,40 @@ describe("engineOptions", () => {
     expect(options.USI_Hash).toBe("128");
     expect(options.Threads).toBe("3");
     expect(options.EvalDir).toBe("/eval");
+  });
+});
+
+describe("readEngineCount", () => {
+  const store = new Map<string, string>();
+  beforeEach(() => {
+    store.clear();
+    vi.stubGlobal("navigator", { hardwareConcurrency: 16, deviceMemory: 8 });
+    vi.stubGlobal("crossOriginIsolated", true);
+    vi.stubGlobal("localStorage", {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+    });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("returns the saved count for the same CPU count", () => {
+    saveEngineCount({ cpus: 16, planned: 8, count: 5 });
+    expect(readEngineCount()).toEqual({ cpus: 16, planned: 8, count: 5 });
+  });
+
+  it("measures again when the CPU count changed", () => {
+    saveEngineCount({ cpus: 8, planned: 6, count: 6 });
+    expect(readEngineCount()).toBeNull();
+  });
+
+  it("measures again when the saved count hit an older, lower cap", () => {
+    // 前の上限 6 で、減らさずに 6 つ並べていた。今の上限は 8
+    saveEngineCount({ cpus: 16, planned: 6, count: 6 });
+    expect(readEngineCount()).toBeNull();
+  });
+
+  it("keeps a count that was reduced by measuring, even if the cap grew", () => {
+    saveEngineCount({ cpus: 16, planned: 6, count: 4 });
+    expect(readEngineCount()?.count).toBe(4);
   });
 });

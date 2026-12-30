@@ -162,7 +162,10 @@ export function readEngineCount(): SavedEngineCount | null {
     const v = JSON.parse(
       localStorage.getItem(ENGINE_COUNT_KEY) ?? "null",
     ) as SavedEngineCount | null;
-    if (v && v.cpus === navigator.hardwareConcurrency && v.count >= 1) return v;
+    if (!v || v.cpus !== navigator.hardwareConcurrency || v.count < 1) return null;
+    // 前は上限まで並べて減らさなかった（上限で止まっていた）のに、今の上限の方が大きいなら、測り直して増やす
+    if (v.count >= v.planned && v.planned < plannedEngines()) return null;
+    return v;
   } catch {
     // 読めなければ測り直す
   }
@@ -183,12 +186,19 @@ export function saveEngineCount(v: SavedEngineCount): void {
  */
 export function expectedEngines(): number {
   if (typeof navigator === "undefined") return 1;
-  const browser = browserInfo();
-  const planned = !browser.crossOriginIsolated
-    ? singleEngines(browser)
-    : (threadedPlan(browser, MAX_THREADS)?.length ?? singleEngines(browser));
+  const planned = plannedEngines();
   const saved = readEngineCount();
   return saved ? Math.min(planned, saved.count) : planned;
+}
+
+/**
+ * 測る前に並べる数の見込み（CPU とメモリーの量から決まる上限）。スレッド版は 1 つあたり MAX_THREADS スレッドまでとして数える
+ */
+function plannedEngines(): number {
+  const browser = browserInfo();
+  return !browser.crossOriginIsolated
+    ? singleEngines(browser)
+    : (threadedPlan(browser, MAX_THREADS)?.length ?? singleEngines(browser));
 }
 
 /** 今のブラウザの値を読む（サーバーでは呼ばない） */
