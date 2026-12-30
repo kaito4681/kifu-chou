@@ -212,7 +212,6 @@ export class AnalysisRunner {
     this.kick();
   }
 
-  /** 全体の解析を止める（読んでいる局面は最後まで読む） */
   /**
    * 一時停止する（ページが見えなくなったとき）。読んでいる区切りが終わったら止まり、resume まで次を読まない。
    * 今の局面を区切って読んでいる途中なら、その途中の結果は覚えない（再開したら読み直す）
@@ -235,6 +234,7 @@ export class AnalysisRunner {
     this.kick();
   }
 
+  /** 全体の解析を止める（読んでいる局面は最後まで読む） */
   stopPass(): void {
     if (!this.passRunning) return;
     this.passRunning = false;
