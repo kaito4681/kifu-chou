@@ -8,6 +8,7 @@ import { clearManualQuery, keepAnswerQuery, redecideMySide } from "./my-side";
 import {
   countGames,
   findDuplicate,
+  findDuplicateByMoves,
   getGameSummary,
   insertGame,
   MAX_GAMES_PER_USER,
@@ -44,12 +45,16 @@ export const saveGameBody = z.strictObject({ kif: z.string().max(MAX_KIF_BYTES) 
 export async function saveKif(userId: string, kif: string): Promise<SaveOutcome> {
   // UTF-8 のバイト数は UTF-16 の文字数より少なくならないので、文字数で超えていればバイト数を数えずに断る
   if (kif.length > MAX_KIF_BYTES) return { kind: "invalid_kif", detail: { reason: "too_large" } };
-  const parsed = await parseKif(kif);
+  // 開始日時のない棋譜（詰めバト）は、保存した時刻を開始日時にする
+  const parsed = await parseKif(kif, { fallbackStartedAt: Date.now() });
   if (!parsed.ok) return { kind: "invalid_kif", detail: invalidKif(parsed.error) };
   const { meta } = parsed;
 
   const [existing, saved, names] = await Promise.all([
-    findDuplicate(userId, meta.startedAt, meta.movesHash),
+    // 開始日時が棋譜になければ、送るたびに開始日時が変わるので、指し手だけで同じ対局を探す
+    parsed.startedAtFromKif
+      ? findDuplicate(userId, meta.startedAt, meta.movesHash)
+      : findDuplicateByMoves(userId, meta.movesHash),
     countGames(userId),
     myNames(userId),
   ]);

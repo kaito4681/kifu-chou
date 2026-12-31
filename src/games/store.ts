@@ -128,6 +128,22 @@ export async function findDuplicate(
   return row ?? null;
 }
 
+/**
+ * 指し手のハッシュ（開始局面を含む）が同じ対局が保存済みなら、それを返す。
+ * 開始日時のない棋譜（詰めバト）は送るたびに開始日時が変わるので、こちらで探す。
+ */
+export async function findDuplicateByMoves(
+  userId: string,
+  movesHash: string,
+): Promise<GameSummary | null> {
+  const [row] = await db
+    .select(summaryColumns)
+    .from(game)
+    .where(and(eq(game.userId, userId), eq(game.movesHash, movesHash)))
+    .limit(1);
+  return row ?? null;
+}
+
 export async function countGames(userId: string): Promise<number> {
   const [row] = await db.select({ n: count() }).from(game).where(eq(game.userId, userId));
   return row?.n ?? 0;
