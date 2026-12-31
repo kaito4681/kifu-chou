@@ -10,7 +10,7 @@ import {
   SHORTCUT_MIN_IOS,
   SHORTCUT_NAME,
   SHORTCUT_SERVER_ORIGIN,
-  SHORTCUT_SHARE_URL,
+  SHORTCUT_FILE_PATH,
   shortcutRegisterUrl,
 } from "../shortcut/config";
 import { UPLOAD_LIMIT_TEXT } from "../tokens/limits";
@@ -76,19 +76,10 @@ export default function ShortcutPage({ hasShortcutToken }: Props) {
         <Step n={1} title="ショートカットを追加する">
           <p>ボタンを押して、ショートカット「{SHORTCUT_NAME}」を追加します。</p>
           <p>
-            <a
-              href={SHORTCUT_SHARE_URL}
-              className={button("primary")}
-              target="_blank"
-              rel="noreferrer"
-            >
+            <a href={SHORTCUT_FILE_PATH} className={button("primary")}>
               ショートカットを追加
             </a>
           </p>
-          <p className="text-[0.85rem] text-ink-soft">
-            ボタンが開かないときは、このリンクを Safari で開いてください。
-          </p>
-          <CopyField value={SHORTCUT_SHARE_URL} label="ショートカットのリンク" />
           <ul className="grid list-disc gap-1 pl-5 text-ink-soft">
             <li>
               名前は「{SHORTCUT_NAME}」のまま変えないでください。手順 3 のリンクが名前で探します。

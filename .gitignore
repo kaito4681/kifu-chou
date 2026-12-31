@@ -16,3 +16,6 @@ dist/
 void.lock.json
 # tools/engine-wasm/build.sh の出力（CI でビルドする。docs/analysis.md）
 /public/engine/
+
+# デプロイのときに署名して置くショートカット（.github/actions/shortcut-sign。docs/shortcut.md）
+/public/downloads/

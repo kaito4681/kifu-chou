@@ -1,15 +1,15 @@
 /**
- * iCloud で共有したショートカット「棋譜帳に送る」のリンク。
- * 作り直したら、新しいリンクに差し替える。ショートカットの中身は docs/shortcut.md
- */
-export const SHORTCUT_SHARE_URL =
-  "https://www.icloud.com/shortcuts/f6fe619aa88e43a49d7ecc99950e96ec";
-
-/**
  * ショートカットの名前。`/shortcut` の「ショートカットに登録」のリンクは、この名前でショートカットを起動する。
  * 共有したショートカットの名前と同じにしておく
  */
 export const SHORTCUT_NAME = "棋譜帳に送る";
+
+/**
+ * 署名したショートカットのファイル。デプロイのときに shortcut/kifu-chou.plist を署名して
+ * public/downloads/ に置く（.github/actions/shortcut-sign、docs/shortcut.md）。
+ * iPhone ではファイルの名前がショートカットの名前になるので、SHORTCUT_NAME と同じ名前にする
+ */
+export const SHORTCUT_FILE_PATH = `/downloads/${encodeURIComponent(SHORTCUT_NAME)}.shortcut`;
 
 /** ショートカットが動く iOS のいちばん古い版（ストレージの動作が iOS 27 から） */
 export const SHORTCUT_MIN_IOS = 27;
