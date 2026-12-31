@@ -72,7 +72,7 @@
 
 `shortcut/kifu-chou.plist`（ショートカットの中身を読める XML にしたもの）を正本にする。トークンなどの秘密は入っていない（トークンはストレージにある）。
 デプロイのとき（本番とプレビュー）に CI がこれを署名し、`public/downloads/kifu-chou.shortcut` としてサイトに置く。`/shortcut` の「ショートカットを追加」はこのファイルを開く。
-Void は ASCII だけの名前のファイルしか Worker を通さずに配らない（日本語の名前だと Worker のログインの確認に回り、ログインの画面へ飛ばされる）ので、ファイルの名前は ASCII にする。iPhone ではダウンロードしたファイルの名前がショートカットの名前になるので、`void.config.ts` で `Content-Disposition` の名前を「棋譜帳に送る.shortcut」にする。
+秘密は入っていないので、`/downloads/` はログインしなくても開ける（`src/auth/access.ts`）。ファイルの名前は ASCII にし、iPhone ではダウンロードしたファイルの名前がショートカットの名前になるので、`void.config.ts` で `Content-Disposition` の名前を「棋譜帳に送る.shortcut」にする。
 
 ショートカットを直すとき:
 

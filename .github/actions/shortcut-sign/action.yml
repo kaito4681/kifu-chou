@@ -17,8 +17,8 @@ runs:
       shell: bash
       run: |
         # The shortcut name on the iPhone comes from the download file name, which void.config.ts
-        # sets to SHORTCUT_NAME with Content-Disposition. The file itself has an ASCII name:
-        # Void serves only plain file names as static files without going through the Worker.
+        # sets to SHORTCUT_NAME with Content-Disposition. The file itself has an ASCII name, so
+        # the URL has no Japanese in it.
         name=$(sed -n 's/^export const SHORTCUT_NAME = "\(.*\)";$/\1/p' src/shortcut/config.ts)
         if [[ -z "$name" ]]; then
           echo "::error file=src/shortcut/config.ts::SHORTCUT_NAME not found"

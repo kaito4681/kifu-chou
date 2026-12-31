@@ -7,8 +7,7 @@ export const SHORTCUT_NAME = "棋譜帳に送る";
 /**
  * 署名したショートカットのファイル。デプロイのときに shortcut/kifu-chou.plist を署名して
  * public/downloads/ に置く（.github/actions/shortcut-sign、docs/shortcut.md）。
- * Void は ASCII だけの名前のファイルしか Worker を通さずに配らない（日本語の名前だとログインの確認に回る）ので、
- * ファイルの名前は ASCII にする。iPhone ではダウンロードしたファイルの名前がショートカットの名前になるので、
+ * URL に日本語を入れないよう、ファイルの名前は ASCII にする。iPhone ではダウンロードしたファイルの名前がショートカットの名前になるので、
  * void.config.ts で Content-Disposition の名前を SHORTCUT_DOWNLOAD_NAME にする
  */
 export const SHORTCUT_FILE_PATH = "/downloads/kifu-chou.shortcut";

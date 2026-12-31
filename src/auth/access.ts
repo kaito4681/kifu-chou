@@ -29,6 +29,8 @@ const PUBLIC_PREFIXES = [
   // 解析エンジン（tools/engine-wasm/build.sh が public/engine/ に作る）とライセンスの全文
   "/engine/",
   "/licenses/",
+  // 署名したショートカット（CI が public/downloads/ に置く）。秘密は入っていない。docs/shortcut.md
+  "/downloads/",
 ] as const;
 
 // 開発サーバーではソースのモジュール（`/src/pages/index.tsx` など）もミドルウェアを通る

@@ -2,6 +2,7 @@ import { readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { decideAccess, isPublicPath } from "./access";
+import { SHORTCUT_FILE_PATH } from "../shortcut/config";
 
 describe("decideAccess", () => {
   it("allows the top page, usage page, health check and auth endpoints without login", () => {
@@ -108,5 +109,9 @@ describe("isPublicPath", () => {
     ]) {
       expect(isPublicPath(path), path).toBe(true);
     }
+  });
+
+  it("covers the signed shortcut placed into public/downloads/", () => {
+    expect(isPublicPath(SHORTCUT_FILE_PATH)).toBe(true);
   });
 });
