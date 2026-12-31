@@ -48,6 +48,11 @@
 }
 
 @layer base {
+  /* 画面の上に固定したヘッダー（h-15 とセーフエリア）の分だけ、フォーカスやページ内検索で移った先がヘッダーの下に隠れないようにする */
+  html {
+    scroll-padding-top: calc(3.75rem + env(safe-area-inset-top, 0px));
+  }
+
   body {
     background-color: var(--color-bg);
     color: var(--color-ink);
@@ -135,5 +140,21 @@
   /* 外の枠の最小の高さ（100dvh）も外し、Safari の下のバーが縮んでいたときに 1 画面（100svh）より長くならないようにする */
   body:has([data-one-screen]) [data-site-root] {
     min-height: 0;
+  }
+}
+
+/*
+ * 横向きのスマホのように低い画面では、対局の画面は 1 画面にせずページをスクロールさせる。ヘッダーを
+ * 固定すると盤の見える高さが減るので、ヘッダーはページといっしょに流す（メニューのボタンは右上に固定したまま）
+ */
+@media (width < 45rem) {
+  /* スマホの対局の画面では、ヘッダーは隠れるか流れるかで上に残らないので、その分の余白も取らない */
+  html:has([data-one-screen]) {
+    scroll-padding-top: 0;
+  }
+}
+@media (width < 45rem) and (height < 30rem) {
+  body:has([data-one-screen]) header[data-site-chrome] {
+    position: static;
   }
 }
