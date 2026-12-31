@@ -58,6 +58,7 @@ describe("saveKif", () => {
     expect(outcome.game).toMatchObject({
       source: "shogiwars",
       endedAt: null,
+      rule: "tsume",
       handicap: "その他",
       senteName: "ひよこ名人",
       senteRank: "7級",

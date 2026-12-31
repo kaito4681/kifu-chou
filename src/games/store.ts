@@ -5,6 +5,7 @@
  * 一覧では KIF の原本（`kif` 列）を読まない。
  */
 import { game } from "@schema";
+import { getTableColumns } from "drizzle-orm";
 import { and, count, db, desc, eq, sql, type SQL } from "void/db";
 import { decodeCursor, encodeCursor } from "./cursor";
 import { cursorCondition, filterConditions, RESULT_CONDITION } from "./query";
@@ -179,24 +180,27 @@ export async function insertGameIfNewMoves(
   mySide: MySide,
   kif: string,
 ): Promise<GameSummary | null> {
-  // 列の値。型で全部の列を求めるので、列を足したらここも足さないと型エラーになる
-  const values: Record<keyof typeof game.$inferInsert, unknown> = {
+  // 列の値。Required にして全部の列と値の型を求めるので、列を足したらここも足さないと型エラーになる
+  const values: Required<typeof game.$inferInsert> = {
     ...meta,
     id: crypto.randomUUID(),
     userId,
     mySide,
-    mySideManual: 0,
-    createdAt: Date.now(),
+    mySideManual: false,
+    createdAt: new Date(),
     kif,
   };
-  // INSERT … SELECT は列をテーブルの定義の順に並べるので、値も同じ順に並べる。
-  // テーブルのオブジェクトの名前付きのプロパティは列だけ（drizzle の内部の値は Symbol のキー）
-  const columns = Object.keys(game) as (keyof typeof values)[];
+  // INSERT … SELECT は、drizzle が入れる列（生成列などを除く）をテーブルの定義の順に並べるので、値も同じ順に並べる。
+  // 値は sql のパラメーターとしてそのまま渡るので、.values() と同じく列の mapToDriverValue で D1 の値にする
+  // （boolean は 0/1、Date は unix ミリ秒）
+  const columns = Object.entries(getTableColumns(game)).filter(
+    ([, column]) => column.generated === undefined,
+  ) as [keyof typeof values, (typeof game._.columns)[keyof typeof values]][];
   const [row] = await db
     .insert(game)
     .select(
       sql`SELECT ${sql.join(
-        columns.map((c) => sql`${values[c]}`),
+        columns.map(([key, column]) => sql`${column.mapToDriverValue(values[key] as never)}`),
         sql`, `,
       )}
         WHERE NOT EXISTS (SELECT 1 FROM ${game} WHERE ${game.userId} = ${userId} AND ${game.movesHash} = ${meta.movesHash})`,
