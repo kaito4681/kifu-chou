@@ -59,6 +59,7 @@ erDiagram
         integer startedAt "unix ミリ秒"
         integer endedAt "NULL 可"
         text timeControl "10m / 3m / 10s / other"
+        text rule "normal / sprint / tsume"
         text handicap
         text senteName
         text senteRank "NULL 可"
@@ -126,18 +127,19 @@ Better Auth が管理する。スキーマは Void が生成するので変え�
 
 1 局 1 行。KIF から読み取った情報と原本を持つ。
 
-| 列                       | 中身                                                                                  |
-| ------------------------ | ------------------------------------------------------------------------------------- |
-| `source`                 | `場所：将棋ウォーズ` があれば `shogiwars`、なければ `other`                           |
-| `startedAt`・`endedAt`   | 開始・終了日時（unix ミリ秒、日本時間として読む）                                     |
-| `timeControl`            | 10 分・3 分・10 秒・それ以外                                                          |
-| `handicap`               | 平手か標準的な駒落ち。盤面図から始まる棋譜（将棋ウォーズのスプリントなど）は `その他` |
-| `mySide`                 | 自分の側。他人の対局なら `none`、まだ答えていなければ null                            |
-| `mySideManual`           | 「今回だけ」などで手で選んだら 1。決め直しの対象から外す                              |
-| `winner`・`resultReason` | 勝った側と終局の理由                                                                  |
-| `movesHash`              | 指し手（USI）の SHA-256。重複の判定に使う                                             |
-| `parserVersion`          | パーサーの版。直したときに読み直す行を探す                                            |
-| `kif`                    | KIF の原本                                                                            |
+| 列                       | 中身                                                                                                                 |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| `source`                 | `場所：将棋ウォーズ` があれば `shogiwars`、なければ `other`                                                          |
+| `startedAt`・`endedAt`   | 開始・終了日時（unix ミリ秒、日本時間として読む）                                                                    |
+| `timeControl`            | 10 分・3 分・10 秒・それ以外                                                                                         |
+| `rule`                   | 通常 `normal`・スプリント `sprint`・詰めバト `tsume`。KIF の `初期局面：スプリント`・`初期局面：詰めバト` で見分ける |
+| `handicap`               | 平手か標準的な駒落ち。盤面図から始まる棋譜（将棋ウォーズのスプリントなど）は `その他`                                |
+| `mySide`                 | 自分の側。他人の対局なら `none`、まだ答えていなければ null                                                           |
+| `mySideManual`           | 「今回だけ」などで手で選んだら 1。決め直しの対象から外す                                                             |
+| `winner`・`resultReason` | 勝った側と終局の理由                                                                                                 |
+| `movesHash`              | 指し手（USI）の SHA-256。重複の判定に使う                                                                            |
+| `parserVersion`          | パーサーの版。直したときに読み直す行を探す                                                                           |
+| `kif`                    | KIF の原本                                                                                                           |
 
 自分から見た勝ち負けは列に持たず、`winner` と `mySide` から求める。
 
@@ -174,7 +176,7 @@ iPhone のショートカットが、Cookie の代わりに使うトークン（
 - **指し手は分解して保存しない**：再生や書き出しのたびに原本を読む
 - **保存に上限を設ける**：KIF は 64KB まで。読めない KIF、名前がない KIF は保存しない。開始日時がない KIF（詰めバト）は、保存した時刻を開始日時にする。1 人あたりの件数にも上限を設ける
 - **日時は unix ミリ秒**：範囲の絞り込みと並び替えが簡単
-- **CHECK 制約は値が増えない列だけ**：`mySide` と `winner` は取りうる値が決まっているので CHECK で縛る。`source`・`timeControl`・`handicap`・`resultReason` は対応を広げると値が増え、SQLite では CHECK を変えるたびに表の作り直しになるので、型（`src/shogi/types.ts`）だけで縛る
+- **CHECK 制約は値が増えない列だけ**：`mySide` と `winner` は取りうる値が決まっているので CHECK で縛る。`source`・`timeControl`・`rule`・`handicap`・`resultReason` は対応を広げると値が増え、SQLite では CHECK を変えるたびに表の作り直しになるので、型（`src/shogi/types.ts`）だけで縛る
 
 ## 将来
 

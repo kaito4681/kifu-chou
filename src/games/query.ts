@@ -39,6 +39,7 @@ function opponentContains(needle: string): SQL {
 export function filterConditions(filter: GameFilter): SQL[] {
   const conditions: SQL[] = [];
   if (filter.timeControl) conditions.push(eq(game.timeControl, filter.timeControl));
+  if (filter.rule) conditions.push(eq(game.rule, filter.rule));
   if (filter.source) conditions.push(eq(game.source, filter.source));
   if (filter.side) conditions.push(eq(game.mySide, filter.side));
   if (filter.result) conditions.push(RESULT_CONDITION[filter.result]);

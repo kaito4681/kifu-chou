@@ -1,5 +1,5 @@
 import type { MySide as StoredMySide } from "../db/schema";
-import type { GameMeta, Side, Source, TimeControlKind } from "../shogi/types";
+import type { GameMeta, GameRule, Side, Source, TimeControlKind } from "../shogi/types";
 
 /** 自分の側。他人の対局なら "none"、まだ答えていなければ null（docs/database.md の game.mySide）。 */
 export type MySide = StoredMySide | null;
@@ -57,6 +57,7 @@ export type ResultFilter = "win" | "loss" | "draw" | "unknown";
 /** 一覧の絞り込みの条件。null は「すべて」。 */
 export type GameFilter = {
   timeControl: TimeControlKind | null;
+  rule: GameRule | null;
   result: ResultFilter | null;
   side: Side | null;
   /** 相手の名前の一部 */

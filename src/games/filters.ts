@@ -1,9 +1,10 @@
-import type { Side, Source, TimeControlKind } from "../shogi/types";
+import type { GameRule, Side, Source, TimeControlKind } from "../shogi/types";
 import { myOutcome } from "./outcome";
 import type { GameFilter, GameSummary, ResultFilter } from "./types";
 
 export const EMPTY_FILTER: GameFilter = {
   timeControl: null,
+  rule: null,
   result: null,
   side: null,
   opponent: null,
@@ -13,6 +14,7 @@ export const EMPTY_FILTER: GameFilter = {
 };
 
 const TIME_CONTROLS: readonly TimeControlKind[] = ["10m", "3m", "10s", "other"];
+const RULES: readonly GameRule[] = ["normal", "sprint", "tsume"];
 const RESULTS: readonly ResultFilter[] = ["win", "loss", "draw", "unknown"];
 const SIDES: readonly Side[] = ["sente", "gote"];
 const SOURCES: readonly Source[] = ["shogiwars", "other"];
@@ -45,6 +47,7 @@ export function parseFilter(raw: Readonly<Record<string, QueryValue>>): GameFilt
   const opponent = query.opponent?.trim().slice(0, MAX_OPPONENT_LENGTH) ?? "";
   return {
     timeControl: oneOf(TIME_CONTROLS, query.tc),
+    rule: oneOf(RULES, query.rule),
     result: oneOf(RESULTS, query.result),
     side: oneOf(SIDES, query.side),
     opponent: opponent === "" ? null : opponent,
@@ -58,6 +61,7 @@ export function parseFilter(raw: Readonly<Record<string, QueryValue>>): GameFilt
 export function filterToQuery(filter: GameFilter): Record<string, string> {
   const query: Record<string, string> = {};
   if (filter.timeControl) query.tc = filter.timeControl;
+  if (filter.rule) query.rule = filter.rule;
   if (filter.result) query.result = filter.result;
   if (filter.side) query.side = filter.side;
   if (filter.opponent) query.opponent = filter.opponent;
@@ -102,6 +106,7 @@ function asciiLower(text: string): string {
  */
 export function matchesFilter(game: GameSummary, filter: GameFilter): boolean {
   if (filter.timeControl && game.timeControl !== filter.timeControl) return false;
+  if (filter.rule && game.rule !== filter.rule) return false;
   if (filter.source && game.source !== filter.source) return false;
   // 自分の側が決まっていない対局は、自分から見た結果や手番では選べない
   if (filter.side && game.mySide !== filter.side) return false;

@@ -21,6 +21,7 @@ const summaryColumns = {
   startedAt: game.startedAt,
   endedAt: game.endedAt,
   timeControl: game.timeControl,
+  rule: game.rule,
   handicap: game.handicap,
   senteName: game.senteName,
   senteRank: game.senteRank,

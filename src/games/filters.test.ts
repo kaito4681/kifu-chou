@@ -10,6 +10,7 @@ function game(overrides: Partial<GameSummary> = {}): GameSummary {
     startedAt: Date.UTC(2026, 11, 27, 12, 0),
     endedAt: null,
     timeControl: "3m",
+    rule: "normal",
     handicap: "平手",
     senteName: "me",
     senteRank: "1級",
@@ -30,6 +31,7 @@ describe("parseFilter", () => {
     expect(
       parseFilter({
         tc: "3m",
+        rule: "sprint",
         result: "loss",
         side: "gote",
         opponent: "  rival ",
@@ -39,6 +41,7 @@ describe("parseFilter", () => {
       }),
     ).toEqual({
       timeControl: "3m",
+      rule: "sprint",
       result: "loss",
       side: "gote",
       opponent: "rival",
@@ -52,6 +55,7 @@ describe("parseFilter", () => {
     expect(
       parseFilter({
         tc: "5m",
+        rule: "tsumeshogi",
         result: "",
         side: "black",
         opponent: "   ",
@@ -128,6 +132,12 @@ describe("matchesFilter", () => {
     expect(matchesFilter(at(14, 59), filter)).toBe(false);
     expect(matchesFilter(game({ startedAt: Date.UTC(2026, 11, 27, 14, 59) }), filter)).toBe(true);
     expect(matchesFilter(game({ startedAt: Date.UTC(2026, 11, 27, 15, 0) }), filter)).toBe(false);
+  });
+
+  it("filters by rule", () => {
+    expect(matchesFilter(game(), { ...EMPTY_FILTER, rule: "normal" })).toBe(true);
+    expect(matchesFilter(game(), { ...EMPTY_FILTER, rule: "sprint" })).toBe(false);
+    expect(matchesFilter(game({ rule: "tsume" }), { ...EMPTY_FILTER, rule: "tsume" })).toBe(true);
   });
 
   it("filters by time control and source", () => {
