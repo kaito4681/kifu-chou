@@ -71,7 +71,8 @@
 ## 配る
 
 `shortcut/kifu-chou.plist`（ショートカットの中身を読める XML にしたもの）を正本にする。トークンなどの秘密は入っていない（トークンはストレージにある）。
-デプロイのとき（本番とプレビュー）に CI がこれを署名し、`public/downloads/棋譜帳に送る.shortcut` としてサイトに置く。`/shortcut` の「ショートカットを追加」はこのファイルを開く。
+デプロイのとき（本番とプレビュー）に CI がこれを署名し、`public/downloads/kifu-chou.shortcut` としてサイトに置く。`/shortcut` の「ショートカットを追加」はこのファイルを開く。
+Void は ASCII だけの名前のファイルしか Worker を通さずに配らない（日本語の名前だと Worker のログインの確認に回り、ログインの画面へ飛ばされる）ので、ファイルの名前は ASCII にする。iPhone ではダウンロードしたファイルの名前がショートカットの名前になるので、`void.config.ts` で `Content-Disposition` の名前を「棋譜帳に送る.shortcut」にする。
 
 ショートカットを直すとき:
 
@@ -79,7 +80,7 @@
 2. プレビューのサイトの `/shortcut` から入れて、iPhone で確かめる
 3. マージすると、本番のデプロイで署名し直したファイルが載る。配ったショートカットは自動では変わらないので、受け取った人には入れ直して（「置き換える」）もらう
 
-名前を変えたら `SHORTCUT_NAME` も合わせる。iPhone ではファイルの名前がショートカットの名前になり、登録のリンクが名前で探す。
+名前を変えたら `SHORTCUT_NAME` を変える（ダウンロードしたときのファイルの名前も変わる）。登録のリンクが名前で探す。
 
 ### 署名
 
@@ -92,7 +93,7 @@ CI の Mac には iCloud でサインインできないので、署名は外部�
 - 署名そのもの（Apple の証明書）は、iPhone が入れるときに確かめる
 - Shortcuty が止まったときは、プレビューと本番のデプロイが署名で失敗する（plist が変わったときか、キャッシュが消えたときだけ）。直らなければ、Mac で署名するか、iCloud のリンクで配るのに戻す
 
-手元で署名するとき（`lzfse` が要る）: `python3 tools/shortcut/sign.py shortcut/kifu-chou.plist 棋譜帳に送る.shortcut 棋譜帳に送る`。確かめるだけなら `python3 tools/shortcut/verify.py <署名したファイル> shortcut/kifu-chou.plist`。テストは `python3 -m unittest discover tools/shortcut`。
+手元で署名するとき（`lzfse` が要る）: `python3 tools/shortcut/sign.py shortcut/kifu-chou.plist kifu-chou.shortcut 棋譜帳に送る`。確かめるだけなら `python3 tools/shortcut/verify.py <署名したファイル> shortcut/kifu-chou.plist`。テストは `python3 -m unittest discover tools/shortcut`。
 
 受け取る人の手順（`/shortcut` に載せている）:
 

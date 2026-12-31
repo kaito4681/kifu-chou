@@ -2,7 +2,7 @@ name: Shortcut (signed)
 description: >-
   Sign the iPhone shortcut (shortcut/kifu-chou.plist) with the Shortcuty signing service, or
   restore the signed file from the cache, and check that the signed shortcut has the same
-  content as the plist. Writes public/downloads/<SHORTCUT_NAME>.shortcut. Sends the plist
+  content as the plist. Writes public/downloads/kifu-chou.shortcut. Sends the plist
   (no secrets in it) to a third-party service, so use it only in jobs without secrets.
   See docs/shortcut.md.
 
@@ -16,14 +16,16 @@ runs:
     - id: meta
       shell: bash
       run: |
-        # The file name becomes the shortcut name on the iPhone, so it must be SHORTCUT_NAME.
+        # The shortcut name on the iPhone comes from the download file name, which void.config.ts
+        # sets to SHORTCUT_NAME with Content-Disposition. The file itself has an ASCII name:
+        # Void serves only plain file names as static files without going through the Worker.
         name=$(sed -n 's/^export const SHORTCUT_NAME = "\(.*\)";$/\1/p' src/shortcut/config.ts)
         if [[ -z "$name" ]]; then
           echo "::error file=src/shortcut/config.ts::SHORTCUT_NAME not found"
           exit 1
         fi
         echo "name=$name" >> "$GITHUB_OUTPUT"
-        echo "file=public/downloads/$name.shortcut" >> "$GITHUB_OUTPUT"
+        echo "file=public/downloads/kifu-chou.shortcut" >> "$GITHUB_OUTPUT"
     # Sign again only when the plist or the signing tools change. A restored file is checked
     # below like a new one, so a bad cache entry can't be served.
     - id: cache
