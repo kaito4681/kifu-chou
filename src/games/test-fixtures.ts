@@ -105,6 +105,8 @@ export function makeSyntheticGames(count: number, seed = 20_261_227): GameSummar
       startedAt,
       endedAt: startedAt + TIME_CONTROL_MINUTES[timeControl] * MINUTE,
       timeControl,
+      // 乱数の並びを変えないよう、ルールは番号で決める（スプリントと詰めバトをいくつか混ぜる）
+      rule: i % 11 === 4 ? "sprint" : i % 13 === 6 ? "tsume" : "normal",
       handicap: "平手",
       ...names,
       senteRank: me === "sente" ? "1級" : opp.rank,

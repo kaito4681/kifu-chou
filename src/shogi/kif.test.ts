@@ -28,6 +28,7 @@ describe("parseKif: Shogi Wars formats", () => {
       startedAt: Date.parse("2026-12-27T03:25:34+09:00"),
       endedAt: Date.parse("2026-12-27T03:31:19+09:00"),
       timeControl: "3m",
+      rule: "normal",
       handicap: "平手",
       senteName: "ひよこ名人",
       senteRank: "7級",
@@ -123,6 +124,7 @@ describe("parseKif: other apps", () => {
   it("reads a game that starts from a board diagram with pieces in hand (Shogi Wars sprint)", async () => {
     const { record, meta } = await parseOk(SPRINT_KIF);
     expect(meta).toMatchObject({
+      rule: "sprint",
       handicap: "その他",
       senteName: "ひよこ名人",
       goteName: "こねこ師範",
@@ -146,6 +148,7 @@ describe("parseKif: other apps", () => {
       source: "shogiwars",
       startedAt: fallback,
       endedAt: null,
+      rule: "tsume",
       handicap: "その他",
       senteName: "ひよこ名人",
       goteName: "なし",

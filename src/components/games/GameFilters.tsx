@@ -4,6 +4,7 @@ import type { Href } from "void/routes";
 import { activeFilterCount, filterToQuery, jstDayStart } from "../../games/filters";
 import {
   OUTCOME_LABEL,
+  RULE_LABEL,
   SIDE_LABEL,
   SIDE_MARK,
   SOURCE_LABEL,
@@ -25,6 +26,8 @@ function options<K extends keyof GameFilter>(
 }
 
 const TIME_OPTIONS = options<"timeControl">(TIME_CONTROL_LABEL);
+
+const RULE_OPTIONS = options<"rule">(RULE_LABEL);
 
 const RESULT_OPTIONS = options<"result">({
   win: OUTCOME_LABEL.win,
@@ -105,6 +108,9 @@ function activeItems(filter: GameFilter): ActiveItem[] {
       label: TIME_CONTROL_LABEL[filter.timeControl],
       without: { timeControl: null },
     });
+  }
+  if (filter.rule) {
+    items.push({ key: "rule", label: RULE_LABEL[filter.rule], without: { rule: null } });
   }
   if (filter.result) {
     items.push({ key: "result", label: OUTCOME_LABEL[filter.result], without: { result: null } });
@@ -240,6 +246,13 @@ function GameFilters({
           options={TIME_OPTIONS}
           value={draft.timeControl}
           onChange={(v) => set("timeControl", v)}
+        />
+        <ChipGroup
+          legend="ルール"
+          name="rule"
+          options={RULE_OPTIONS}
+          value={draft.rule}
+          onChange={(v) => set("rule", v)}
         />
         <ChipGroup
           legend="結果"

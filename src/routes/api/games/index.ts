@@ -15,6 +15,7 @@ const filterValue = z.union([z.string(), z.array(z.string())]).optional();
 export const GET = defineHandler.withValidator({
   query: z.object({
     tc: filterValue,
+    rule: filterValue,
     result: filterValue,
     side: filterValue,
     opponent: filterValue,
