@@ -14,6 +14,12 @@ export type Source = "shogiwars" | "other";
 /** 持ち時間の種類。将棋ウォーズの 10 分・3 分・10 秒と、それ以外。 */
 export type TimeControlKind = "10m" | "3m" | "10s" | "other";
 
+/**
+ * 対局のルール。将棋ウォーズの KIF の「初期局面」で見分ける（`スプリント`・`詰めバト`）。
+ * 「初期局面」がない・ほかの値なら normal。
+ */
+export type GameRule = "normal" | "sprint" | "tsume";
+
 /** 手合割。平手と標準的な駒落ち、それ以外の局面（盤面図）は `その他`。 */
 export type Handicap =
   | "平手"
@@ -55,6 +61,7 @@ export type GameMeta = {
   /** 終了日時（unix ミリ秒）。なければ null */
   endedAt: number | null;
   timeControl: TimeControlKind;
+  rule: GameRule;
   handicap: Handicap;
   senteName: string;
   /** 段級（KIF の値そのまま。例: `3級`、`初段`）。なければ null */

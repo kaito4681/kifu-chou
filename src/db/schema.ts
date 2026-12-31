@@ -1,7 +1,15 @@
 import { userTable } from "@auth-schema";
 import { sql } from "void/db";
 import { check, index, integer, sqliteTable, text, uniqueIndex } from "void/schema-d1";
-import type { Handicap, ResultReason, Side, Source, TimeControlKind, Winner } from "../shogi/types";
+import type {
+  GameRule,
+  Handicap,
+  ResultReason,
+  Side,
+  Source,
+  TimeControlKind,
+  Winner,
+} from "../shogi/types";
 
 /** 自分の側。他人の対局なら none。 */
 export type MySide = Side | "none";
@@ -41,6 +49,8 @@ export const game = sqliteTable(
     startedAt: integer("startedAt").notNull(),
     endedAt: integer("endedAt"),
     timeControl: text("timeControl").$type<TimeControlKind>().notNull(),
+    // 通常・スプリント・詰めバト。この列を足す前に保存した対局は、マイグレーションで KIF から埋める
+    rule: text("rule").$type<GameRule>().notNull().default("normal"),
     handicap: text("handicap").$type<Handicap>().notNull(),
     senteName: text("senteName").notNull(),
     senteRank: text("senteRank"),
@@ -67,7 +77,7 @@ export const game = sqliteTable(
       table.startedAt,
       table.movesHash,
     ),
-    // 値が増えない列だけ CHECK で縛る。増えうる列（source・timeControl・handicap・resultReason）は、
+    // 値が増えない列だけ CHECK で縛る。増えうる列（source・timeControl・rule・handicap・resultReason）は、
     // CHECK を変えるたびに SQLite では表の作り直しになるので縛らない
     // 列名に表名を付けると、drizzle-kit が表を作り直すときの一時的な表（__new_game）で通らなくなるので付けない
     check("game_mySide_check", sql`"mySide" IN ('sente', 'gote', 'none')`),

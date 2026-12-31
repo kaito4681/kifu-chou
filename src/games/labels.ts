@@ -1,5 +1,5 @@
 import { outcomeFor, type Outcome } from "../shogi/side";
-import type { ResultReason, Side, Source, TimeControlKind, Winner } from "../shogi/types";
+import type { GameRule, ResultReason, Side, Source, TimeControlKind, Winner } from "../shogi/types";
 import type { RowOutcome } from "./outcome";
 
 export const TIME_CONTROL_LABEL: Readonly<Record<TimeControlKind, string>> = {
@@ -36,6 +36,13 @@ export const SIDE_LABEL: Readonly<Record<Side, string>> = {
 export const SIDE_MARK: Readonly<Record<Side, string>> = {
   sente: "☗",
   gote: "☖",
+};
+
+/** 対局のルール。名前は将棋ウォーズの呼び方に合わせる */
+export const RULE_LABEL: Readonly<Record<GameRule, string>> = {
+  normal: "通常",
+  sprint: "スプリント",
+  tsume: "詰めバト",
 };
 
 export const SOURCE_LABEL: Readonly<Record<Source, string>> = {

@@ -13,7 +13,7 @@ import { movesHash } from "./hash";
 import { parseKifDateTime, timeControlKind } from "./header";
 import { MAX_KIF_BYTES } from "./limits";
 import { decideResult } from "./result";
-import type { GameMeta, Handicap, Side } from "./types";
+import type { GameMeta, GameRule, Handicap, Side } from "./types";
 
 export type { KifRecord };
 
@@ -114,6 +114,12 @@ function nonEmpty(value: string | undefined): string | null {
  * それを開始日時の代わりにする（保存するときは保存した時刻、保存済みの棋譜を開くときは保存した値）。
  * 渡さなければ missing_started_at で失敗する。
  */
+/** 将棋ウォーズの KIF の「初期局面」の値と、ルール */
+const RULE_OF_INITIAL_POSITION: Readonly<Record<string, GameRule>> = {
+  スプリント: "sprint",
+  詰めバト: "tsume",
+};
+
 export async function parseKif(
   text: string,
   options: { fallbackStartedAt?: number } = {},
@@ -177,6 +183,7 @@ export async function parseKif(
       md.getStandardMetadata(RecordMetadataKey.TIME_LIMIT),
       md.getStandardMetadata(RecordMetadataKey.BYOYOMI),
     ),
+    rule: RULE_OF_INITIAL_POSITION[md.getCustomMetadata("初期局面")?.trim() ?? ""] ?? "normal",
     handicap: HANDICAPS[record.initialPosition.sfen] ?? "その他",
     senteName,
     senteRank: nonEmpty(md.getCustomMetadata("先手段級") ?? md.getCustomMetadata("下手段級")),

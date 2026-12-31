@@ -169,7 +169,7 @@ iPhone のショートカット（[`shortcut.md`](./shortcut.md)）が、Cookie 
 
 ## 対局の一覧（`GET /api/games`）
 
-- 絞り込みはクエリで渡す: `tc`（`10m`/`3m`/`10s`/`other`）、`result`（`win`/`loss`/`draw`/`unknown`）、`side`（`sente`/`gote`）、`opponent`（相手の名前の一部）、`from`・`to`（日本時間の `YYYY-MM-DD`、両端を含む）、`source`（`shogiwars`/`other`）。ページの URL と同じ名前にする
+- 絞り込みはクエリで渡す: `tc`（`10m`/`3m`/`10s`/`other`）、`rule`（`normal`/`sprint`/`tsume`。通常・スプリント・詰めバト）、`result`（`win`/`loss`/`draw`/`unknown`）、`side`（`sente`/`gote`）、`opponent`（相手の名前の一部）、`from`・`to`（日本時間の `YYYY-MM-DD`、両端を含む）、`source`（`shogiwars`/`other`）。ページの URL と同じ名前にする
 - 知らない値は「すべて」として扱う。URL を手で直しても 400 にしない
 - 新しい順（`startedAt`、同じなら `id` の降順）に 20 局ずつ返す
 - 続きは `nextCursor` を `after` に入れて呼ぶ。続きがなければ `nextCursor` は null。`after` は位置（`startedAt` と `id`）を指すので、あいだに保存・削除しても抜けや重なりが出ない
