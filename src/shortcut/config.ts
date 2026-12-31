@@ -20,8 +20,11 @@ export const SHORTCUT_TOKEN_NAME = "iPhone のショートカット";
 /** ショートカットが棋譜を送る先。ショートカットの中に書いてあるので、プレビューのサイトから登録しても送り先はここになる */
 export const SHORTCUT_SERVER_ORIGIN = "https://kifu-chou.kaito4681.workers.dev";
 
-/** ショートカットが KIF かどうかを見る言葉。どちらも含むときだけ送る（送る回数の上限を使い切らないため） */
-export const KIF_MARKERS = ["開始日時", "手数"] as const;
+/**
+ * ショートカットが KIF かどうかを見る言葉。どちらも含むときだけ送る（送る回数の上限を使い切らないため）。
+ * どちらも指し手の見出しの行（`手数----指手---------消費時間--`）にある。詰めバトの棋譜には開始日時がないので、開始日時では見ない
+ */
+export const KIF_MARKERS = ["手数", "指手"] as const;
 
 /** ショートカットにトークンを登録するリンク（ショートカットを、トークンを入力にして起動する） */
 export function shortcutRegisterUrl(token: string): string {

@@ -96,7 +96,8 @@ export function GameReplay({
 
   useEffect(() => {
     let cancelled = false;
-    void parseKif(game.kif).then((result) => {
+    // 開始日時のない棋譜（詰めバト）は、保存したときに決めた開始日時を使う
+    void parseKif(game.kif, { fallbackStartedAt: game.startedAt }).then((result) => {
       if (cancelled) return;
       if (!result.ok) {
         setLoaded({ status: "error", message: result.error.message });
@@ -112,7 +113,7 @@ export function GameReplay({
     return () => {
       cancelled = true;
     };
-  }, [game.kif]);
+  }, [game.kif, game.startedAt]);
 
   const record = loaded.status === "ready" ? loaded.record : null;
   const replay = loaded.status === "ready" ? loaded.replay : null;

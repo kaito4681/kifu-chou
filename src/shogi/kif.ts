@@ -40,7 +40,13 @@ export type KifParseError = {
 };
 
 export type ParseKifResult =
-  | { ok: true; record: KifRecord; meta: GameMeta }
+  | {
+      ok: true;
+      record: KifRecord;
+      meta: GameMeta;
+      /** 開始日時が棋譜に書いてあったか。なければ meta.startedAt は options.fallbackStartedAt */
+      startedAtFromKif: boolean;
+    }
   | { ok: false; error: KifParseError };
 
 const HANDICAPS: Readonly<Record<string, Handicap>> = {
@@ -103,8 +109,15 @@ function nonEmpty(value: string | undefined): string | null {
  * 読み込み・局面・指し手は tsshogi に任せ、ここでは保存に必要な対局情報を取り出す。
  * tsshogi は指し手の正しさを確かめないので、初期局面から並べ直して確かめる。
  * 失敗は例外ではなく { ok: false } で返す。
+ *
+ * 将棋ウォーズの詰めバトの棋譜には開始日時がない。fallbackStartedAt を渡すと、そのときは
+ * それを開始日時の代わりにする（保存するときは保存した時刻、保存済みの棋譜を開くときは保存した値）。
+ * 渡さなければ missing_started_at で失敗する。
  */
-export async function parseKif(text: string): Promise<ParseKifResult> {
+export async function parseKif(
+  text: string,
+  options: { fallbackStartedAt?: number } = {},
+): Promise<ParseKifResult> {
   if (new TextEncoder().encode(text).length > MAX_KIF_BYTES) {
     return fail("too_large", `棋譜が大きすぎます（${MAX_KIF_BYTES / 1024}KB まで）`);
   }
@@ -142,7 +155,8 @@ export async function parseKif(text: string): Promise<ParseKifResult> {
   const md = record.metadata;
   const std = (key: RecordMetadataKey) => nonEmpty(md.getStandardMetadata(key));
   const startRaw = std(RecordMetadataKey.START_DATETIME);
-  const startedAt = startRaw === null ? null : parseKifDateTime(startRaw);
+  const startedAtInKif = startRaw === null ? null : parseKifDateTime(startRaw);
+  const startedAt = startedAtInKif ?? options.fallbackStartedAt ?? null;
   if (startedAt === null) return fail("missing_started_at", "開始日時がありません");
   const senteName = nonEmpty(getBlackPlayerName(md));
   const goteName = nonEmpty(getWhitePlayerName(md));
@@ -173,5 +187,5 @@ export async function parseKif(text: string): Promise<ParseKifResult> {
     moveCount: moves.length,
     movesHash: await movesHash(record),
   };
-  return { ok: true, record, meta };
+  return { ok: true, record, meta, startedAtFromKif: startedAtInKif !== null };
 }

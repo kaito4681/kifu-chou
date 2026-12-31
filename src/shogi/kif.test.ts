@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_KIF_BYTES, PARSER_VERSION } from "./kif";
+import { MAX_KIF_BYTES, PARSER_VERSION, parseKif } from "./kif";
 import {
   FORMAT_A_KIF,
   FORMAT_B_KIF,
@@ -7,6 +7,7 @@ import {
   KIZAKURA_KIF,
   makeKif,
   SPRINT_KIF,
+  TSUME_BATTLE_KIF,
   TOLERANT_KIF,
 } from "./test-fixtures";
 import { parseError, parseOk, usiMoves } from "./test-helpers";
@@ -134,6 +135,36 @@ describe("parseKif: other apps", () => {
     expect(record.initialPosition.sfen).toBe("4kg2l/9/p4p3/9/5P3/9/P3S4/9/4KG2L b G2Pbp 1");
     // 取る手を 同 ではなく ４四歩(43) と書いても読める
     expect(usiMoves(record)).toEqual(["4e4d", "4c4d", "P*4c", "B*3i", "5i5h"]);
+  });
+
+  it("reads a tsume battle KIF without a start datetime when a fallback is given", async () => {
+    const fallback = Date.parse("2026-12-31T12:00:00+09:00");
+    const result = await parseKif(TSUME_BATTLE_KIF, { fallbackStartedAt: fallback });
+    if (!result.ok) throw new Error(JSON.stringify(result.error));
+    expect(result.startedAtFromKif).toBe(false);
+    expect(result.meta).toMatchObject({
+      source: "shogiwars",
+      startedAt: fallback,
+      endedAt: null,
+      handicap: "その他",
+      senteName: "ひよこ名人",
+      goteName: "なし",
+      moveCount: 3,
+      winner: "sente",
+      resultReason: "resign",
+    });
+    expect(usiMoves(result.record)).toEqual(["7c6d", "4d3e", "G*3f"]);
+  });
+
+  it("rejects a tsume battle KIF without a fallback start datetime", async () => {
+    expect(await parseError(TSUME_BATTLE_KIF)).toMatchObject({ code: "missing_started_at" });
+  });
+
+  it("prefers the start datetime in the KIF over the fallback", async () => {
+    const result = await parseKif(FORMAT_A_KIF, { fallbackStartedAt: 0 });
+    if (!result.ok) throw new Error(JSON.stringify(result.error));
+    expect(result.startedAtFromKif).toBe(true);
+    expect(result.meta.startedAt).toBe(Date.parse("2026-12-27T03:25:34+09:00"));
   });
 
   it("accepts a BOM and CRLF line endings", async () => {
