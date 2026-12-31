@@ -1,0 +1,45 @@
+name: Shortcut (signed)
+description: >-
+  Sign the iPhone shortcut (shortcut/kifu-chou.plist) with the Shortcuty signing service, or
+  restore the signed file from the cache, and check that the signed shortcut has the same
+  content as the plist. Writes public/downloads/kifu-chou.shortcut. Sends the plist
+  (no secrets in it) to a third-party service, so use it only in jobs without secrets.
+  See docs/shortcut.md.
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -y -qq lzfse
+    - id: meta
+      shell: bash
+      run: |
+        # The shortcut name on the iPhone comes from the download file name, which void.config.ts
+        # sets to SHORTCUT_NAME with Content-Disposition. The file itself has an ASCII name, so
+        # the URL has no Japanese in it.
+        name=$(sed -n 's/^export const SHORTCUT_NAME = "\(.*\)";$/\1/p' src/shortcut/config.ts)
+        if [[ -z "$name" ]]; then
+          echo "::error file=src/shortcut/config.ts::SHORTCUT_NAME not found"
+          exit 1
+        fi
+        echo "name=$name" >> "$GITHUB_OUTPUT"
+        echo "file=public/downloads/kifu-chou.shortcut" >> "$GITHUB_OUTPUT"
+    # Sign again only when the plist or the signing tools change. A restored file is checked
+    # below like a new one, so a bad cache entry can't be served.
+    - id: cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: public/downloads
+        key: shortcut-signed-${{ hashFiles('shortcut/kifu-chou.plist', 'tools/shortcut/*.py', 'src/shortcut/config.ts') }}
+    - if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        NAME: ${{ steps.meta.outputs.name }}
+        FILE: ${{ steps.meta.outputs.file }}
+      run: python3 -I tools/shortcut/sign.py shortcut/kifu-chou.plist "$FILE" "$NAME"
+    - shell: bash
+      env:
+        FILE: ${{ steps.meta.outputs.file }}
+      run: python3 -I tools/shortcut/verify.py "$FILE" shortcut/kifu-chou.plist

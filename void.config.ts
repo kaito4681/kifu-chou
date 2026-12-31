@@ -1,5 +1,6 @@
 import { defineConfig } from "void/config";
 import { themeInitScript } from "./src/theme";
+import { SHORTCUT_DOWNLOAD_NAME, SHORTCUT_FILE_PATH } from "./src/shortcut/config";
 
 /**
  * デプロイ先の Worker
@@ -78,6 +79,10 @@ export default defineConfig({
         "Cross-Origin-Embedder-Policy: require-corp",
       ],
       "/engine/*": [`Content-Security-Policy: ${ENGINE_WORKER_CSP}`],
+      // 署名したショートカット。iPhone ではダウンロードしたファイルの名前がショートカットの名前になる
+      [SHORTCUT_FILE_PATH]: [
+        `Content-Disposition: attachment; filename="kifu-chou.shortcut"; filename*=UTF-8''${encodeURIComponent(SHORTCUT_DOWNLOAD_NAME)}`,
+      ],
     },
   },
   // ページ（HTML）の CSP。Void がリクエストごとに nonce を作り、インラインのスクリプト（themeInitScript など）に付ける

@@ -1,7 +1,7 @@
 # iPhone のショートカットで棋譜を送る
 
 将棋ウォーズの棋譜解析で棋譜をコピーしたあと、iPhone の背面トリプルタップ 1 回で棋譜帳に保存する仕組み。棋譜がクリップボードにあれば、どのアプリの上でも、ショートカット App の ▶︎ でも送れる。
-ショートカット「棋譜帳に送る」を iCloud のリンクで配り、受け取った人はアプリの `/shortcut`（ショートカットで送る）のページの手順で入れる。
+ショートカット「棋譜帳に送る」は、リポジトリの `shortcut/kifu-chou.plist` を正本にし、デプロイのときに署名してサイトに置く。受け取った人はアプリの `/shortcut`（ショートカットで送る）のページの手順で入れる。
 
 ## 前提と方針
 
@@ -12,7 +12,7 @@
 - トークンはショートカットの「ストレージ（グローバル）」の「棋譜帳トークン」に置く。共有したファイルに入らず、入れ直しても残る。ストレージを使うので iOS 27 以上
 - 失敗したときは必ず通知を出す。どのアプリの上でも同じ動きにする（今のアプリで分けない）
 
-設定は `src/shortcut/config.ts`（共有リンク `SHORTCUT_SHARE_URL`、名前 `SHORTCUT_NAME`、送り先 `SHORTCUT_SERVER_ORIGIN`、トークンの名前 `SHORTCUT_TOKEN_NAME`）。
+設定は `src/shortcut/config.ts`（署名したファイルの場所 `SHORTCUT_FILE_PATH`、名前 `SHORTCUT_NAME`、送り先 `SHORTCUT_SERVER_ORIGIN`、トークンの名前 `SHORTCUT_TOKEN_NAME`）。
 
 ## ショートカット「棋譜帳に送る」の動作
 
@@ -70,20 +70,30 @@
 
 ## 配る
 
-iCloud のリンクで配る。
+`shortcut/kifu-chou.plist`（ショートカットの中身を読める XML にしたもの）を正本にする。トークンなどの秘密は入っていない（トークンはストレージにある）。
+デプロイのとき（本番とプレビュー）に CI がこれを署名し、`public/downloads/kifu-chou.shortcut` としてサイトに置く。`/shortcut` の「ショートカットを追加」はこのファイルを開く。
+秘密は入っていないので、`/downloads/` はログインしなくても開ける（`src/auth/access.ts`）。ファイルの名前は ASCII にし、iPhone ではダウンロードしたファイルの名前がショートカットの名前になるので、`void.config.ts` で `Content-Disposition` の名前を「棋譜帳に送る.shortcut」にする。
 
-1. ショートカットを作る（上の「動作」のとおり）。自分のトークンはストレージにあり、共有するファイルには入らない
-2. 共有 →「iCloud リンクをコピー」
-3. `src/shortcut/config.ts` の `SHORTCUT_SHARE_URL` を新しいリンクにする。名前を変えたら `SHORTCUT_NAME` も合わせる（登録のリンクが名前で探す）
-4. 中身を `shortcut/kifu-chou.plist` に入れる（下の「ファイル」）
+ショートカットを直すとき:
 
-### ファイル
+1. `shortcut/kifu-chou.plist` を直して PR を出す（iPhone で直したときは、書き出したファイルを `plutil -convert xml1 -o shortcut/kifu-chou.plist <ファイル>` で XML にして置き換える）
+2. プレビューのサイトの `/shortcut` から入れて、iPhone で確かめる
+3. マージすると、本番のデプロイで署名し直したファイルが載る。配ったショートカットは自動では変わらないので、受け取った人には入れ直して（「置き換える」）もらう
 
-`shortcut/kifu-chou.plist` は、ショートカットの中身（署名していないもの）を読める XML にしたもの。変えたときの差分を Git で見るために置いている。トークンなどの秘密は入っていない。
+名前を変えたら `SHORTCUT_NAME` を変える（ダウンロードしたときのファイルの名前も変わる）。登録のリンクが名前で探す。
 
-- 作り直したら、Mac で書き出したファイル（または iCloud リンクから取ったファイル）を XML にして置き換える: `plutil -convert xml1 -o shortcut/kifu-chou.plist <ファイル>`
-- このファイルから入れ直すときは、Mac で署名してから開く（iCloud にサインインした Mac でしかできない）:
-  `plutil -convert binary1 -o kifu-chou.shortcut shortcut/kifu-chou.plist` → `shortcuts sign --mode anyone --input kifu-chou.shortcut --output 棋譜帳に送る.shortcut`
+### 署名
+
+iPhone に入れられるのは署名したショートカットだけで、署名するには iCloud にサインインした Mac が要る（`shortcuts sign`）。
+CI の Mac には iCloud でサインインできないので、署名は外部のサービス [Shortcuty](https://sign.shortcuty.app/) に任せる（`tools/shortcut/sign.py`、`.github/actions/shortcut-sign`）。
+
+- 送るのは plist だけで、秘密は入っていない。秘密を持つデプロイのジョブとは別のジョブで署名し、artifact で渡す
+- 署名したファイルは、plist とハッシュが同じあいだはキャッシュから使い、サービスに何度も送らない
+- 外部のサービスが中身を書き換えていないかを、毎回確かめる（`tools/shortcut/verify.py`）。署名したファイル（Apple Encrypted Archive、profile 0 で暗号化なし）から `Shortcut.wflow` を取り出し、plist と全部のキーが同じかを比べる。署名するときに書き換わる、動作に関わらないキー（ショートカットの版・名前・出力の印・空のクイックアクション）だけは、決めた値なら違いにしない。キャッシュから戻したファイルも同じに確かめる
+- 署名そのもの（Apple の証明書）は、iPhone が入れるときに確かめる
+- Shortcuty が止まったときは、プレビューと本番のデプロイが署名で失敗する（plist が変わったときか、キャッシュが消えたときだけ）。直らなければ、Mac で署名するか、iCloud のリンクで配るのに戻す
+
+手元で署名するとき（`lzfse` が要る）: `python3 tools/shortcut/sign.py shortcut/kifu-chou.plist kifu-chou.shortcut 棋譜帳に送る`。確かめるだけなら `python3 tools/shortcut/verify.py <署名したファイル> shortcut/kifu-chou.plist`。テストは `python3 -m unittest discover tools/shortcut`。
 
 受け取る人の手順（`/shortcut` に載せている）:
 
@@ -93,7 +103,7 @@ iCloud のリンクで配る。
 4. `/shortcut` を Safari で開き、「トークンを作る」→「ショートカットに登録」→「開く」→「トークンを登録しました」
 5. 将棋ウォーズの棋譜解析で棋譜をコピー → 背面タップ（トリプルタップ） → 「保存しました」のメニュー（どちらか聞くときは「登録する」で対局のページを開いて答える）。初回はクリップボード・`kifu-chou.kaito4681.workers.dev` への接続・通知の許可を聞かれるので、どれも許可する
 
-背面タップのほか、ショートカット App の ▶︎・ホーム画面のアイコン・アクションボタン・コントロールセンターからも同じショートカットを動かせる。`/shortcut` には共有リンクを文字でも出し、コピーできるようにしている。
+背面タップのほか、ショートカット App の ▶︎・ホーム画面のアイコン・アクションボタン・コントロールセンターからも同じショートカットを動かせる。
 
 ## 起きうる失敗と見え方
 
