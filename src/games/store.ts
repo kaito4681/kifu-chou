@@ -5,6 +5,7 @@
  * 一覧では KIF の原本（`kif` 列）を読まない。
  */
 import { game } from "@schema";
+import { getTableColumns } from "drizzle-orm";
 import { and, count, db, desc, eq, sql, type SQL } from "void/db";
 import { decodeCursor, encodeCursor } from "./cursor";
 import { cursorCondition, filterConditions, RESULT_CONDITION } from "./query";
@@ -163,6 +164,47 @@ export async function insertGame(
   const [row] = await db
     .insert(game)
     .values({ ...meta, userId, mySide, mySideManual: false, kif })
+    .onConflictDoNothing()
+    .returning(summaryColumns);
+  return row ?? null;
+}
+
+/**
+ * 開始日時のない棋譜（詰めバト）の対局を保存する。指し手のハッシュが同じ対局がすでにあれば何もせず null を返す。
+ * 開始日時は送るたびに変わるので、同時に 2 回保存すると UNIQUE 制約がぶつからない。
+ * 有無の確認を INSERT の中で行い、D1 が書き込みを 1 つずつ行うことで、片方だけが入るようにする。
+ */
+export async function insertGameIfNewMoves(
+  userId: string,
+  meta: GameMeta,
+  mySide: MySide,
+  kif: string,
+): Promise<GameSummary | null> {
+  // 列の値。Required にして全部の列と値の型を求めるので、列を足したらここも足さないと型エラーになる
+  const values: Required<typeof game.$inferInsert> = {
+    ...meta,
+    id: crypto.randomUUID(),
+    userId,
+    mySide,
+    mySideManual: false,
+    createdAt: new Date(),
+    kif,
+  };
+  // INSERT … SELECT は、drizzle が入れる列（生成列などを除く）をテーブルの定義の順に並べるので、値も同じ順に並べる。
+  // 値は sql のパラメーターとしてそのまま渡るので、.values() と同じく列の mapToDriverValue で D1 の値にする
+  // （boolean は 0/1、Date は unix ミリ秒）
+  const columns = Object.entries(getTableColumns(game)).filter(
+    ([, column]) => column.generated === undefined,
+  ) as [keyof typeof values, (typeof game._.columns)[keyof typeof values]][];
+  const [row] = await db
+    .insert(game)
+    .select(
+      sql`SELECT ${sql.join(
+        columns.map(([key, column]) => sql`${column.mapToDriverValue(values[key] as never)}`),
+        sql`, `,
+      )}
+        WHERE NOT EXISTS (SELECT 1 FROM ${game} WHERE ${game.userId} = ${userId} AND ${game.movesHash} = ${meta.movesHash})`,
+    )
     .onConflictDoNothing()
     .returning(summaryColumns);
   return row ?? null;
