@@ -178,14 +178,26 @@ export async function insertGameIfNewMoves(
   mySide: MySide,
   kif: string,
 ): Promise<GameSummary | null> {
-  // 列の順はテーブル（src/db/schema.ts）と同じ
+  // 列の値。型で全部の列を求めるので、列を足したらここも足さないと型エラーになる
+  const values: Record<keyof typeof game.$inferInsert, unknown> = {
+    ...meta,
+    id: crypto.randomUUID(),
+    userId,
+    mySide,
+    mySideManual: 0,
+    createdAt: Date.now(),
+    kif,
+  };
+  // INSERT … SELECT は列をテーブルの定義の順に並べるので、値も同じ順に並べる。
+  // テーブルのオブジェクトの名前付きのプロパティは列だけ（drizzle の内部の値は Symbol のキー）
+  const columns = Object.keys(game) as (keyof typeof values)[];
   const [row] = await db
     .insert(game)
     .select(
-      sql`SELECT ${crypto.randomUUID()}, ${userId}, ${meta.source}, ${meta.startedAt}, ${meta.endedAt},
-        ${meta.timeControl}, ${meta.handicap}, ${meta.senteName}, ${meta.senteRank}, ${meta.goteName},
-        ${meta.goteRank}, ${mySide}, 0, ${meta.winner}, ${meta.resultReason}, ${meta.moveCount},
-        ${meta.movesHash}, ${meta.parserVersion}, ${Date.now()}, ${kif}
+      sql`SELECT ${sql.join(
+        columns.map((c) => sql`${values[c]}`),
+        sql`, `,
+      )}
         WHERE NOT EXISTS (SELECT 1 FROM ${game} WHERE ${game.userId} = ${userId} AND ${game.movesHash} = ${meta.movesHash})`,
     )
     .onConflictDoNothing()
