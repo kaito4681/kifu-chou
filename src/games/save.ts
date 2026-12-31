@@ -11,6 +11,7 @@ import {
   findDuplicateByMoves,
   getGameSummary,
   insertGame,
+  insertGameIfNewMoves,
   MAX_GAMES_PER_USER,
   setMySide,
 } from "./store";
@@ -50,11 +51,13 @@ export async function saveKif(userId: string, kif: string): Promise<SaveOutcome>
   if (!parsed.ok) return { kind: "invalid_kif", detail: invalidKif(parsed.error) };
   const { meta } = parsed;
 
-  const [existing, saved, names] = await Promise.all([
-    // 開始日時が棋譜になければ、送るたびに開始日時が変わるので、指し手だけで同じ対局を探す
+  // 開始日時が棋譜になければ、送るたびに開始日時が変わるので、指し手だけで同じ対局を探す
+  const findSame = () =>
     parsed.startedAtFromKif
       ? findDuplicate(userId, meta.startedAt, meta.movesHash)
-      : findDuplicateByMoves(userId, meta.movesHash),
+      : findDuplicateByMoves(userId, meta.movesHash);
+  const [existing, saved, names] = await Promise.all([
+    findSame(),
     countGames(userId),
     myNames(userId),
   ]);
@@ -62,10 +65,13 @@ export async function saveKif(userId: string, kif: string): Promise<SaveOutcome>
   if (saved >= MAX_GAMES_PER_USER) return { kind: "game_limit" };
 
   const side = whichSide(meta, names);
-  const game = await insertGame(userId, meta, side === "ask" ? null : side, kif);
+  const mySide = side === "ask" ? null : side;
+  const game = parsed.startedAtFromKif
+    ? await insertGame(userId, meta, mySide, kif)
+    : await insertGameIfNewMoves(userId, meta, mySide, kif);
   if (!game) {
     // 確かめてから入れるまでのあいだに、同じ対局が別のリクエストで保存された
-    const other = await findDuplicate(userId, meta.startedAt, meta.movesHash);
+    const other = await findSame();
     if (other) return { kind: "duplicate", game: other };
     throw new Error("saved game not found after a conflict");
   }

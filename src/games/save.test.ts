@@ -1,13 +1,13 @@
 import { playerName } from "@schema";
 import { db, sql } from "void/db";
 import { describe, expect, it } from "vitest";
-import { FORMAT_A_KIF, FORMAT_B_KIF, makeKif } from "../shogi/test-fixtures";
+import { FORMAT_A_KIF, FORMAT_B_KIF, makeKif, TSUME_BATTLE_KIF } from "../shogi/test-fixtures";
 import { useTestDb } from "../test/d1";
 import { MAX_PLAYER_NAMES } from "../players/name";
 import { addPlayerName, myNames } from "../players/store";
 import { MAX_KIF_BYTES } from "../shogi/kif";
 import { answerSide, invalidKif, saveGameBody, saveKif } from "./save";
-import { getGameSummary, MAX_GAMES_PER_USER } from "./store";
+import { getGameDetail, getGameSummary, MAX_GAMES_PER_USER } from "./store";
 
 // FORMAT_A_KIF は 先手：ひよこ名人、後手：こねこ師範
 const USER = "user-1";
@@ -46,6 +46,48 @@ describe("saveKif", () => {
     const outcomes = await Promise.all([
       t.run(() => saveKif(USER, FORMAT_A_KIF)),
       t.run(() => saveKif(USER, FORMAT_A_KIF)),
+    ]);
+    expect(outcomes.map((o) => o.kind).sort()).toEqual(["duplicate", "saved"]);
+  });
+
+  it("saves a dateless game with the save time as its start", async () => {
+    await addNames(USER, ["ひよこ名人"]);
+    const before = Date.now();
+    const outcome = await t.run(() => saveKif(USER, TSUME_BATTLE_KIF));
+    if (outcome.kind !== "saved") throw new Error(outcome.kind);
+    expect(outcome.game).toMatchObject({
+      source: "shogiwars",
+      endedAt: null,
+      handicap: "その他",
+      senteName: "ひよこ名人",
+      senteRank: "7級",
+      goteName: "なし",
+      goteRank: null,
+      winner: "sente",
+      resultReason: "resign",
+      moveCount: 3,
+      mySide: "sente",
+      mySideManual: false,
+    });
+    expect(outcome.game.startedAt).toBeGreaterThanOrEqual(before);
+    const detail = await t.run(() => getGameDetail(USER, outcome.game.id));
+    expect(detail?.kif).toBe(TSUME_BATTLE_KIF);
+  });
+
+  it("reports a dateless game that is already saved", async () => {
+    const first = await t.run(() => saveKif(USER, TSUME_BATTLE_KIF));
+    const second = await t.run(() => saveKif(USER, TSUME_BATTLE_KIF));
+    expect(first.kind).toBe("saved");
+    expect(second.kind).toBe("duplicate");
+    if (first.kind === "saved" && second.kind === "duplicate") {
+      expect(second.game.id).toBe(first.game.id);
+    }
+  });
+
+  it("reports one save and one duplicate when the same dateless game is saved twice at once", async () => {
+    const outcomes = await Promise.all([
+      t.run(() => saveKif(USER, TSUME_BATTLE_KIF)),
+      t.run(() => saveKif(USER, TSUME_BATTLE_KIF)),
     ]);
     expect(outcomes.map((o) => o.kind).sort()).toEqual(["duplicate", "saved"]);
   });

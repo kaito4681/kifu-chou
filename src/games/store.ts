@@ -167,6 +167,32 @@ export async function insertGame(
   return row ?? null;
 }
 
+/**
+ * 開始日時のない棋譜（詰めバト）の対局を保存する。指し手のハッシュが同じ対局がすでにあれば何もせず null を返す。
+ * 開始日時は送るたびに変わるので、同時に 2 回保存すると UNIQUE 制約がぶつからない。
+ * 有無の確認を INSERT の中で行い、D1 が書き込みを 1 つずつ行うことで、片方だけが入るようにする。
+ */
+export async function insertGameIfNewMoves(
+  userId: string,
+  meta: GameMeta,
+  mySide: MySide,
+  kif: string,
+): Promise<GameSummary | null> {
+  // 列の順はテーブル（src/db/schema.ts）と同じ
+  const [row] = await db
+    .insert(game)
+    .select(
+      sql`SELECT ${crypto.randomUUID()}, ${userId}, ${meta.source}, ${meta.startedAt}, ${meta.endedAt},
+        ${meta.timeControl}, ${meta.handicap}, ${meta.senteName}, ${meta.senteRank}, ${meta.goteName},
+        ${meta.goteRank}, ${mySide}, 0, ${meta.winner}, ${meta.resultReason}, ${meta.moveCount},
+        ${meta.movesHash}, ${meta.parserVersion}, ${Date.now()}, ${kif}
+        WHERE NOT EXISTS (SELECT 1 FROM ${game} WHERE ${game.userId} = ${userId} AND ${game.movesHash} = ${meta.movesHash})`,
+    )
+    .onConflictDoNothing()
+    .returning(summaryColumns);
+  return row ?? null;
+}
+
 /** 対局を消す。なければ false。 */
 export async function deleteGame(userId: string, gameId: string): Promise<boolean> {
   const rows = await db
