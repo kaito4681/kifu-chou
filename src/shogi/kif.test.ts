@@ -121,6 +121,15 @@ describe("parseKif: other apps", () => {
     });
   });
 
+  it("treats an unknown initial position name as a normal game, even one named like an Object property", async () => {
+    for (const name of ["constructor", "toString", "__proto__", "平手"]) {
+      const { meta } = await parseOk(
+        replace(SPRINT_KIF, "初期局面：スプリント", `初期局面：${name}`),
+      );
+      expect(meta.rule).toBe("normal");
+    }
+  });
+
   it("reads a game that starts from a board diagram with pieces in hand (Shogi Wars sprint)", async () => {
     const { record, meta } = await parseOk(SPRINT_KIF);
     expect(meta).toMatchObject({
