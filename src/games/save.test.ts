@@ -1,6 +1,6 @@
 import { playerName } from "@schema";
 import { db, sql } from "void/db";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { FORMAT_A_KIF, FORMAT_B_KIF, makeKif, TSUME_BATTLE_KIF } from "../shogi/test-fixtures";
 import { useTestDb } from "../test/d1";
 import { MAX_PLAYER_NAMES } from "../players/name";
@@ -86,11 +86,19 @@ describe("saveKif", () => {
   });
 
   it("reports one save and one duplicate when the same dateless game is saved twice at once", async () => {
-    const outcomes = await Promise.all([
-      t.run(() => saveKif(USER, TSUME_BATTLE_KIF)),
-      t.run(() => saveKif(USER, TSUME_BATTLE_KIF)),
-    ]);
-    expect(outcomes.map((o) => o.kind).sort()).toEqual(["duplicate", "saved"]);
+    // 2 回の Date.now() が同じミリ秒だと開始日時が同じになり、UNIQUE 制約だけで片方が弾かれてしまう。
+    // 開始日時が必ず違うときに確かめるため、呼ぶたびに 1 ミリ秒ずつ進める
+    let now = Date.now();
+    const spy = vi.spyOn(Date, "now").mockImplementation(() => now++);
+    try {
+      const outcomes = await Promise.all([
+        t.run(() => saveKif(USER, TSUME_BATTLE_KIF)),
+        t.run(() => saveKif(USER, TSUME_BATTLE_KIF)),
+      ]);
+      expect(outcomes.map((o) => o.kind).sort()).toEqual(["duplicate", "saved"]);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it("lets another user save the same game separately", async () => {
