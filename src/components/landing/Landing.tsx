@@ -4,7 +4,8 @@ import { signInWithGoogle } from "../../auth/client";
 import { SHORTCUT_MIN_IOS, SHORTCUT_NAME } from "../../shortcut/config";
 import { AppIcon } from "../AppIcon";
 import { button, notice, primaryButton } from "../ui";
-import { BoardMock, GraphMock, ListMock, ShortcutMock } from "./Mocks";
+import { Demo } from "./Demo";
+import { ListMock } from "./Mocks";
 
 /**
  * ログインしていないときのトップページ。棋譜帳でできることを見せて、ログインへ案内する。
@@ -24,7 +25,6 @@ export function Landing({
         <Hero />
       </div>
       <Features />
-      <Steps />
       <Notes />
       <Closing />
     </div>
@@ -81,31 +81,12 @@ function CtaButtons({ className }: { className: string }) {
   );
 }
 
-/** 跳ねるアプリのアイコンと、その影 */
-function JumpingIcon({ size }: { size: number }) {
-  return (
-    <div className="grid justify-items-center" aria-hidden="true">
-      <AppIcon
-        size={size}
-        decorative
-        className="relative z-1 origin-[47%_97%] motion-safe:animate-jump"
-      />
-      <div
-        className="-mt-3 h-5 -translate-x-1.5 rounded-[50%] bg-[radial-gradient(closest-side,var(--color-ground-shadow)_40%,transparent)] motion-safe:animate-jump-shadow"
-        style={{ width: size * 0.75 }}
-      />
-    </div>
-  );
-}
-
+/** 見出しとログインの案内の横（スマホでは下）に、実際に使っているところの動画を置く */
 function Hero() {
   return (
     <section aria-labelledby="hero-title">
-      <div className="container-page grid items-center gap-8 pt-10 pb-12 md:grid-cols-[1.15fr_1fr] md:pt-16 md:pb-20">
+      <div className="container-page grid items-center gap-10 pt-8 pb-12 md:grid-cols-[1.1fr_1fr] md:gap-8 md:pt-14 md:pb-20">
         <div className="grid justify-items-center gap-4 text-center md:justify-items-start md:text-left">
-          <div className="pt-6 md:hidden">
-            <JumpingIcon size={120} />
-          </div>
           <p className="rounded-full bg-primary-soft px-3 py-0.5 font-heading text-[0.85rem] font-black tracking-wider text-primary-ink">
             将棋ウォーズの棋譜を残すアプリ
           </p>
@@ -114,25 +95,16 @@ function Hero() {
             <wbr />
             あとから見返そう。
           </h1>
-          <p className="max-w-[30em] [word-break:auto-phrase] text-ink-soft">
-            棋譜帳は、将棋ウォーズの棋譜を保存して、一覧で探し、盤で見返すためのアプリです。どこで悪くなったかも、ブラウザの中で解析できます。
+          <p className="max-w-[30em] [word-break:auto-phrase] text-ink-soft max-md:text-balance">
+            将棋ウォーズで棋譜をコピーしたら、iPhone
+            の背面タップ（トリプルタップ）だけで保存できます。どこで悪くなったかも、ブラウザの中で解析できます。
           </p>
           <CtaButtons className="mt-2 md:justify-start" />
-          <p className="text-[0.85rem] text-ink-soft">
+          <p className="text-[0.85rem] [word-break:auto-phrase] text-ink-soft max-md:text-balance">
             無料です。保存した棋譜は、ほかの利用者には見えません。
           </p>
         </div>
-        <div className="grid justify-items-center gap-6 max-md:hidden">
-          <div className="relative pt-14">
-            <p
-              aria-hidden="true"
-              className="absolute top-0 -right-6 rounded-2xl rounded-bl-sm border border-line bg-surface px-3 py-1 font-heading font-black shadow-card"
-            >
-              保存したよ！
-            </p>
-            <JumpingIcon size={200} />
-          </div>
-        </div>
+        <Demo />
       </div>
     </section>
   );
@@ -143,9 +115,9 @@ type Feature = {
   title: string;
   body: ReactNode;
   points: readonly ReactNode[];
-  visual: ReactNode;
 };
 
+/** 動画で見せている 3 つ。動画に出てこない細かいところを、文で補う */
 const FEATURES: readonly Feature[] = [
   {
     kicker: "保存",
@@ -156,19 +128,8 @@ const FEATURES: readonly Feature[] = [
         iPhone なら、ショートカット「{SHORTCUT_NAME}
         」を一度設定すると、背面タップ（トリプルタップ）だけで保存できます。
       </>,
-      <>棋譜一覧の「クリップボードから読み込む」でも保存できます。</>,
+      <>PC や Android では、棋譜一覧の「クリップボードから読み込む」で保存できます。</>,
     ],
-    visual: <ShortcutMock />,
-  },
-  {
-    kicker: "一覧",
-    title: "あの一局が、すぐ見つかる",
-    body: "保存した対局は、新しい順に並びます。持ち時間・結果・手番・相手・期間で絞り込めます。",
-    points: [
-      <>マイページで自分の名前を登録すると、勝ち負けと勝率が出ます。</>,
-      <>対局のページから、KIF・CSA でダウンロードできます。</>,
-    ],
-    visual: <ListMock />,
   },
   {
     kicker: "解析",
@@ -178,7 +139,6 @@ const FEATURES: readonly Feature[] = [
       <>評価値のグラフに、悪手・疑問手の印を付けます。</>,
       <>その局面の最善手と読み筋が分かります。</>,
     ],
-    visual: <GraphMock />,
   },
   {
     kicker: "盤",
@@ -188,9 +148,19 @@ const FEATURES: readonly Feature[] = [
       <>エンジンの読み筋を、盤に並べて 1 手ずつ見られます。</>,
       <>盤面を編集して、好きな局面を作れます。</>,
     ],
-    visual: <BoardMock />,
   },
 ];
+
+/** 動画に出てこない棋譜一覧は、画面の見本を付けて見せる */
+const LIST_FEATURE: Feature = {
+  kicker: "一覧",
+  title: "あの一局が、すぐ見つかる",
+  body: "保存した対局は、新しい順に並びます。持ち時間・結果・手番・相手・期間で絞り込めます。",
+  points: [
+    <>マイページで自分の名前を登録すると、勝ち負けと勝率が出ます。</>,
+    <>対局のページから、KIF・CSA でダウンロードできます。</>,
+  ],
+};
 
 function SectionHeading({
   id,
@@ -213,6 +183,32 @@ function SectionHeading({
   );
 }
 
+/** できることの説明（種類の札・見出し・本文・箇条書き） */
+function FeatureText({ feature, id }: { feature: Feature; id: string }) {
+  return (
+    <>
+      <p className="inline-block rounded-full bg-primary-soft px-2.5 py-0.5 font-heading text-[0.8rem] font-black text-primary-ink">
+        {feature.kicker}
+      </p>
+      <h3 id={id} className="mt-2 text-[clamp(1.1rem,1rem+0.5vw,1.3rem)] font-black">
+        {feature.title}
+      </h3>
+      <p className="mt-2 [word-break:auto-phrase]">{feature.body}</p>
+      <ul className="mt-3 grid gap-1.5 text-[0.92rem] [word-break:auto-phrase] text-ink-soft">
+        {feature.points.map((point, j) => (
+          <li key={j} className="flex gap-2">
+            <span
+              aria-hidden="true"
+              className="mt-[0.6em] size-1.5 shrink-0 rounded-full bg-primary"
+            />
+            <span>{point}</span>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
 function Features() {
   return (
     <section
@@ -223,86 +219,24 @@ function Features() {
         <SectionHeading id="features-title" kicker="できること">
           保存して、探して、見返す
         </SectionHeading>
-        <div className="mt-10 grid gap-14 md:mt-14 md:gap-20">
+        <div className="mt-8 grid gap-4 md:mt-10 md:grid-cols-3">
           {FEATURES.map((f, i) => (
-            <article
-              key={f.kicker}
-              className="grid items-center gap-6 md:grid-cols-2 md:gap-12"
-              aria-labelledby={`feature-${i}`}
-            >
-              <div className={i % 2 === 1 ? "md:order-2" : ""}>
-                <p className="inline-block rounded-full bg-primary-soft px-2.5 py-0.5 font-heading text-[0.8rem] font-black text-primary-ink">
-                  {f.kicker}
-                </p>
-                <h3
-                  id={`feature-${i}`}
-                  className="mt-2 text-[clamp(1.15rem,1rem+0.8vw,1.45rem)] font-black"
-                >
-                  {f.title}
-                </h3>
-                <p className="mt-2 [word-break:auto-phrase]">{f.body}</p>
-                <ul className="mt-3 grid gap-1.5 text-[0.92rem] [word-break:auto-phrase] text-ink-soft">
-                  {f.points.map((point, j) => (
-                    <li key={j} className="flex gap-2">
-                      <span
-                        aria-hidden="true"
-                        className="mt-[0.6em] size-1.5 shrink-0 rounded-full bg-primary"
-                      />
-                      <span>{point}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-              <div className="grid justify-items-center">{f.visual}</div>
+            <article key={f.kicker} className="card px-5 py-5" aria-labelledby={`feature-${i}`}>
+              <FeatureText feature={f} id={`feature-${i}`} />
             </article>
           ))}
         </div>
-      </div>
-    </section>
-  );
-}
-
-const STEPS = [
-  {
-    title: "Google でログイン",
-    body: "Google のアカウントで始められます。",
-  },
-  {
-    title: "棋譜を保存する",
-    body: "棋譜をコピーして、「クリップボードから読み込む」で保存します。iPhone はショートカットを設定すると、もっと手軽です。",
-  },
-  {
-    title: "見返す・解析する",
-    body: "一覧から対局を開くと、盤で再生したり解析したりできます。",
-  },
-] as const;
-
-function Steps() {
-  return (
-    <section aria-labelledby="steps-title" className="py-14 md:py-20">
-      <div className="container-page max-w-240">
-        <SectionHeading id="steps-title" kicker="はじめかた">
-          3 ステップで始められます
-        </SectionHeading>
-        {/* list-style: none だと Safari の VoiceOver がリストとして読まないので、役割を明示する */}
-        <ol role="list" className="mt-8 grid gap-4 md:mt-10 md:grid-cols-3">
-          {STEPS.map((s, i) => (
-            <li key={s.title} className="card px-5 py-5">
-              <span
-                aria-hidden="true"
-                className="grid size-9 place-items-center rounded-full bg-primary font-heading text-[1.05rem] font-black text-on-primary"
-              >
-                {i + 1}
-              </span>
-              {/* 見た目の番号は aria-hidden なので、見出しで移動しても何番目か分かるよう読み上げ用に入れる */}
-              <h3 className="mt-3 text-[1.05rem] font-black">
-                <span className="sr-only">{i + 1}. </span>
-                {s.title}
-              </h3>
-              <p className="mt-1 text-[0.92rem] [word-break:auto-phrase] text-ink-soft">{s.body}</p>
-            </li>
-          ))}
-        </ol>
+        <article
+          className="mt-12 grid items-center gap-6 md:mt-16 md:grid-cols-2 md:gap-12"
+          aria-labelledby="feature-list"
+        >
+          <div>
+            <FeatureText feature={LIST_FEATURE} id="feature-list" />
+          </div>
+          <div className="grid justify-items-center">
+            <ListMock />
+          </div>
+        </article>
       </div>
     </section>
   );
@@ -310,7 +244,7 @@ function Steps() {
 
 function Notes() {
   return (
-    <section aria-labelledby="notes-title" className="pb-14 md:pb-20">
+    <section aria-labelledby="notes-title" className="py-14 md:py-20">
       <div className="container-page max-w-240">
         <SectionHeading id="notes-title" kicker="安心して使えるように">
           よくある質問

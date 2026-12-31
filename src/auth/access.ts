@@ -29,6 +29,8 @@ const PUBLIC_PREFIXES = [
   // 解析エンジン（tools/engine-wasm/build.sh が public/engine/ に作る）とライセンスの全文
   "/engine/",
   "/licenses/",
+  // ログインする前のトップページに載せる使い方の動画（tools/howto-video/build.sh が作る）
+  "/howto/",
 ] as const;
 
 // 開発サーバーではソースのモジュール（`/src/pages/index.tsx` など）もミドルウェアを通る
